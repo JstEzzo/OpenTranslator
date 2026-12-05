@@ -60,10 +60,8 @@ class JobSystem {
       translationOptions: {
         sl: options.sl || 'auto',
         tl: options.tl || options.targetLang || 'pt',
-        provider: options.engine || options.provider || (options.offline ? 'local_marian' : 'multi'),
-        offline: options.offline === true,
+        provider: options.engine || options.provider || 'google',
         runtimeRequired: options.runtimeRequired === true,
-        ...(typeof options.localTranslationConfig === 'string' ? { localTranslationConfig: options.localTranslationConfig } : {}),
         ...(typeof options.glossaryPath === 'string' ? { glossaryPath: options.glossaryPath } : {}),
         allowProviderFallback: options.allowProviderFallback === true,
         allowNetworkFallback: options.allowNetworkFallback !== false,

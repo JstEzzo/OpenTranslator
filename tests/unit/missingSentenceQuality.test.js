@@ -6,7 +6,7 @@ const { resolvePythonBinary } = require('../../src/utils/pythonResolver');
 const quality = require('../../src/core/translationQuality');
 let pass = 0;
 
-// A Marian output that silently drops the second sentence must not be approved.
+// An output that silently drops the second sentence must not be approved.
 for (const [source, target] of [
   ['こんにちは、旅人さん。今日はいい天気ですね。', 'Olá, viajante.'],
   ['村へようこそ。ゆっくりしていってね。宿屋は北にあるよ。', 'Bem-vindo à aldeia. A pousada fica ao norte.'],
@@ -30,14 +30,4 @@ for (const [source, target] of [
   assert(!result.issues.includes('MISSING_SENTENCE'), source + ' -> ' + target + ' ' + result.issues);
   pass++;
 }
-const retry = require('node:fs').readFileSync(path.join(__dirname, '../../src/translation/localTranslation.js'), 'utf8');
-assert(/'MISSING_SENTENCE'/.test(retry), 'MISSING_SENTENCE must be retryable in the local Marian recovery pass');
-pass++;
 console.log('pass=' + pass + ' fail=0');
-
-const result = spawnSync(resolvePythonBinary(), ['-B', path.join(__dirname, 'localSentenceSegmentation.test.py')],
-  { encoding: 'utf8', windowsHide: true, timeout: 30000 });
-process.stdout.write(result.stdout || '');
-process.stderr.write(result.stderr || '');
-if (result.error) console.error(result.error);
-if (result.status !== 0) process.exitCode = 1;
