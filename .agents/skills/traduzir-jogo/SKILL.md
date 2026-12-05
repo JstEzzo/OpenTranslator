@@ -57,12 +57,13 @@ Códigos de saída: `0` ok, `3` parcial ou não verificado, `4` falhou, `130` ca
 |---|---|
 | `NO_DISPLAY_TEXT_FOUND` / `FAILED_EXTRACTION` | Formato não lido. Vá para **Texto faltando** abaixo. |
 | `INCOMPLETE` | Liste os pendentes por motivo; se forem muitos do mesmo tipo, é defeito do OpenTranslator: corrija. |
+| `MISSING_SENTENCE` | O modelo descartou frases de um bloco. Fica pendente após uma nova tentativa; muitos casos indicam problema de segmentação. |
 | `FAILED_QA` | Placeholders ou repetição rejeitados. Confira se a regra de QA tem falso positivo (ex.: `{ }` do original) antes de culpar o tradutor. |
 | `TRANSLATION_SOURCE_ALREADY_MODIFIED` | O jogo já foi traduzido antes. Use `backups` + `rollback` para voltar ao original e traduzir de novo, ou mantenha como está. |
 | `INCOMPLETE_RATE_LIMITED` | Provedor online bloqueou. Troque para o offline. |
 | `LOCAL_PROVIDER_UNAVAILABLE` | Rode `doctor --diagnostics`: Python, modelo ou DLL faltando em `data/local-translation.json`. |
 
-**Confira uma amostra de diálogos traduzidos contra o original** (5–10 blocos de mensagem): o Marian às vezes **omite frases inteiras** de um bloco com várias frases, e o QA atual não detecta. Se acontecer, trate como defeito do OpenTranslator (segmentação por frase ou checagem de tamanho), não do jogo.
+**Confira uma amostra de diálogos traduzidos contra o original** (5–10 blocos de mensagem). O worker local manda uma frase CJK por vez ao Marian e o QA rejeita saídas com frases a menos (`MISSING_SENTENCE`, que ganha uma nova tentativa e, se falhar de novo, fica pendente). Se ainda achar frase omitida, é defeito do OpenTranslator: corrija em `resources/local_translation_worker.py` (`split_sentences`) ou `src/core/translationQuality.js`.
 
 Quando houver autorização para abrir o jogo, confira título, opções e um diálogo seguindo o [roteiro de execução](references/runtime-verification.md) e a [observação de jogos](references/game-observation.md).
 
@@ -88,7 +89,7 @@ Títulos e botões desenhados em PNG: aba **Traduzir imagens** do aplicativo (OC
 
 ## Bloqueios: pare cedo
 
-Pacotes criptografados ou protegidos (ex.: `game.dcp` com `DCP_AssetProtection.bin`, `data.rbpack` com assinatura `BKNPAK`) **não** são contornados. Confirme uma vez que não há dados editáveis nem localização oficial, explique em poucas linhas e ofereça as alternativas reais: projeto editável, exportação de localização do desenvolvedor ou `observe` (captura + OCR, que não instala tradução). Não gaste horas testando extratores.
+**Não contorna proteções.** Jogos com pacote criptografado, como o Noel (`game.dcp` com `DCP_AssetProtection.bin`) e o Bakin (`data.rbpack`, assinatura `BKNPAK`), continuam bloqueados. Confirme uma vez que não há dados editáveis nem localização oficial, explique em poucas linhas e ofereça as alternativas reais: projeto editável, exportação de localização do desenvolvedor ou `observe` (captura + OCR, que não instala tradução). Não gaste horas testando extratores.
 
 ## Sempre
 

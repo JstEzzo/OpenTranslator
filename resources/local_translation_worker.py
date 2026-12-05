@@ -32,6 +32,28 @@ def load_marian_tokenizer(tokenizer_type, folder):
     finally:
         module.load_spm = original_loader
 
+# CJK sentence ends: full-width marks, or ASCII !? directly followed by more CJK
+# text. Closing brackets stay with the sentence they close.
+SENTENCE_END = re.compile(r'(?:[。！？]|[!?](?=[!?…]*[぀-ヿ㐀-鿿「『]))[。！？!?…]*[」』）】]*(\s*)')
+
+def split_sentences(body):
+    """Split a CJK block into (sentence, separator) pairs.
+
+    Marian models may drop later sentences of a multi-sentence segment without
+    any error, so each sentence is translated as its own segment.
+    """
+    if not re.search(r'[぀-ヿ㐀-鿿]', body):
+        return [(body, '')]
+    parts = []
+    start = 0
+    for match in SENTENCE_END.finditer(body):
+        if not body[match.end():].strip():
+            break
+        parts.append((body[start:match.start(1)], match.group(1)))
+        start = match.end()
+    parts.append((body[start:], ''))
+    return parts
+
 def main(request_file,response_file,config_file):
     config=json.loads(Path(config_file).read_text(encoding='utf-8-sig'))
     handles=[]
@@ -112,11 +134,20 @@ def main(request_file,response_file,config_file):
                 if language not in config['models']:reason='MISSING_LANGUAGE_MODEL';break
                 if config['models'][language].get('outputLanguage','pt-BR')!=request.get('targetLanguage','pt-BR'):reason='MODEL_TARGET_MISMATCH';break
                 model_prefix=config['models'][language].get('prefix','')
-                tokens=encoder(language).convert_ids_to_tokens(encoder(language).encode(model_prefix+body))
-                if len(tokens)>450:reason='INPUT_REQUIRES_REVIEW';break
-                key=identity(language,body)
-                plan.extend([('literal',leading),('segment',key),('literal',trailing)])
-                if key not in cache:pending[key]=(language,body,tokens)
+                plan.append(('literal',leading))
+                sentences=split_sentences(body)
+                for position,(sentence,separator) in enumerate(sentences):
+                    if request.get('targetLanguage')!='en' and sentence in canonical:plan.append(('literal',canonical[sentence]))
+                    else:
+                        tokens=encoder(language).convert_ids_to_tokens(encoder(language).encode(model_prefix+sentence))
+                        if len(tokens)>450:reason='INPUT_REQUIRES_REVIEW';break
+                        key=identity(language,sentence)
+                        plan.append(('segment',key))
+                        if key not in cache:pending[key]=(language,sentence,tokens)
+                    # Translated sentences need a space where the CJK source had none.
+                    if position<len(sentences)-1:plan.append(('literal',separator or ' '))
+                if reason:break
+                plan.append(('literal',trailing))
         plans.append((item,plan,reason))
     started=time.perf_counter();done=0
     requested_device = config.get('device', 'cpu')
