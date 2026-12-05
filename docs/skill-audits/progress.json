@@ -1,0 +1,399 @@
+{
+  "schemaVersion": 1,
+  "sequential": true,
+  "currentStage": 23,
+  "stages": [
+    {
+      "number": 1,
+      "skill": "awesome-agents-md-generator",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "CONCLUÍDA",
+      "report": "01-awesome-agents-md-generator.md",
+      "commit": "58ea4e8915de64907d04cc909a1b8c6e5cf0fcb7",
+      "installedPath": ".agents/skills/awesome-agents-md-generator",
+      "recognition": "npx skills list -a codex --json: project/Codex",
+      "application": "AGENTS.md criado e leitura a frio validada",
+      "validation": "npm run verify: 895 pass / 0 fail, 67 suites; documento:101 linhas; suíte isolada:3 pass"
+    },
+    {
+      "number": 2,
+      "skill": "awesome-code-explainer",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "CONCLUÍDA",
+      "report": "02-awesome-code-explainer.md",
+      "commit": "58ea4e8915de64907d04cc909a1b8c6e5cf0fcb7",
+      "installedPath": ".agents/skills/awesome-code-explainer",
+      "application": "Mapa técnico HTML e relatório",
+      "validation": "HTML: 54 referências e três SVGs; inspeção visual não verificada"
+    },
+    {
+      "number": 3,
+      "skill": "awesome-architecture-audit",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "PARCIAL",
+      "report": "03-awesome-architecture-audit.md",
+      "commit": "58ea4e8915de64907d04cc909a1b8c6e5cf0fcb7",
+      "installedPath": ".agents/skills/awesome-architecture-audit",
+      "application": "Grafo e auditoria arquitetural delimitada; cinco achados; registro duplicado corrigido",
+      "validation": "Regressão red/green; npm run verify: 898 pass / 0 fail / 68 suites",
+      "pending": [
+        "Construção portátil limpa",
+        "Leitura semântica integral e componentes nativos",
+        "Comandos de documentação não executados"
+      ]
+    },
+    {
+      "number": 4,
+      "skill": "awesome-code-review",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "PARCIAL",
+      "report": "04-awesome-code-review.md",
+      "validation": "Regressao 8/1 antes e 9/0 depois; verify 899/0, 68 suites",
+      "installedPath": ".agents/skills/awesome-code-review",
+      "skillSha256": "4a873b82b1270e3ddd825a5cd24b8ee466b6e037237599b560c9be09f820022f"
+    },
+    {
+      "number": 5,
+      "skill": "awesome-bug-fix",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "CONCLUÍDA",
+      "report": "05-awesome-bug-fix.md",
+      "validation": "Recovery 2/4 antes e 6/0 depois; jobs 9/0, rollback 15/0 e lint aprovado",
+      "installedPath": ".agents/skills/awesome-bug-fix",
+      "skillSha256": "f9926f49b2e6d743997eebd0fec060872a26dcee5f9e1ed26d79e4afe504fa90"
+    },
+    {
+      "number": 6,
+      "skill": "awesome-root-cause",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "PARCIAL",
+      "report": "06-awesome-root-cause.md",
+      "validation": "A3 com timeline real; causas externas abertas; testes simulados 17/0 e 14/0",
+      "installedPath": ".agents/skills/awesome-root-cause",
+      "skillSha256": "820f09b9f58a8e6e3c0a2f4d2b0adfd80c9132523ffc3e2d5072f7150e3eea43"
+    },
+    {
+      "number": 7,
+      "skill": "systematic-debugging",
+      "repository": "obra/superpowers",
+      "status": "CONCLUÍDA",
+      "report": "07-systematic-debugging.md",
+      "validation": "Regressao 1/1 antes e 2/0 depois; verify final 907/0, 70 suites",
+      "installedPath": ".agents/skills/systematic-debugging",
+      "skillSha256": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202"
+    },
+    {
+      "number": 8,
+      "skill": "bug-reproduction",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "PARCIAL",
+      "report": "08-bug-reproduction.md",
+      "validation": "Unicode: 10 RED, 10 GREEN; prova inversa; 14/0 novos, 9/0 contratos, 16/0 classificacao",
+      "installedPath": ".agents/skills/bug-reproduction",
+      "skillSha256": "2352d40a2266ddfe50d7f950af5971df06d5d238c35bd510ff8efaa4e2693cb8"
+    },
+    {
+      "number": 9,
+      "skill": "awesome-test-gap-audit",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "PARCIAL",
+      "report": "09-awesome-test-gap-audit.md",
+      "validation": "18 superficies levantadas, 8 analisadas; 71 suites, 56 arquivos fora do gate; sem execucao de testes",
+      "installedPath": ".agents/skills/awesome-test-gap-audit",
+      "skillSha256": "3a6c117d8725360078e8df1aa054cf355c89321e487e2d8be1afe252a2511c0a"
+    },
+    {
+      "number": 10,
+      "skill": "awesome-test-writing",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "PARCIAL",
+      "report": "10-awesome-test-writing.md",
+      "validation": "4 cenarios novos verdes, 2 mutantes mortos; alvo 2/0, politica 4/0; jobs 9/0, idiomas 11/0, lint",
+      "installedPath": ".agents/skills/awesome-test-writing",
+      "skillSha256": "2c1e23d8ee628b282d632e26e4ee5ae5fdebc86b41ba34463c3447ebe838bb01"
+    },
+    {
+      "number": 11,
+      "skill": "unit-testing",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "PARCIAL",
+      "report": "11-unit-testing.md",
+      "validation": "Placeholder: 3/3 antes, 6/0 depois e prova inversa; memoria 12/0, contratos 9/0",
+      "installedPath": ".agents/skills/unit-testing",
+      "skillSha256": "6ae2bf6de212f3d2e1202f8964c56063cc22331d7b484e687a0b8c58992f9f21"
+    },
+    {
+      "number": 12,
+      "skill": "test-driven-development",
+      "repository": "obra/superpowers",
+      "status": "CONCLUÍDA",
+      "report": "12-test-driven-development.md",
+      "validation": "TDD: 2/12 antes, 14/0 depois; npm test 945/0, 74 suites",
+      "installedPath": ".agents/skills/test-driven-development",
+      "skillSha256": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"
+    },
+    {
+      "number": 13,
+      "skill": "awesome-regression-sweep",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "CONCLUÍDA",
+      "report": "13-awesome-regression-sweep.md",
+      "validation": "Sweep local: 947/0, 75 suites; isolamento corrigido; C# exit 0, Python AST 17; skips documentados",
+      "installedPath": ".agents/skills/awesome-regression-sweep",
+      "skillSha256": "23cd257a1bed15aa3a3c0b96faf545f4dd051810065247246b95cad0397182c9"
+    },
+    {
+      "number": 14,
+      "skill": "coverage-analysis",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "PARCIAL",
+      "report": "14-coverage-analysis.md",
+      "validation": "V8 linhas/branches/funcoes medidos; QA 17/0 e 2 mutantes mortos; Python trace em 8 modulos; threshold validado",
+      "installedPath": ".agents/skills/coverage-analysis",
+      "skillSha256": "c3e1e60a893968bb49e4f0e66b9499d45827c7af1d3ebc32c9da4aeede2d9f7d"
+    },
+    {
+      "number": 15,
+      "skill": "awesome-performance-audit",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "PARCIAL",
+      "report": "15-awesome-performance-audit.md",
+      "validation": "CPU profile 18070 samples; 5 workloads de 2000 textos; pipeline p95 5568ms e timer 5568ms; restauracao por hash",
+      "installedPath": ".agents/skills/awesome-performance-audit",
+      "skillSha256": "fa8cca654052ab008f4ae3d5eb9b31597fbf0aba1e9b78d004dcf4515ccee6bd"
+    },
+    {
+      "number": 16,
+      "skill": "performance-testing",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "PARCIAL",
+      "report": "16-performance-testing.md",
+      "validation": "5500 HTTP locais: zero falha; pico p95 16.52ms; recuperacao p95 0.85ms; sem soak/Lighthouse",
+      "installedPath": ".agents/skills/performance-testing",
+      "skillSha256": "3244287efe5d9acf2275743f992a7b2c26562e8618e394b0c1551fee340100be"
+    },
+    {
+      "number": 17,
+      "skill": "awesome-database-audit",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "PARCIAL",
+      "report": "17-awesome-database-audit.md",
+      "validation": "verify exit0: 969 pass/0 fail,77 suites; batch 5/0, benchmark p50 -61.7%; migracao e degradacao pendentes",
+      "installedPath": ".agents/skills/awesome-database-audit",
+      "skillSha256": "a75c8f9742812492e4052905df78b1181ed1162488ab058dc02b8ad9e9e62822"
+    },
+    {
+      "number": 18,
+      "skill": "awesome-dependency-audit",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "PARCIAL",
+      "report": "18-awesome-dependency-audit.md",
+      "validation": "npm audit valido exit1: uuid transitivo; 121 pacotes,10 sem integrity; npm ls/signatures exit0; Python/binarios pendentes",
+      "installedPath": ".agents/skills/awesome-dependency-audit",
+      "skillSha256": "9b41cdcc3eec5a37beb8c7bc26c2c6e0757419e2b9e49e8c261f7016adcf7de8"
+    },
+    {
+      "number": 19,
+      "skill": "awesome-dependency-upgrade",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "PARCIAL",
+      "report": "19-awesome-dependency-upgrade.md",
+      "validation": "ws 8.23.0: red/green backpressure,31/0 hooks antes/depois,ci limpa exit0,verify969/0/77; sem build nativo completo",
+      "installedPath": ".agents/skills/awesome-dependency-upgrade",
+      "skillSha256": "9a014821339f5bc49dda3a8f70acc5b55b021feaddc20c12d0f811c62d4b54c8"
+    },
+    {
+      "number": 20,
+      "skill": "awesome-security-audit",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "PARCIAL",
+      "report": "20-awesome-security-audit.md",
+      "validation": "RPA: RCE/traversal/purge red-green;6 testes,verify975/0/78; revisao de todos os sinks e saves pendente",
+      "installedPath": ".agents/skills/awesome-security-audit",
+      "skillSha256": "e2d34b4e71940512d001229683f7da161cb302656490796f99f5cee1b1e2013b"
+    },
+    {
+      "number": 21,
+      "skill": "security-best-practices",
+      "repository": "openai/skills",
+      "status": "PARCIAL",
+      "report": "21-security-best-practices.md",
+      "validation": "CSP HTTP: red2/2 green4/0; RPA embedded3.12.7 seis OK; verify979/0/79; browser pendente",
+      "installedPath": ".agents/skills/security-best-practices",
+      "skillSha256": "7b3dae1ffc5434d890f3c65c8f552af52d0307fab3b35dec13013c9ca3844c4f"
+    },
+    {
+      "number": 22,
+      "skill": "security-threat-model",
+      "repository": "openai/skills",
+      "status": "PARCIAL",
+      "report": "22-security-threat-model.md",
+      "validation": "Draft:8 ameacas,18 caminhos verificados; pergunta local/rede pendente; nao finalizado",
+      "installedPath": ".agents/skills/security-threat-model",
+      "skillSha256": "1283c0dd62a8104d9edda4583569b5d8510b4ddaa45120687c999250fd96bad2"
+    },
+    {
+      "number": 23,
+      "skill": "security-testing",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "23-security-testing.md"
+    },
+    {
+      "number": 24,
+      "skill": "awesome-error-standards",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "NÃO INICIADA",
+      "report": "24-awesome-error-standards.md"
+    },
+    {
+      "number": 25,
+      "skill": "awesome-logging-standards",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "NÃO INICIADA",
+      "report": "25-awesome-logging-standards.md"
+    },
+    {
+      "number": 26,
+      "skill": "api-testing",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "26-api-testing.md"
+    },
+    {
+      "number": 27,
+      "skill": "contract-testing",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "27-contract-testing.md"
+    },
+    {
+      "number": 28,
+      "skill": "service-virtualization",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "28-service-virtualization.md"
+    },
+    {
+      "number": 29,
+      "skill": "test-data-management",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "29-test-data-management.md"
+    },
+    {
+      "number": 30,
+      "skill": "playwright",
+      "repository": "openai/skills",
+      "status": "NÃO INICIADA",
+      "report": "30-playwright.md"
+    },
+    {
+      "number": 31,
+      "skill": "playwright-interactive",
+      "repository": "openai/skills",
+      "status": "NÃO INICIADA",
+      "report": "31-playwright-interactive.md"
+    },
+    {
+      "number": 32,
+      "skill": "screenshot",
+      "repository": "openai/skills",
+      "status": "NÃO INICIADA",
+      "report": "32-screenshot.md"
+    },
+    {
+      "number": 33,
+      "skill": "visual-testing",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "33-visual-testing.md"
+    },
+    {
+      "number": 34,
+      "skill": "awesome-code-cleanup",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "NÃO INICIADA",
+      "report": "34-awesome-code-cleanup.md"
+    },
+    {
+      "number": 35,
+      "skill": "awesome-code-standards",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "NÃO INICIADA",
+      "report": "35-awesome-code-standards.md"
+    },
+    {
+      "number": 36,
+      "skill": "awesome-slop-audit",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "NÃO INICIADA",
+      "report": "36-awesome-slop-audit.md"
+    },
+    {
+      "number": 37,
+      "skill": "awesome-claims-audit",
+      "repository": "khasky/awesome-agent-skills",
+      "status": "NÃO INICIADA",
+      "report": "37-awesome-claims-audit.md"
+    },
+    {
+      "number": 38,
+      "skill": "qa-project-context",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "38-qa-project-context.md"
+    },
+    {
+      "number": 39,
+      "skill": "ai-bug-triage",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "39-ai-bug-triage.md"
+    },
+    {
+      "number": 40,
+      "skill": "ai-qa-review",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "40-ai-qa-review.md"
+    },
+    {
+      "number": 41,
+      "skill": "test-reliability",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "41-test-reliability.md"
+    },
+    {
+      "number": 42,
+      "skill": "ci-cd-integration",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "42-ci-cd-integration.md"
+    },
+    {
+      "number": 43,
+      "skill": "gh-fix-ci",
+      "repository": "openai/skills",
+      "status": "NÃO INICIADA",
+      "report": "43-gh-fix-ci.md"
+    },
+    {
+      "number": 44,
+      "skill": "release-readiness",
+      "repository": "petrkindlmann/qa-skills",
+      "status": "NÃO INICIADA",
+      "report": "44-release-readiness.md"
+    },
+    {
+      "number": 45,
+      "skill": "verification-before-completion",
+      "repository": "obra/superpowers",
+      "status": "NÃO INICIADA",
+      "report": "45-verification-before-completion.md"
+    }
+  ],
+  "customSkillsStatus": "Não iniciadas: dependem da conclusão das 45 etapas",
+  "updatedAt": "2026-11-18T05:38:51.322530+00:00"
+}

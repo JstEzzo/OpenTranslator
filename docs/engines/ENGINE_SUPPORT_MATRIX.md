@@ -106,6 +106,8 @@ Sources: [Reference 1](https://github.com/UnderminersTeam/UndertaleModTool/issue
 
 ### GDevelop
 
+The adapter recognizes legacy `TextObject::Text.string` in project and export JSON, with precedence for the modern `content.text` field. Synthetic fixtures cover a global project object and a scene object in an export.
+
 Texts in events and extensions may be outside scene objects.
 
 **Cheats:** Not implemented.
@@ -117,9 +119,15 @@ Sources: [Reference 1](https://forum.gdevelop.io/t/translate-extension/72249).
 
 ### Godot
 
-The adapter detects embedded PCKs by their footer and header. It can extract and apply recognized CSV and TSV localization tables in unencrypted PCK v2 and v3 packages, whether stored separately or embedded in an executable. The selected source language identifies the column to replace. In automatic mode, the adapter prefers English, then Japanese, when available.
+Flat dictionaries support exact regional locale selection and unambiguous fallback to a matching region. A single recognized catalog can be selected automatically. Multiple possible regions require an explicit choice. Synthetic PCK v3 and v4 fixtures exercise application and restoration.
+
+Packed CSV and TSV tables now follow the same explicit regional selection rule. Fixtures cover an ambiguous regional header, an exact regional match, and a regional request that resolves to a base-language column. The unchanged neighboring columns and original file hashes were verified.
+
+The adapter detects embedded PCKs by their footer and header. It can extract and apply recognized CSV and TSV localization tables and flat JSON dictionaries named for their locale under `i18n`, `l10n`, `locales`, or `localization` in unencrypted PCK v2 through v4 packages. This works for standalone packs and packs embedded in an executable. The selected source language identifies the column or dictionary to replace. In automatic mode, the adapter prefers English, then Japanese, when available. The [automation evidence](../../config/automationCompatibilityEvidence.json) lists the fixture scope.
 
 Translations must be loaded or registered; fonts and locale affect display.
+
+Loose localization CSVs preserve the source and neighboring languages and verify the selected destination column. A Godot 4.7.2 fixture displayed the Brazilian Portuguese column by reading the CSV directly and restored the original hash. Projects that load imported `.translation` resources need a separate runtime check. [Quality and runtime audit](OPENTRANSLATOR_QUALITY_AUDIT.md).
 
 **Cheats:** No generic cheats implemented.
 
@@ -171,6 +179,8 @@ A feature listed by MTool is not evidence of OpenTranslator support.
 Sources: [Reference 1](https://mtool.app/).
 
 ### RPG Maker MV / MZ
+
+Native event extraction includes command 325 (Change Profile) while preserving its actor ID. This was tested with an MV map event and an MZ common event.
 
 Plugins, escape codes, and NW.js versions can change runtime behavior.
 

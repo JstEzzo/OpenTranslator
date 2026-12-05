@@ -222,18 +222,16 @@ test('W9 o job só é declarado concluído quando o servidor diz completed', () 
 });
 
 test('W10 o polling de job é cancelável', () => {
-  assert.ok(/clearInterval\(jobPollTimer\)/.test(APP),
-    'sem clearInterval, cada job deixaria um timer rodando para sempre');
-  const bloco = APP.slice(APP.indexOf('pollJob'));
-  const clears = (bloco.match(/clearInterval\(jobPollTimer\)/g) || []).length;
-  assert.ok(clears >= 4,
-    `todos os caminhos de saída precisam cancelar o timer (encontrados ${clears})`);
+  const bloco = APP.slice(APP.indexOf('async function pollJob'), APP.indexOf('$("mTranslateJob")?.addEventListener'));
+  assert.ok(bloco.includes('status?.isConnected') && bloco.includes("status: 'closed'"),
+    'fechar ou trocar o modal deve encerrar o polling');
+  assert.ok(!bloco.includes('setInterval'), 'consultas de status não devem se sobrepor');
 });
 
 test('W11 retomar job exige o job de volta, não só ok:true', () => {
   const bloco = APP.slice(APP.indexOf('mResumeJob'));
-  assert.ok(/rr\.job/.test(bloco), 'retomar precisa receber o job');
-  assert.ok(/Job not resumed/.test(bloco), 'e avisar quando não recebeu');
+  assert.ok(bloco.includes('result.job?.id !== job.id'), 'retomar precisa confirmar o mesmo job');
+  assert.ok(bloco.includes('Could not resume job'), 'e avisar quando não recebeu');
 });
 
 // ---------------------------------------------------------------------------

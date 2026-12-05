@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path');
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'opent-wolf-recovery-'));
+const Wolf=require('../../src/engines/wolf/wolfAdapter');
+global.log=()=>{};
+(async()=>{
+ const adapter=new Wolf(),file=path.join(root,'dialogue.txt');
+ fs.writeFileSync(file,'Original dialogue');
+ const first=adapter.backupManager.createSessionBackup(root,[file],{sessionId:'first'});assert(first.success);
+ fs.writeFileSync(file,'First translation');
+ const second=adapter.backupManager.createSessionBackup(root,[file],{sessionId:'second'});assert(second.success);
+ fs.writeFileSync(file,'Current translation');
+ const wrong=await adapter.rollback(root,{sessionId:'missing'});
+ assert.equal(wrong.success,false);
+ assert.equal(fs.readFileSync(file,'utf8'),'Current translation');
+ assert(fs.existsSync(path.join(first.sessionBackupDir,'metadata.json')),'Failed recovery must preserve the original backup');
+ assert(fs.existsSync(path.join(second.sessionBackupDir,'metadata.json')),'Failed recovery must preserve all other sessions');
+ const exact=await adapter.rollback(root,{sessionId:'first'});assert(exact.success);
+ assert.equal(fs.readFileSync(file,'utf8'),'Original dialogue');
+ assert(!fs.existsSync(path.join(first.sessionBackupDir,'metadata.json')),'Canonical recovery consumes only the selected successful session');
+ assert(fs.existsSync(path.join(second.sessionBackupDir,'metadata.json')));
+ fs.writeFileSync(file,'Newer contents');
+ fs.writeFileSync(path.join(second.sessionBackupDir,'original','dialogue.txt'),'Damaged backup');
+ const corrupt=await adapter.rollback(root,{sessionId:'second'});
+ assert.equal(corrupt.success,false);
+ assert.equal(fs.readFileSync(file,'utf8'),'Newer contents','Corrupt backup must not restore another session');
+ assert(fs.existsSync(path.join(second.sessionBackupDir,'metadata.json')),'Corrupt backup must remain available for inspection');
+ console.log('pass=3 fail=0');
+})().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{
+ const resolved=path.resolve(root);if(resolved.startsWith(path.resolve(os.tmpdir())+path.sep))fs.rmSync(resolved,{recursive:true,force:true});
+});

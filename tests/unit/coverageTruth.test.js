@@ -419,4 +419,46 @@ test('C13 nenhum idioma não-latin vira 100% por acidente', async () => {
     + Object.entries(RES).map(([k, v]) => `${k}=${v}%`).join(' '));
 });
 
+test('C14 short labels and slash-separated choices remain reviewable', async () => {
+  const g = new CoverageGuarantor({ engine: 'mz' });
+  const texts = [
+    { id: 'one', clean: '火', type: 'menu_choice' },
+    { id: 'untyped-one', clean: '水' },
+    { id: 'short-room-label', clean: 'B2' },
+    { id: 'slash', clean: 'はい/いいえ', type: 'menu_choice' },
+    { id: 'mixed', clean: '\\N[1]火', tokens: [{ raw: '\\N[1]' }] },
+    { id: 'escape', clean: '…\\N[1]。', tokens: [{ raw: '\\N[1]' }] },
+    { id: 'punctuation', clean: '――' },
+    { id: 'numeric', clean: '２' },
+    { id: 'path', clean: 'img/pictures/menu.png' },
+  ];
+  const report = await g.auditAndRecover(texts, new Map(), { auditOnly: true });
+  assert.strictEqual(report.remainingUncovered, 5);
+  assert.deepStrictEqual(report.exclusions.byReason, {
+    PROTECTED_TOKENS: 1, PUNCTUATION: 1, NUMBER: 1, RESOURCE_PATH: 1
+  });
+  assert.deepStrictEqual(report.exclusions.entries.map(({ id }) => id),
+    ['escape', 'punctuation', 'numeric', 'path']);
+  assert(report.exclusions.entries.every(entry => !Object.hasOwn(entry, 'text')));
+});
+
+test('C15 pending audit separates rejected, unreported and excluded rows without exposing source', () => {
+  const { summarizePending } = require('../../tools/audit-rpgmaker-pending');
+  const make = (id, original) => ({ id, original, file: 'Map010.json', nativeKind: 'messageBlock' });
+  const rejected = make('event:1', 'private text');
+  const unreported = make('event:2', '水');
+  const punctuation = make('event:3', '…');
+  const accepted = make('event:4', 'another private text');
+  const report = summarizePending({ texts: [rejected, unreported, punctuation, accepted] },
+    { translations: [{ id: rejected.id }, { id: accepted.id }] },
+    { pending: [{ id: rejected.id, reason: 'REPEATED_TRANSLATION' }] },
+    [rejected, { ...unreported, original: 'Water' }]);
+  assert.deepStrictEqual(report.exclusions, { PUNCTUATION: 1 });
+  assert.deepStrictEqual(report.pendingByReason, { REPEATED_TRANSLATION: 1, NO_OUTPUT_OR_REJECTION_RECORD: 1 });
+  assert.deepStrictEqual(report.pending.map(({ disk }) => disk), [
+    'SOURCE_UNCHANGED_AT_KEY', 'SOURCE_DIFFERENT_AT_KEY'
+  ]);
+  assert(!JSON.stringify(report).includes('private text'));
+});
+
 runAll();

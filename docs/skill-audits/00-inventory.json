@@ -1,0 +1,62 @@
+[
+  {
+    "path": "src",
+    "files": 259,
+    "bytes": 2102933
+  },
+  {
+    "path": "tests",
+    "files": 167,
+    "bytes": 1077684
+  },
+  {
+    "path": "tools",
+    "files": 23,
+    "bytes": 186560
+  },
+  {
+    "path": "ui",
+    "files": 10,
+    "bytes": 11002324
+  },
+  {
+    "path": "launcher",
+    "files": 1,
+    "bytes": 71577
+  },
+  {
+    "path": "loaders",
+    "files": 53,
+    "bytes": 235899346
+  },
+  {
+    "path": "resources",
+    "files": 1044,
+    "bytes": 79833352
+  },
+  {
+    "path": "config",
+    "files": 3,
+    "bytes": 44877
+  },
+  {
+    "path": "docs",
+    "files": 124,
+    "bytes": 991255
+  },
+  {
+    "path": "third-party",
+    "files": 63,
+    "bytes": 23847662
+  },
+  {
+    "path": "package.json",
+    "files": 1,
+    "bytes": 973
+  },
+  {
+    "path": "server.js",
+    "files": 1,
+    "bytes": 3557
+  }
+]

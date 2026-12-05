@@ -10,7 +10,8 @@ async function translateDirect(texts,sl,tl,glossary,onBatch,options={}) {
   const config=JSON.parse(fs.readFileSync(configPath,'utf8').replace(/^\uFEFF/,''));
   const directory=path.join(data,'local-jobs',crypto.randomUUID());fs.mkdirSync(directory,{recursive:true});
   const request=path.join(directory,'request.json'),response=path.join(directory,'response.json');
-  fs.writeFileSync(request,JSON.stringify({texts,sourceLanguage:sl,targetLanguage:/^pt(?:[-_]br)?$/i.test(tl)?'pt-BR':tl}));
+  fs.writeFileSync(request,JSON.stringify({texts,glossary,sourceLanguage:sl,
+    targetLanguage:/^pt(?:[-_]br)?$/i.test(tl)?'pt-BR':tl,decodeProfile:options.decodeProfile}));
   const python=config.python || require('../utils/pythonResolver').resolvePythonBinary();
   const worker=path.resolve(__dirname,'../../resources/local_translation_worker.py');
   let diagnostic='';
@@ -30,13 +31,47 @@ async function translateDirect(texts,sl,tl,glossary,onBatch,options={}) {
   const originals=new Map(texts.map(text=>[text.id,text.clean || text.original]));
   const approved=new Map();const pending=[...(result.pending||[])];
   for(const text of result.translations || []) {
-    const check=Quality.inspect(originals.get(text.id),text.translated);
+    const check=Quality.inspect(originals.get(text.id),text.translated,tl);
     const placeholders=Placeholders.validate(originals.get(text.id),text.translated);
     if(check.valid && placeholders.valid)approved.set(text.id,text.translated);else pending.push({id:text.id,reason:[...check.issues,...(placeholders.valid?[]:['PLACEHOLDER_MISMATCH'])].join(', ')});
   }
   approved.pendingTranslations=pending;approved.localStats=result.stats;
   if(onBatch && approved.size)onBatch([...approved].map(([id,value])=>[originals.get(id),value]));
   fs.writeFileSync(path.join(directory,'status.json'),JSON.stringify({status:pending.length?'PARTIAL':'PROCESSED',translated:approved.size,pending,stats:result.stats},null,2));
+  return approved;
+}
+
+const retryable = new Set(['REPEATED_TRANSLATION', 'REPEATED_PORTUGUESE_PRONOUN', 'REPEATED_SHORT_LABEL',
+  'REPEATED_SENTENCE', 'MODEL_OUTPUT_REQUIRES_REVIEW', 'MODEL_OUTPUT_UNCHANGED']);
+
+async function translateWithRecovery(texts, sl, tl, glossary, onBatch, options) {
+  const approved = await translateDirect(texts, sl, tl, glossary, null, options);
+  const reasons = new Map(approved.pendingTranslations.map(entry => [entry.id, entry.reason]));
+  // The worker batches and deduplicates segments. Retry each eligible row at
+  // most once so an unchanged prefix cannot starve later rows on every run.
+  const retry = texts.filter(row => reasons.get(row.id)?.split(', ').every(reason => retryable.has(reason)));
+  if (retry.length) {
+    try {
+      const recovered = await translateDirect(retry, sl, tl, glossary, null, { ...options, decodeProfile: 'recovery-v1' });
+      const remaining = new Map(recovered.pendingTranslations.map(entry => [entry.id, entry.reason]));
+      for (const row of retry) {
+        if (recovered.has(row.id)) {
+          approved.set(row.id, recovered.get(row.id));
+          reasons.delete(row.id);
+        } else reasons.set(row.id, remaining.get(row.id) || reasons.get(row.id));
+      }
+      approved.localStats.recovery = { attempted: retry.length, approved: recovered.size, stats: recovered.localStats };
+    } catch (error) {
+      if (error.code === 'TRANSLATION_CANCELLED') throw error;
+      approved.localStats.recovery = { attempted: retry.length, approved: 0, status: 'RECOVERY_WORKER_FAILED' };
+      global.log?.('warn', 'Local Marian recovery pass failed; prior results were retained.');
+    }
+  }
+  approved.pendingTranslations = [...reasons].map(([id, reason]) => ({ id, reason }));
+  if (onBatch && approved.size) {
+    const originals = new Map(texts.map(text => [text.id, text.clean || text.original]));
+    onBatch([...approved].map(([id, value]) => [originals.get(id), value]));
+  }
   return approved;
 }
 async function translateBatch(texts,sl,tl,glossary,onBatch,options={}) {
@@ -46,7 +81,7 @@ async function translateBatch(texts,sl,tl,glossary,onBatch,options={}) {
   if(!fs.existsSync(configPath))return translateDirect(texts,sl,tl,glossary,onBatch,options);
   const config=JSON.parse(fs.readFileSync(configPath,'utf8').replace(/^\uFEFF/,''));
   const pivot=texts.filter(t=>/^(zh)(?:[-_]|$)/i.test(t.sourceLanguage||sl||''));
-  if(!pivot.length)return translateDirect(texts,sl,tl,glossary,onBatch,options);
+  if(!pivot.length)return translateWithRecovery(texts,sl,tl,glossary,onBatch,options);
   if(config.models?.zh?.outputLanguage!=='en') {const error=new Error('A local Chinese model is required; Japanese is not a substitute.');error.code='LOCAL_CHINESE_MODEL_NOT_CONFIGURED';throw error;}
   const pivotIds=new Set(pivot.map(t=>t.id));
   const first=await translateDirect(pivot,'zh','en',glossary,null,{...options,internalPivotTarget:true});

@@ -95,6 +95,11 @@ class ConstructAdapter extends BaseEngineAdapter {
     return { valid: true, errors: [], warnings: [] };
   }
 
+  planApply(gameDir, texts, translations) {
+    const Json = require('../../core/structuredJsonTranslation');
+    return Json.prepare(gameDir, texts, translations, this.codeProtector).updates.map(update => update.relative);
+  }
+
   async apply(gameDir, texts, translations, options = {}) {
     const Json = require('../../core/structuredJsonTranslation');
     const plan = Json.prepare(gameDir, texts, translations, this.codeProtector);
@@ -107,7 +112,9 @@ class ConstructAdapter extends BaseEngineAdapter {
   }
 
   async rollback(gameDir, options = {}) {
-    const res = this.backupManager.restoreOldestBackup(gameDir);
+    const res = options.sessionId
+      ? this.backupManager.restoreSessionBackup(gameDir, { sessionId: options.sessionId })
+      : this.backupManager.restoreOldestBackup(gameDir);
     return rollbackResult(res, this.id || this.engineId || "unknown");
   }
 }

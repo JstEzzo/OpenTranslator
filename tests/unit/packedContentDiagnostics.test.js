@@ -18,6 +18,20 @@ global.DATA_DIR=path.join(base,'state');global.ROOT=path.resolve(__dirname,'../.
  const packedApply=await godot.apply(godotDir,[{id:'pck-one',file:'Game.pck',format:'godot_pck_json'}],new Map([['pck-one','Texto traduzido']]));
  assert.strictEqual(packedApply.success,false);assert.strictEqual(packedApply.status,'PCK_REPACK_REQUIRED');
  assert.deepStrictEqual(fs.readdirSync(godotDir),['Game.exe']);
+ const pack=path.join(godotDir,'Game.pck');
+ const rows=[{file:'Game.pck',format:'godot_pck_dialogic'}];
+ fs.writeFileSync(pack,'original pack');
+ assert.strictEqual(godot.checkTranslationSource(godotDir,rows),null);
+ assert(godot.backupManager.createSessionBackup(godotDir,[pack],{engine:'godot',sessionId:'fixture'}).success);
+ assert.strictEqual(godot.checkTranslationSource(godotDir,rows),null);
+ fs.writeFileSync(pack,'modified pack');
+ assert.strictEqual(godot.checkTranslationSource(godotDir,rows).status,'TRANSLATION_SOURCE_ALREADY_MODIFIED');
+ const unityDir=path.join(base,'unity');fs.mkdirSync(path.join(unityDir,'Game_Data'),{recursive:true});
+ fs.writeFileSync(path.join(unityDir,'GameAssembly.dll'),'fixture');
+ const Unity=require('../../src/engines/unity/unityAdapter');
+ const unity=await new Unity().extract(unityDir);
+ assert.strictEqual(unity.success,false);assert.strictEqual(unity.count,0);assert.strictEqual(unity.universeComplete,false);
+ assert.match(unity.status,/^(STATIC_TEXT_NOT_EXPOSED|UNITYPY_REQUIRED)$/);
  const detector=require('../../src/core/engineDetector'),previous=detector.detect;
  try {
   detector.detect=async()=>({engine:'gamemaker'});
@@ -25,7 +39,7 @@ global.DATA_DIR=path.join(base,'state');global.ROOT=path.resolve(__dirname,'../.
   const pipeline=new Pipeline({registry:{resolveAdapter:()=>({extract:async()=>r})}});
   const dry=await pipeline.dryRun(dir);assert.strictEqual(dry.success,false);assert.strictEqual(dry.status,'FAILED_EXTRACTION');assert.strictEqual(dry.universeComplete,false);
  } finally {detector.detect=previous;}
- console.log('pass=5 fail=0');
+ console.log('pass=7 fail=0');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{
  require('../../src/services/cache').closeDb();const tm=require('../../src/core/translationMemory');if(tm.db)tm.db.close();fs.rmSync(base,{recursive:true,force:true});
 });

@@ -39,11 +39,16 @@ jobs:
       - name: Archive portable package
         shell: pwsh
         run: |
-          Compress-Archive -Path "$env:RUNNER_TEMP/OpenTranslator-Portable/*" -DestinationPath "$env:RUNNER_TEMP/OpenTranslator-Win64-Portable.zip"
+          $archive = Join-Path $env:RUNNER_TEMP 'OpenTranslator-Win64-Portable.zip'
+          Compress-Archive -Path "$env:RUNNER_TEMP/OpenTranslator-Portable/*" -DestinationPath $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  OpenTranslator-Win64-Portable.zip" | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: OpenTranslator-Win64-Portable
-          path: ${{ runner.temp }}/OpenTranslator-Win64-Portable.zip
+          path: |
+            ${{ runner.temp }}/OpenTranslator-Win64-Portable.zip
+            ${{ runner.temp }}/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 7
   release:
@@ -58,6 +63,8 @@ jobs:
           name: OpenTranslator-Win64-Portable
       - uses: softprops/action-gh-release@v2
         with:
-          files: OpenTranslator-Win64-Portable.zip
+          files: |
+            OpenTranslator-Win64-Portable.zip
+            SHA256SUMS.txt
           draft: true
           fail_on_unmatched_files: true

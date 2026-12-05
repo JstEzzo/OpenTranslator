@@ -135,7 +135,7 @@
       "id": "godot",
       "name": "Godot",
       "versions": "Versions 3 and 4; import formats vary",
-      "coverage": "Resource bridge, CSV/PO, and compatible packages",
+      "coverage": "Resource bridge, CSV/PO, and recognized localization tables and JSON dictionaries in unencrypted PCK v2 through v4",
       "cheats": "No generic cheats implemented",
       "commonIssue": "Translations must be loaded or registered; fonts and locale affect display.",
       "missing": [

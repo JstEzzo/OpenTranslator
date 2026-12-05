@@ -47,8 +47,9 @@ function probeRuntime(dir) {
   return JSON.parse(result.stdout.trim());
 }
 function verifyBundle(dir) {
-  const required = ['OpenTranslator.exe', 'bin/node.exe', 'server.js', 'package.json', 'package-lock.json',
-    'src/services/httpServer.js', 'src/core/shutdownCoordinator.js', 'ui/index.html', 'ui/app.js', 'ui/xssGuard.js',
+  const required = ['OpenTranslator.exe', 'bin/node.exe', 'server.js', 'opentranslator.cmd', 'src/cli/main.js', 'package.json', 'package-lock.json',
+    'src/services/httpServer.js', 'src/core/shutdownCoordinator.js', 'resources/stop-owned-process.ps1',
+    'ui/index.html', 'ui/app.js', 'ui/xssGuard.js',
     'node_modules/better-sqlite3/package.json', 'node_modules/ws/package.json', 'node_modules/exceljs/package.json'];
   const missing = required.filter(rel => !fs.existsSync(path.join(dir, rel)) || !fs.statSync(path.join(dir, rel)).isFile() || fs.statSync(path.join(dir, rel)).size === 0);
   if (missing.length) throw new Error('Pacote incompleto: ' + missing.join(', '));
@@ -59,13 +60,16 @@ function packageDecision(relative, profile = 'standard') {
   const rel = relative.replace(/\\/g, '/');
   const parts = rel.split('/');
   const directories = ['src','ui','config','resources','loaders','third-party','node_modules'];
-  const rootFiles = ['server.js','package.json','package-lock.json','README.md','LICENSE','CHANGELOG.md','OpenTranslator.png','OpenTranslator.exe','bin/node.exe'];
+  const rootFiles = ['server.js','opentranslator.cmd','package.json','package-lock.json','README.md','LICENSE','CHANGELOG.md','OpenTranslator.png','OpenTranslator.exe','bin/node.exe'];
   if (!directories.includes(parts[0]) && !rootFiles.includes(rel)) return { include: false, reason: 'development-user-data-or-unselected-root' };
   if (parts.some(name => ['.git', '.agents', '__pycache__', '.cache'].includes(name))) return { include: false, reason: 'development-or-generated-cache' };
   if (/\.bak(?:_|$)|\.orig$|\.log$|\.py[co]$|\.(?:js|css)\.map$/i.test(rel)) return { include: false, reason: 'backup-log-or-debug-output' };
   if (/^src\/(?:data|Tool)(?:\/|$)/.test(rel)) return { include: false, reason: 'legacy-user-state' };
   if (rel === 'loaders/MToolWolfCache') return { include: false, reason: 'local-tool-cache' };
-  if (profile === 'standard' && rel === 'loaders/inject.exe') return { include: false, reason: 'optional-native-injector' };
+  if (profile !== 'complete' && rel === 'loaders/inject.exe') return { include: false, reason: 'optional-native-injector' };
+  if (profile === 'cli' && (rel === 'third-party/python' || rel.startsWith('third-party/python/'))) {
+    return { include: false, reason: 'optional-cli-python-assets' };
+  }
   if (/^node_modules\/exceljs\/dist(?:\/|$)/.test(rel)) return { include: false, reason: 'exceljs-browser-build-not-used-by-node-entry' };
   if (/^node_modules\/better-sqlite3\/(?:deps|src)(?:\/|$)/.test(rel)) return { include: false, reason: 'native-build-sources-runtime-addon-retained' };
   if (/^node_modules\/@types(?:\/|$)/.test(rel) || (rel.startsWith('node_modules/') && /\.d\.ts$/.test(rel))) return { include: false, reason: 'typescript-development-definitions' };
@@ -74,7 +78,7 @@ function packageDecision(relative, profile = 'standard') {
 function buildRelease(options = {}) {
   const root = path.resolve(options.root || path.join(__dirname, '..'));
   const profile = options.profile || 'standard';
-  if (!['standard', 'complete'].includes(profile)) throw new Error('Perfil invalido: ' + profile);
+  if (!['standard', 'complete', 'cli'].includes(profile)) throw new Error('Perfil invalido: ' + profile);
   const excluded = [];
   const outputDir = path.resolve(options.outputDir || path.join(root, '..', 'OpenTranslator-release'));
   const comparable = value => process.platform === 'win32' ? value.toLowerCase() : value;
@@ -85,7 +89,7 @@ function buildRelease(options = {}) {
   // Never recursively delete a previous release or an arbitrary user-selected folder.
   if (fs.existsSync(outputDir)) throw new Error('Destino ja existe; escolha uma pasta nova: ' + outputDir);
   fs.mkdirSync(outputDir, { recursive: true });
-  for (const rel of ['server.js', 'package.json', 'package-lock.json', 'README.md', 'LICENSE', 'CHANGELOG.md', 'OpenTranslator.png']) {
+  for (const rel of ['server.js', 'opentranslator.cmd', 'package.json', 'package-lock.json', 'README.md', 'LICENSE', 'CHANGELOG.md', 'OpenTranslator.png']) {
     if (fs.existsSync(path.join(root, rel))) copyTree(path.join(root, rel), path.join(outputDir, rel));
   }
   function skip(relative) {
@@ -105,7 +109,10 @@ function buildRelease(options = {}) {
     'OpenTranslator — Windows x64\n\nOpen OpenTranslator.exe. Keep the subdirectories beside the executable.\n' +
     'The application and launcher start in English. Game translation languages are configured separately.\n' +
     'This package excludes games, saves, personal settings, translation history, and development files.\n' +
-    (profile === 'standard' ? 'The optional native injector is not included. Features requiring it need the corresponding native add-on.\n' : 'Complete profile: includes optional components found in the build source.\n') +
+    (profile === 'complete' ? 'Complete profile: includes optional components found in the build source.\n' :
+      'The optional native injector is not included. Features requiring it need the corresponding native add-on.\n') +
+    (profile === 'cli' ? 'Run opentranslator.cmd --help. The optional vendored Unity Python asset dependencies are excluded.\n' +
+      'Offline translation requires a local Python environment and model configuration.\n' : '') +
     'Check RELEASE_MANIFEST.json for the components actually present.\n', 'utf8');
   verifyBundle(outputDir);
   const runtime = (options.probeRuntime || probeRuntime)(outputDir);
@@ -123,7 +130,7 @@ if (require.main === module) {
     const args = process.argv.slice(2);
     const options = {};
     for (let i = 0; i < args.length; i += 2) {
-      if (!args[i + 1] || !['--output', '--profile'].includes(args[i])) throw new Error('Uso: node tools/package_release.js [--output pasta-nova] [--profile standard|complete]');
+      if (!args[i + 1] || !['--output', '--profile'].includes(args[i])) throw new Error('Uso: node tools/package_release.js [--output pasta-nova] [--profile standard|complete|cli]');
       options[args[i] === '--output' ? 'outputDir' : 'profile'] = args[i + 1];
     }
     const result = buildRelease(options);

@@ -62,7 +62,13 @@ class QAEngine {
     // RPG Maker font-size controls are commands, not brace delimiters.
     const balancedText = translated.replace(/\\[{}]/g, '');
     if (!checkBalance(balancedText, '{', '}')) {
-      qaErrors.push("Desbalanceamento de chaves '{ }' na tradução.");
+      const originalText = original.replace(/\\[{}]/g, '');
+      const braceSequence = value => (value.match(/[{}]/g) || []).join('');
+      if (!checkBalance(originalText, '{', '}') && braceSequence(originalText) === braceSequence(balancedText)) {
+        qaWarnings.push("Desbalanceamento de chaves já presente no original preservado.");
+      } else {
+        qaErrors.push("Desbalanceamento de chaves '{ }' na tradução.");
+      }
     }
     if (!checkBalance(translated, '[', ']')) {
       qaWarnings.push("Desbalanceamento de colchetes '[ ]' na tradução.");

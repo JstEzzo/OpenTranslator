@@ -1,6 +1,7 @@
 import sys,struct,tempfile,json,hashlib,importlib.util
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT/'src/engines/godot'))
 spec=importlib.util.spec_from_file_location('godot_bridge',ROOT/'src/engines/godot/godot_bridge.py')
 bridge=importlib.util.module_from_spec(spec);spec.loader.exec_module(bridge)
 (ROOT/'scratch').mkdir(exist_ok=True)
@@ -105,4 +106,70 @@ with tempfile.TemporaryDirectory(prefix='opent-pck-header-',dir=ROOT/'scratch') 
     except ValueError as error:
         assert 'change Dialogic syntax' in str(error)
     assert p.read_bytes() == before
-print('pass=14 fail=0')
+    from godot_binary_scene import visible_scene_strings, apply_scene_strings
+    def number(value):
+        return struct.pack('<I', value)
+    def string(value):
+        data = value.encode('utf-8') + b'\0'
+        return number(len(data)) + data
+    def variant_string(value):
+        return number(5) + string(value)
+    node_names = ['Button', 'text', 'metadata/internal']
+    node_data = [0, 0, 0, 0, -1, 2, 1, 0, 2, 1, 0]
+    properties = {
+        'names': number(34) + number(len(node_names)) + b''.join(map(string, node_names)),
+        'node_count': number(3) + number(1),
+        'nodes': number(32) + number(len(node_data)) + struct.pack('<11i', *node_data),
+        'variants': number(30) + number(2) + variant_string('New Game') + variant_string('Internal code'),
+    }
+    bundled = number(26) + number(len(properties)) + b''.join(
+        variant_string(key) + value for key, value in properties.items())
+    header = (b'RSRC' + struct.pack('<5I', 0, 0, 4, 3, 6) + string('PackedScene') +
+              bytes(20 + 44) + number(1) + string('_bundled') + number(0) + number(1) + string('local://1'))
+    scene = (header + struct.pack('<Q', len(header) + 8) + string('PackedScene') +
+             number(1) + number(0) + bundled + b'RSRC')
+    assert {i: v[0] for i, v in visible_scene_strings(scene).items()} == {0: 'New Game'}
+    localized = apply_scene_strings(scene, [{'rowIndex': 0, 'original': 'New Game', 'translated': 'Novo jogo'}])
+    assert visible_scene_strings(localized)[0][0] == 'Novo jogo'
+    assert variant_string('Internal code') in localized
+    p = root / 'embedded-v4.exe'
+    resources = {
+        b'data/i18n/en.json': b'{"menu.start": "Start"}',
+        b'data/l10n/ja.json': json.dumps({'menu.start': '\u958b\u59cb'}).encode(),
+        b'data/game.json': b'{"difficulty": 3}',
+    }
+    directory = struct.pack('<I', len(resources))
+    body = b''
+    for name, content in resources.items():
+        directory += struct.pack('<I', len(name)) + name
+        directory += struct.pack('<QQ16sI', len(body), len(content), hashlib.md5(content).digest(), 0)
+        body += content
+    pack = struct.pack('<4s5IQQ', b'GDPC', 4, 4, 7, 0, 2, 112, 112 + len(body))
+    pack += bytes(72) + body + directory
+    p.write_bytes(b'MZ' + pack + struct.pack('<Q4s', len(pack), b'GDPC'))
+    bridge.extract_texts(str(p), str(extracted), 'ja')
+    rows = json.loads(extracted.read_bytes())['texts']
+    assert [(row['localeKey'], row['original']) for row in rows] == [('menu.start', '\u958b\u59cb')]
+    edit = dict(rows[0], translated='In\u00edcio')
+    assert bridge.apply_localization_tables(str(p), bridge.parse_pck(str(p)), [edit]) == 1
+    bridge.extract_texts(str(p), str(extracted), 'ja')
+    assert json.loads(extracted.read_bytes())['texts'][0]['original'] == 'In\u00edcio'
+    bridge.extract_texts(str(p), str(extracted), 'en')
+    assert json.loads(extracted.read_bytes())['texts'][0]['original'] == 'Start'
+    before = p.read_bytes()
+    try:
+        bridge.apply_localization_tables(str(p), bridge.parse_pck(str(p)), [edit])
+        raise AssertionError('Stale JSON localization value accepted')
+    except ValueError as error:
+        assert 'source changed' in str(error)
+    assert p.read_bytes() == before
+    second = root / 'standalone-v4.pck'
+    second.write_bytes(pack)
+    bridge.extract_texts(str(second), str(extracted), 'ja')
+    second_rows = json.loads(extracted.read_bytes())['texts']
+    assert [row['original'] for row in second_rows] == ['\u958b\u59cb']
+    assert bridge.apply_localization_tables(str(second), bridge.parse_pck(str(second)),
+           [dict(second_rows[0], translated='Novo jogo')]) == 1
+    bridge.extract_texts(str(second), str(extracted), 'ja')
+    assert json.loads(extracted.read_bytes())['texts'][0]['original'] == 'Novo jogo'
+print('pass=17 fail=0')

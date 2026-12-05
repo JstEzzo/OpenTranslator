@@ -49,6 +49,8 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
   }
 
   getCapabilities(gameDir, exePath) {
+    const pixel = gameDir && fs.existsSync(path.join(gameDir,'Resources/data/project.json')) &&
+      fs.existsSync(path.join(gameDir,'Resources/data/info.json'));
     return {
       staticFiles: true,
       nativeLocalization: true,
@@ -58,11 +60,44 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
       frameworkState: false,
       ocr: true,
       backupSupported: true,
-      strategy: "Cocos2d-x .plist & JSON Resource Tables"
+      strategy: pixel ? "Pixel Game Maker MV native text, metadata and protected controls" : "Cocos2d-x .plist & JSON Resource Tables",
+      resourceFormat: pixel ? 'pixelgamemaker' : 'cocos2dx',
+      automaticImageTranslation: false
     };
   }
 
+  async getDiagnostics(gameDir,exePath) {
+    const result=await super.getDiagnostics(gameDir,exePath);
+    if(this.getCapabilities(gameDir).resourceFormat==='pixelgamemaker'){
+      try{
+        const native=require('./pixelGameProject');
+        const diagnostics=native.inspect(native.read(gameDir).project);
+        return {...result,readiness:'READY_PARTIAL',engineVersion:'Pixel Game Maker MV '+diagnostics.projectVersion,
+          nativeProject:diagnostics,warnings:[...(result.warnings||[]),...diagnostics.warnings]};
+      }catch(error){return {...result,readiness:'UNSUPPORTED_PROJECT',warnings:[error.message]};}
+    }
+    return result;
+  }
+
+  async extractResources(gameDir) {
+    if(this.getCapabilities(gameDir).resourceFormat!=='pixelgamemaker')return super.extractResources(gameDir);
+    const resources=require('./pixelGameResources').inventory(gameDir);
+    return {success:true,resources,count:resources.length};
+  }
+
+  readImageResource(gameDir,id) {
+    return require('./pixelGameResources').read(gameDir,id);
+  }
+
+  replaceImageResource(gameDir,id,data,sourceHash) {
+    return require('./pixelGameResources').replace(gameDir,id,data,sourceHash,this.backupManager);
+  }
+
   async extract(gameDir, options = {}) {
+    if (fs.existsSync(path.join(gameDir, 'Resources/data/project.json')) &&
+        fs.existsSync(path.join(gameDir, 'Resources/data/info.json'))) {
+      return require('./pixelGameProject').extract(gameDir, this.codeProtector);
+    }
     const allTexts = [];
     // FASE 9 / PASSO 53 — o relatório decide o `success`.
     const acc = new PartialReport();
@@ -190,10 +225,19 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
   }
 
   async validate(gameDir, texts, translations) {
+    if(texts.some(text=>text.format==='pgmmv-text')) {
+      if(texts.some(text=>text.format!=='pgmmv-text'))return {valid:false,errors:['Mixed project formats'],warnings:[]};
+      const result=require('./pixelGameProject').validate(gameDir,texts,translations,this.codeProtector);
+      return {valid:result.valid,errors:result.errors,warnings:result.warnings};
+    }
     return { valid: true, errors: [], warnings: [] };
   }
 
   async apply(gameDir, texts, translations, options = {}) {
+    if (texts.some(text=>text.format==='pgmmv-text')) {
+      if(texts.some(text=>text.format!=='pgmmv-text'))throw Error('Mixed Pixel Game Maker formats are unsupported');
+      return require('./pixelGameProject').apply(gameDir,texts,translations,this.codeProtector,this.backupManager);
+    }
   // FASE 10 / D1 — o contrato de apply. O plano de arquivos vem dos
   // textos: um texto traduzível veio de um arquivo, e aplicar escreve
   // nesse arquivo. Se este adapter passar a escrever fora do plano,
@@ -314,7 +358,7 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
   }
 
   async rollback(gameDir, options = {}) {
-    const res = this.backupManager.restoreOldestBackup(gameDir);
+    const res = this.backupManager.restoreOldestBackup(gameDir,options);
     return rollbackResult(res, this.id || this.engineId || "unknown");
   }
 }

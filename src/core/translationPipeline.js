@@ -23,21 +23,8 @@ const QAEngine = require('./qaEngine');
 const TranslationQuality = require('./translationQuality');
 const translationMemory = require('./translationMemory');
 
-// Registra adapters
-const RenpyAdapter = require('../engines/renpy/renpyAdapter');
-const RpgMakerAdapter = require('../engines/rpgmaker/rpgMakerAdapter');
-const ElectronAdapter = require('../engines/electron/electronAdapter');
-const UnityAdapter = require('../engines/unity/unityAdapter');
-const GenericAdapter = require('../engines/generic/genericAdapter');
-
 const { buildUniverse } = require('../translation/extraction/buildUniverse');
 const { reviewExtraction } = require('../translation/extraction/reviewExtraction');
-
-defaultRegistry.register(new RenpyAdapter());
-defaultRegistry.register(new RpgMakerAdapter());
-defaultRegistry.register(new ElectronAdapter());
-defaultRegistry.register(new UnityAdapter());
-defaultRegistry.register(new GenericAdapter());
 
 class TranslationPipeline {
   constructor(options = {}) {
@@ -47,6 +34,8 @@ class TranslationPipeline {
 
   async dryRun(gameDir, options = {}) {
     const detection = await EngineDetector.detect(gameDir);
+    if (detection.protectedArchive) return { success: false, dryRun: true, status: 'BLOCKED_PROTECTED_ARCHIVE',
+      detection, totalStrings: 0, universeComplete: false, error: 'Pacote protegido sem recursos editáveis disponíveis.' };
     const targetDir = detection.detectedSubdir || gameDir;
     const adapter = this.registry.resolveAdapter(detection);
 
@@ -88,6 +77,8 @@ class TranslationPipeline {
       capabilities: adapter.getCapabilities(targetDir),
       totalStrings: extractResult.count || 0,
       extractionReview: extractResult.extractionReview,
+      extractionDiagnostics: extractResult.diagnostics,
+      pluginInventory: extractResult.pluginInventory,
       protectedTokensCount,
       sampleTexts: (extractResult.texts || []).slice(0, 5),
       sampleQA,
@@ -96,11 +87,33 @@ class TranslationPipeline {
   }
 
   async run(gameDir, options = {}) {
+    const performanceInfo = { stagesMs: {}, nodePeakSampledRssBytes: process.memoryUsage.rss() };
+    let stageStart = performance.now();
+    const finishStage = name => {
+      const end = performance.now();
+      performanceInfo.stagesMs[name] = Math.round(end - stageStart);
+      performanceInfo.nodePeakSampledRssBytes = Math.max(
+        performanceInfo.nodePeakSampledRssBytes, process.memoryUsage.rss());
+      stageStart = end;
+    };
+    const cancellation = { success: false, status: 'CANCELLED', appliedCount: 0,
+      error: 'Translation cancelled before application. Cached translations are preserved.' };
+    const shutdown = require('./shutdownCoordinator');
+    if (shutdown.isShuttingDown()) return cancellation;
+    if (options.offline === true || (options.engine || options.provider) === 'local_marian') {
+      if (options.offline === true && (options.engine || options.provider || 'local_marian') !== 'local_marian') {
+        return { success: false, status: 'OFFLINE_PROVIDER_REQUIRED', error: 'Offline translation requires local_marian.' };
+      }
+      options = { ...options, engine: 'local_marian', allowNetworkFallback: false, allowProviderFallback: false };
+    }
     if (options.dryRun === true) {
       return this.dryRun(gameDir, options);
     }
 
     const detection = await EngineDetector.detect(gameDir);
+    finishStage('detect');
+    if (detection.protectedArchive) return { success: false, status: 'BLOCKED_PROTECTED_ARCHIVE',
+      error: 'Pacote protegido sem recursos editáveis disponíveis.' };
     const targetDir = detection.detectedSubdir || gameDir;
     const adapter = this.registry.resolveAdapter(detection);
 
@@ -110,7 +123,8 @@ class TranslationPipeline {
 
     if (global.log) global.log('info', '[Pipeline] Iniciando tradução para: ' + path.basename(targetDir) + ' (' + detection.engine + ')');
 
-    const extractResult = reviewExtraction(await adapter.extract(targetDir, options));
+    const extractResult = reviewExtraction(await adapter.extract(targetDir, { ...options, reuseAppliedSource: true }));
+    finishStage('extract');
 
     // FASE 4 / PASSO 29 — FALHA DE EXTRAÇÃO NÃO É "NADA PARA TRADUZIR"
     //
@@ -151,6 +165,9 @@ class TranslationPipeline {
       };
     }
 
+    const sourceIssue = adapter.checkTranslationSource?.(targetDir, extractResult.texts);
+    if (sourceIssue) return { success: false, ...sourceIssue, appliedCount: 0 };
+
     // Sucesso confirmado e genuinely vazio: aí sim, não há o que traduzir.
     if ((extractResult.count || 0) === 0) {
       return {
@@ -170,9 +187,24 @@ class TranslationPipeline {
     const gameIdentity = options.gameId || crypto.createHash('sha256').update(path.resolve(targetDir)).digest('hex');
     const translations = new Map();
     const sl = options.sl || 'auto';
-    const tl = options.tl || 'pt';
+    const tl = options.tl || options.targetLang || 'pt';
+    const { loadGlossary } = require('../services/cache');
+    const glossary = new Map();
+    const configuredGlossary = loadGlossary();
+    const scopedFile = options.glossaryPath || path.join(global.DATA_DIR, 'glossaries',
+      crypto.hash('sha256', path.resolve(targetDir)) + '.json');
+    const scopedGlossary = options.glossaryPath || fs.existsSync(scopedFile)
+      ? JSON.parse(fs.readFileSync(scopedFile, 'utf8').replace(/^\uFEFF/, '')) : [];
+    if (!Array.isArray(scopedGlossary)) {
+      return { success: false, status: 'INVALID_GLOSSARY', error: 'Expected an array of glossary entries.' };
+    }
+    for (const entry of [...(Array.isArray(configuredGlossary) ? configuredGlossary : []), ...scopedGlossary]) {
+      if (typeof entry?.term === 'string' && typeof entry.translation === 'string' &&
+          entry.term.trim() && entry.translation.trim()) glossary.set(entry.term.trim(), entry.translation);
+    }
 
     let cacheHits = 0;
+    let glossaryHits = 0;
     const pendingTexts = [];
 
     // Carrega cache local do jogo (trans_cache.json) se existir
@@ -213,8 +245,9 @@ class TranslationPipeline {
     // Consulta Cache Local e Translation Memory 2.0
     for (let i = 0; i < texts.length; i++) {
       const t = texts[i];
-      let cached = null;
-      if (localGameCache) {
+      const glossaryMatch = glossary.get((t.clean || t.original || '').trim());
+      let cached = glossaryMatch || t.appliedTranslation || null;
+      if (!cached && localGameCache) {
         let k1 = null;
         let k2 = null;
         if (t.keys) {
@@ -245,12 +278,15 @@ class TranslationPipeline {
         }
       }
 
+      cached = TranslationQuality.normalize(t.clean, cached, tl);
       const isActuallyTranslated = typeof cached === 'string' && cached.trim().length > 0 &&
         cached.trim() !== t.clean.trim() && cached.trim() !== (t.original || '').trim() &&
-        TranslationQuality.inspect(t.clean, cached).valid;
+        TranslationQuality.inspect(t.clean, cached, tl).valid &&
+        QAEngine.validate(t.original || t.clean, cached, {expectedTokens:t.tokens}).qaStatus !== 'fail';
       if (isActuallyTranslated) {
         translations.set(t.id, cached);
         cacheHits++;
+        if (glossaryMatch) glossaryHits++;
       } else {
         pendingTexts.push(t);
       }
@@ -262,6 +298,7 @@ class TranslationPipeline {
     }
 
     if (global.log) global.log('info', '[Pipeline] Cache Hit: ' + cacheHits + ' textos. Traduzindo ' + pendingTexts.length + ' inéditos...');
+    options.onProgress?.('translating', cacheHits, texts.length);
 
     const accounting = new TranslationAccounting(texts.length);
     for (const t of texts) {
@@ -271,6 +308,8 @@ class TranslationPipeline {
     }
 
     let isRateLimitedEncountered = false;
+    let providerFallbackAttempted = false;
+    const providerRetryExclusions = new Set();
 
     if (pendingTexts.length > 0) {
       if (options.provider === 'mock' || options.mockTranslations === true) {
@@ -280,8 +319,7 @@ class TranslationPipeline {
         }
       } else {
         const translator = require('../translation/translator');
-        const cache = require('../services/cache');
-        const glossary = cache.loadGlossary();
+        const providerGlossary = [...glossary].map(([term, translation]) => ({ term, translation }));
 
         const activeEngine = options.engine || options.provider || 'multi';
         const allowProviderFallback = options.allowProviderFallback === true || activeEngine === 'multi';
@@ -291,28 +329,75 @@ class TranslationPipeline {
           sl,
           tl,
           activeEngine,
-          glossary,
+          providerGlossary,
           (chunk) => {
             if (chunk && chunk.length > 0) {
+              const memoryEntries = [];
               for (const item of chunk) {
-                if (item.clean && item.translated && item.clean.trim() !== item.translated.trim()) {
-                  translationMemory.store(item.clean, item.translated, {
+                const [clean, translated] = Array.isArray(item) ? item : [item.clean, item.translated];
+                if (typeof clean === 'string' && typeof translated === 'string' && clean.trim() !== translated.trim() &&
+                    QAEngine.validate(clean, translated).qaStatus !== 'fail') {
+                  memoryEntries.push({ source: clean, translated, options: {
                     engine: detection.engine,
                     gameId: gameIdentity,
                     langSource: sl, langTarget: tl,
                     filePath: item.file
-                  });
+                  } });
                 }
               }
+              translationMemory.storeMany(memoryEntries);
             }
           },
           { ...options, allowProviderFallback }
         );
 
-        if (newTranslations.rejectedTranslations?.length) {
-          return { success:false, status:'FAILED_QA', error:'Provider output failed translation quality checks. No game files were modified.',
-            details:newTranslations.rejectedTranslations, appliedCount:0, pending:newTranslations.rejectedTranslations.length };
+        providerFallbackAttempted = newTranslations.fallbackAttempted === true;
+        for (const id of newTranslations.unchangedIds || []) providerRetryExclusions.add(id);
+        // A provider error is also an attempt. The coverage audit must not
+        // immediately resend the same failing input in this job.
+        for (const id of newTranslations.attemptedIds || []) providerRetryExclusions.add(id);
+        const rejected = [];
+        for (const [index, item] of (newTranslations.rejectedTranslations || []).entries()) {
+          const row = textsById.get(item.id);
+          if (row && index < 8 && !newTranslations.rateLimited) {
+            try {
+              const retry = item.issues?.includes('MISSING_PROTECTED_TOKEN')
+                ? await require('../translation/protectedTextRetry').retryProtectedText(row,
+                    parts => translator.translateBatch(parts, sl, tl, activeEngine, providerGlossary, null,
+                      { ...options, allowProviderFallback }))
+                : await translator.translateBatch([row], sl, tl, activeEngine, providerGlossary, null,
+                    { ...options, allowProviderFallback });
+              if (!retry) { rejected.push(item); continue; }
+              if (retry.rateLimited) newTranslations.rateLimited = true;
+              const value = retry.translated || retry.get?.(item.id);
+              if (typeof value === 'string' && value.trim() && value.trim() !== row.clean.trim()
+                  && TranslationQuality.inspect(row.clean, value, tl).valid) {
+                newTranslations.set(item.id, value);
+                continue;
+              }
+            } catch (error) {
+              if (error.code === 'TRANSLATION_CANCELLED') throw error;
+              global.log?.('warn', `Isolated translation retry failed: ${error.message}`);
+            }
+          }
+          rejected.push(item);
         }
+        if (rejected.length) {
+          const issues = [...new Set(rejected.flatMap(item => item.issues || []))];
+          const message = `Quality checks rejected ${rejected.length} of ${pendingTexts.length} provider responses${issues.length ? ' (' + issues.join(', ') + ')' : ''}.`;
+          const canLeavePending = rejected.every(item => item.issues?.length &&
+            item.issues.every(issue => issue.startsWith('REPEATED_') || issue === 'MISSING_PROTECTED_TOKEN'));
+          for (const item of rejected) {
+            newTranslations.delete(item.id);
+            providerRetryExclusions.add(item.id);
+          }
+          if (!canLeavePending || (!newTranslations.size && !translations.size)) {
+            return { success:false, status:'FAILED_QA', error: message + ' No game files were modified.',
+              details:rejected, appliedCount:0, pending:rejected.length };
+          }
+          global.log?.('warn', message + ' Rejected entries remain pending.');
+        }
+        const memoryEntries = [];
         for (const [id, tr] of newTranslations) {
           const origObj = textsById.get(id);
           const isRealTranslation = tr && typeof tr === 'string' && tr.trim().length > 0 &&
@@ -321,15 +406,16 @@ class TranslationPipeline {
             translations.set(id, tr);
             accounting.registerTranslated(id, true);
             if (origObj && tr.trim() !== origObj.clean.trim()) {
-              translationMemory.store(origObj.clean, tr, {
+              memoryEntries.push({ source: origObj.clean, translated: tr, options: {
                 engine: detection.engine,
                 gameId: gameIdentity,
                 langSource: sl, langTarget: tl,
                 filePath: origObj.file
-              });
+              } });
             }
           }
         }
+        translationMemory.storeMany(memoryEntries);
 
         // Se o lote inicial foi interrompido por Rate Limit, tenta fallback automático (ex: Papago)
         if (newTranslations && newTranslations.rateLimited) {
@@ -340,20 +426,22 @@ class TranslationPipeline {
 
           if (global.log) {
             global.log('warn', `Google GTX está temporariamente limitado.`);
-            if (allowProviderFallback) global.log('info', `Ativando fallback automático para Papago (${remainingPending.length} textos pendentes)...`);
+            if (allowProviderFallback && !newTranslations.fallbackAttempted) global.log('info', `Ativando fallback automático para Papago (${remainingPending.length} textos pendentes)...`);
           }
 
           try {
             if (!allowProviderFallback) throw new Error('Provider fallback is disabled for the selected provider.');
-            const fallbackTranslations = await translator.translateBatch(
+            if (!newTranslations.fallbackAttempted) providerFallbackAttempted = true;
+            const fallbackTranslations = newTranslations.fallbackAttempted ? new Map() : await translator.translateBatch(
               remainingPending,
               sl,
               tl,
               'papago',
-              glossary
+              providerGlossary
             );
 
             if (fallbackTranslations && fallbackTranslations.size > 0) {
+              const fallbackMemoryEntries = [];
               for (const [id, tr] of fallbackTranslations) {
                 const origObj = textsById.get(id);
                 const isRealTranslation = tr && typeof tr === 'string' && tr.trim().length > 0 &&
@@ -362,15 +450,16 @@ class TranslationPipeline {
                   translations.set(id, tr);
                   accounting.registerTranslated(id, true);
                   if (origObj && tr.trim() !== origObj.clean.trim()) {
-                    translationMemory.store(origObj.clean, tr, {
+                    fallbackMemoryEntries.push({ source: origObj.clean, translated: tr, options: {
                       engine: detection.engine,
                       gameId: gameIdentity,
                       langSource: sl, langTarget: tl,
                       filePath: origObj.file
-                    });
+                    } });
                   }
                 }
               }
+              translationMemory.storeMany(fallbackMemoryEntries);
               remainingPending = pendingTexts.filter(pt => !translations.has(pt.id));
               if (remainingPending.length === 0) {
                 isRateLimitedEncountered = false; // Recuperação completa!
@@ -428,7 +517,7 @@ class TranslationPipeline {
               appliedCount: 0,
               isRateLimited: true,
               providerStatus: 'RATE_LIMITED',
-              fallbackStatus: 'NONE',
+              fallbackStatus: providerFallbackAttempted ? 'FAILED' : 'NONE',
               isCriticallyDeficient: true,
               qaErrorsCount: 0
             });
@@ -461,7 +550,8 @@ class TranslationPipeline {
     // Camada de Cobertura Garantida e Segunda Passagem Automática (Passos 9 e 10)
     const CoverageGuarantor = require('./coverageGuarantor');
     const guarantor = new CoverageGuarantor({ engine: detection.engine });
-    const coverageReport = await guarantor.auditAndRecover(texts, translations, {
+    let coverageReport = await guarantor.auditAndRecover(texts, translations, {
+      skipProviderIds: providerRetryExclusions,
       engine: detection.engine,
       gameId: gameIdentity,
       langSource: sl, langTarget: tl,
@@ -475,6 +565,7 @@ class TranslationPipeline {
     // Validação com QAEngine (restaura tokens antes do QA para validar strings finais)
     let qaErrorsCount = 0;
     let qaWarningsCount = 0;
+    const structuralFailures = [];
     const qualityFailures = [];
     for (const t of texts) {
       let tr = translations.get(t.id);
@@ -484,27 +575,60 @@ class TranslationPipeline {
           tr = restored.restoredText;
           translations.set(t.id, tr);
         }
-        const quality = TranslationQuality.inspect(t.original || t.clean, tr);
+        const original = t.original || t.clean;
+        tr = TranslationQuality.normalize(original, tr, tl);
+        translations.set(t.id, tr);
+        const quality = TranslationQuality.inspect(original, tr, tl);
         if (!quality.valid) qualityFailures.push({ id:t.id, issues:quality.issues });
-        const qaRes = QAEngine.validate(t.clean, tr, { expectedTokens: t.tokens });
-        if (qaRes.qaStatus === 'fail') qaErrorsCount++;
+        const qaRes = QAEngine.validate(t.original || t.clean, tr, { expectedTokens: t.tokens });
+        if (qaRes.qaStatus === 'fail') {
+          qaErrorsCount++;
+          structuralFailures.push({ id: t.id, file: t.file, issues: qaRes.qaErrors });
+        }
         else if (qaRes.qaStatus === 'warn') qaWarningsCount++;
       }
     }
 
     if (global.log) global.log('info', '[Pipeline QA] Status: ' + qaErrorsCount + ' erros, ' + qaWarningsCount + ' alertas.');
 
-    if (qualityFailures.length) {
-      return { success:false, status:'FAILED_QA', error:'Translation contains repeated words or invalid model output. No game files were modified.',
+    const rejectedIds = new Set([...qualityFailures, ...structuralFailures].map(item => item.id));
+    for (const id of rejectedIds) translations.delete(id);
+    if (rejectedIds.size && translations.size) {
+      if (global.log) global.log('warn', `[Pipeline QA] ${rejectedIds.size} invalid responses excluded; original text will be preserved for these entries.`);
+      const audited = await guarantor.auditAndRecover(texts, translations,
+        {sl, tl, auditOnly:true, allowNetworkFallback:false});
+      coverageReport = {...coverageReport, ...audited,
+        fallbackAttempted:coverageReport.fallbackAttempted,
+        fallbackSucceeded:coverageReport.fallbackSucceeded,
+        qaRejected: [...structuralFailures, ...qualityFailures]};
+      qaWarningsCount += rejectedIds.size;
+      qaErrorsCount = 0; // The map sent to the adapter contains only passing entries.
+    }
+
+    if (qualityFailures.length && !translations.size) {
+      return { success:false, status:'FAILED_QA', error:'Translation failed linguistic or model output validation.',
         details:qualityFailures, appliedCount:0, pending:qualityFailures.length };
     }
 
     if (qaErrorsCount > 0) {
       return { success:false, status:'FAILED_QA', error:'Translation failed structural quality checks. No game files were modified.',
-        qaErrorsCount, appliedCount:0 };
+        qaErrorsCount, details: structuralFailures, appliedCount:0 };
     }
 
-    if (require("./shutdownCoordinator").isShuttingDown()) return { success:false,status:"CANCELLED",appliedCount:0,error:"Application cancelled during shutdown; cached translations are preserved." };
+    const remainingBeforeApply = coverageReport.remainingUncovered || 0;
+    if (options.allowPartial !== true && remainingBeforeApply > 0) {
+      return {
+        success: false,
+        status: 'INCOMPLETE',
+        error: `Translation has ${remainingBeforeApply} pending texts. No game files were modified; partial application is disabled.`,
+        appliedCount: 0,
+        partialAvailable: translations.size > 0,
+        pending: remainingBeforeApply,
+        totalStrings: texts.length,
+      };
+    }
+
+    if (shutdown.isShuttingDown()) return cancellation;
 
     // Validação estrutural do Adapter
     let valResult;
@@ -545,6 +669,18 @@ class TranslationPipeline {
     // mesmo caminho. O que NÃO muda para os demais: eles seguem no apply
     // direto, com o `verifyApplied` da FASE 2 — que já é verificação real
     // pós-apply, releendo o jogo do disco.
+    finishStage('translateAndValidate');
+    if (adapter.transactional === true && typeof adapter.planApply === 'function') {
+      try {
+        const filesToBackup = await adapter.planApply(targetDir, texts, translations);
+        if (!Array.isArray(filesToBackup)) throw new Error('Invalid adapter apply plan.');
+        options = { ...options, filesToBackup, sessionId: options.sessionId || crypto.randomUUID() };
+      } catch (error) {
+        return { success: false, status: 'FAILED_APPLY_PLAN', appliedCount: 0, error: error.message };
+      }
+    }
+    if (shutdown.isShuttingDown()) return cancellation;
+    options.onProgress?.('applying', 0, 0);
     try {
     const podeUsarTransacao = !!(adapter && adapter.transactional === true
       && Array.isArray(options.filesToBackup) && options.filesToBackup.length > 0);
@@ -570,6 +706,7 @@ class TranslationPipeline {
         durationMs: typeof tx.durationMs === 'number' ? tx.durationMs : null,
       };
       applyResult = {
+        ...tx.adapterResult,
         success: tx.status === TX_STATUS.COMMITTED,
         error: tx.error || null,
         transaction: tx,
@@ -589,8 +726,14 @@ class TranslationPipeline {
       }
       applyResult = await adapter.apply(targetDir, texts, translations, options);
     }
+    finishStage('apply');
 
     if (!applyResult || !applyResult.success) {
+        if (applyResult?.transaction) {
+          const tx = applyResult.transaction;
+          return { success: false, status: tx.status, clean: tx.clean === true,
+            error: tx.error, rollback: tx.rollback, transactionInfo, appliedCount: 0 };
+        }
         const errorDetail = (applyResult && applyResult.error)
           ? applyResult.error
           : (applyResult && applyResult.validation && applyResult.validation.errors && applyResult.validation.errors.length > 0
@@ -632,6 +775,7 @@ class TranslationPipeline {
         };
       }
 
+      options.onProgress?.('validating', 0, 0);
       const appliedCount = (applyResult.count !== undefined) ? applyResult.count : translations.size;
 
       // ------------------------------------------------------------------
@@ -682,12 +826,37 @@ class TranslationPipeline {
         return tr && tr !== t.clean;
       });
       const pendingCount = texts.length - (coverageReport.finalCovered || translations.size);
+      finishStage('verify');
+      const resourceStats = new Map();
+      for (const text of texts) {
+        const file = text.subPath || text.file || '(unknown resource)';
+        const category = text.category || text.type || text.format || 'unclassified';
+        const key = JSON.stringify([file, category]);
+        if (!resourceStats.has(key)) resourceStats.set(key, { file, category, extracted: 0, staged: 0, nonDisplayable: 0 });
+        const row = resourceStats.get(key);
+        row.extracted++;
+        if (translations.has(text.id)) row.staged++;
+        else if (coverageReport.nonDisplayableIds?.has(text.id)) row.nonDisplayable++;
+      }
+      const resourceCoverage = [...resourceStats.values()];
 
       // FASE 2 — `alreadyUpToDate` sem a escotilha dos "15 diffs tolerados".
       // A condição antiga aceitava até max(15, 1%) de diferenças não
       // aplicadas e ainda declarava o jogo atualizado: trabalho real ficava
       // invisível. "Já atualizado" significa exatamente zero diferenças.
       const alreadyUpToDate = appliedCount === 0 && pendingCount === 0 && unappliedDiffs.length === 0;
+      const artifactPaths = applyResult.modifiedFiles || applyResult.transaction?.modifiedFiles || [];
+      const fileEvidence = [];
+      for (const file of artifactPaths) {
+        if (typeof file !== 'string') continue;
+        const candidate = path.resolve(targetDir, file);
+        if (!fs.existsSync(candidate)) continue;
+        const resolved = fs.realpathSync(candidate);
+        const relative = path.relative(fs.realpathSync(targetDir), resolved);
+        if (!relative || path.isAbsolute(relative) || relative.split(path.sep)[0] === '..') continue;
+        const sha256 = this.backupManager.getFileHash(resolved);
+        if (sha256) fileEvidence.push({ file: relative, sha256 });
+      }
 
       // Status de runtime. Quando o runtime é exigido e o chamador não traz
       // prova, o status fica UNVERIFIED e o certificado NÃO pode ser
@@ -695,9 +864,7 @@ class TranslationPipeline {
       // uma verificação de runtime que ninguém fez.
       // (A verificação de runtime em si é escopo da fase de runtime.)
       const runtimeRequired = Boolean(options.runtimeRequired);
-      const runtimeStatusForCertificate = runtimeRequired
-        ? (options.runtimeVerified === true ? 'RUNTIME_VERIFIED' : 'UNVERIFIED')
-        : 'NOT_REQUIRED';
+      const runtimeStatusForCertificate = runtimeRequired ? 'UNVERIFIED' : 'NOT_REQUIRED';
 
       // Emissão e Verificação Formal do Certificado de Tradução
       const TranslationCertificate = require('./translationCertificate');
@@ -748,7 +915,9 @@ class TranslationPipeline {
         alreadyUpToDate,
         isRateLimited: !!isRateLimitedEncountered,
         providerStatus: isRateLimitedEncountered ? 'RATE_LIMITED' : 'OK',
-        fallbackStatus: coverageReport.fallbackAttempted ? (coverageReport.fallbackSucceeded ? 'SUCCEEDED' : 'FAILED') : 'NONE',
+        fallbackStatus: coverageReport.fallbackAttempted
+          ? (coverageReport.fallbackSucceeded ? 'SUCCEEDED' : 'FAILED')
+          : providerFallbackAttempted ? (pendingCount === 0 ? 'SUCCEEDED' : 'FAILED') : 'NONE',
         qaErrorsCount,
         isCriticallyDeficient: coverageReport.isCriticallyDeficient || false,
         // Evidência real: a releitura do disco.
@@ -774,11 +943,20 @@ class TranslationPipeline {
           error: certificate.reason,
           message: certificate.reason,
           certificate,
+          performanceInfo,
+          transactionInfo,
+          fileEvidence,
+          evidenceDirectory: targetDir,
+          resourceCoverage,
+          nonDisplayableCount: coverageReport.notDisplayableCount,
+          exclusions: coverageReport.exclusions,
+          glossaryHits,
           extractionReview: extractResult.extractionReview,
           engine: detection.engine,
           engineVersion: detection.engineVersion,
           totalStrings: texts.length,
           appliedCount,
+          pending: pendingCount,
           coveragePercent: certificate.metrics.coveragePercent
         };
       }
@@ -797,12 +975,20 @@ class TranslationPipeline {
         success: true,
         status: certificate.finalStatus,
         certificate,
+        performanceInfo,
+        transactionInfo,
+        fileEvidence,
+        evidenceDirectory: targetDir,
+        resourceCoverage,
+        nonDisplayableCount: coverageReport.notDisplayableCount,
+        exclusions: coverageReport.exclusions,
+        glossaryHits,
         extractionReview: extractResult.extractionReview,
         engine: detection.engine,
         engineVersion: detection.engineVersion,
         totalStrings: texts.length,
         cacheHits,
-        translatedNew: pendingTexts.length,
+        translatedNew: certificate.metrics.translatedNow,
         appliedCount,
         qaErrorsCount,
         qaWarningsCount,

@@ -40,8 +40,13 @@ const translationMemory = require('./translationMemory');
 const { loadCommonTranslations, getCommonTranslation } = require('../services/cache');
 const CodeProtector = require('./codeProtector');
 const {
-  isTranslated, dominantScript, isIdentitySafe, hasNonLatinScript,
+  isTranslated, dominantScript, isIdentitySafe,
 } = require('./scriptDetector');
+
+const displayableTypes = new Set([
+  'dialogue', 'screen_text', 'menu_choice', 'interface_string', 'attribute_string',
+  'character_name', 'module_constant', 'string_catalog', 'variable_string'
+]);
 
 class CoverageGuarantor {
   constructor(options = {}) {
@@ -50,83 +55,40 @@ class CoverageGuarantor {
     this.codeProtector = new CodeProtector({ engine: options.engine || 'generic' });
   }
 
-  /**
-   * Avalia contextualmente se um texto é potencialmente exibível ao jogador.
-   *
-   * FASE 4 — a função TERMINAVA em `return true` incondicional. Todo texto
-   * que não fosse barrado por uma das regras explícitas era considerado
-   * exibível, ou seja, a "filtração contextual" não filtrava: apenas
-   * descartava literais conhecidos. Um identificador como `sprite_v2_01`
-   * passava por todos os testes e era tratado como frase a traduzir.
-   *
-   * Agora, texto sem espaço E sem letra acentuada é identificado técnico,
-   * salvo quando o tipo declarado é de conteúdo visível.
-   *
-   * @param {object} textObj Objeto de texto extraído ({ original, clean, type, context, file })
-   * @returns {boolean} True se o texto for conteúdo visualmente exibível
-   */
+  exclusionReason(textObj) {
+    const clean = (textObj?.clean || textObj?.original || '').trim();
+    if (!clean) return 'EMPTY';
+    let visible = clean;
+    let removedToken = false;
+    for (const { raw } of textObj.tokens || []) {
+      if (typeof raw !== 'string' || !raw || !visible.includes(raw)) continue;
+      visible = visible.replace(raw, '');
+      removedToken = true;
+    }
+
+    const literal = visible.trim();
+    const normalized = literal.normalize('NFKC');
+    if (removedToken && (!literal || /^[\p{P}\p{S}\s]+$/u.test(literal))) return 'PROTECTED_TOKENS';
+    if (/^[+-]?\p{Nd}+(?:[.,]\p{Nd}+)*$/u.test(normalized)) return 'NUMBER';
+    if (/^[\p{P}\s]+$/u.test(literal)) return 'PUNCTUATION';
+    if (/^[\p{P}\p{S}\s]+$/u.test(literal)) return 'SYMBOL';
+    if (/^#([0-9a-fA-F]{3,8})$/.test(clean)) return 'COLOR_CODE';
+    if (/^\S+\.(?:png|jpg|jpeg|webp|gif|bmp|ogg|wav|mp3|flac|mp4|webm|ttf|otf|rpy|rpyc|py|pyc|json)$/i.test(clean) ||
+        /^(?:res:\/\/|user:\/\/|https?:\/\/|[a-z]:[\\/]|\.\.?[\\/])\S+$/i.test(clean) ||
+        /^(?:assets?|audio|img|images|fonts|sprites|textures|scripts)[\\/]\S+$/i.test(clean)) return 'RESOURCE_PATH';
+    if (/^\[[a-zA-Z0-9._!]+\]$/.test(clean) ||
+        /\b(?:renpy\.|register_shader|gl_FragColor|def\s+[a-zA-Z_])\b/.test(clean)) return 'SCRIPT_EXPRESSION';
+
+    if (displayableTypes.has(textObj.type)) return null;
+    if (/^(True|False|None|null|undefined)$/i.test(clean)) return 'LITERAL_CONSTANT';
+    if (/^[a-z][a-z0-9]*(_[a-z0-9]+)+$/i.test(clean) ||
+        (clean.length > 2 && /^[A-Za-z]+\d+([A-Za-z]\d*)*$/.test(clean)) ||
+        (/^[a-z]+[A-Z][a-zA-Z]*\d*$/.test(clean) && clean.length > 8)) return 'TECHNICAL_IDENTIFIER';
+    return null;
+  }
+
   isDisplayableContent(textObj) {
-    if (!textObj) return false;
-    const clean = (textObj.clean || textObj.original || '').trim();
-    if (clean.length < 2) return false;
-
-    // Constantes literais de linguagem e códigos hexadecimais
-    if (/^(True|False|None|null|undefined)$/i.test(clean)) return false;
-    if (/^#([0-9a-fA-F]{3,8})$/.test(clean)) return false;
-
-    // Arquivos e extensões puras
-    if (/\.(?:png|jpg|jpeg|webp|gif|bmp|ogg|wav|mp3|flac|mp4|webm|ttf|otf|rpy|rpyc|py|pyc|json)$/i.test(clean)) return false;
-    if (!/\s/.test(clean) && (clean.includes('/') || clean.includes('\\'))) return false;
-
-    // Expressões e chamadas internas
-    if (/^\[[a-zA-Z0-9._!]+\]$/.test(clean)) return false;
-    if (/\b(?:renpy\.|register_shader|gl_FragColor|def\s+[a-zA-Z_])\b/.test(clean)) return false;
-
-    // Tipos canônicos sempre exibíveis
-    const displayableTypes = new Set([
-      'dialogue',
-      'screen_text',
-      'menu_choice',
-      'interface_string',
-      'attribute_string',
-      'character_name',
-      'module_constant',
-      'string_catalog',
-      'variable_string'
-    ]);
-
-    const declaredDisplayable = Boolean(textObj.type && displayableTypes.has(textObj.type));
-    if (declaredDisplayable) {
-      return true;
-    }
-
-    // FASE 4 — segue para as regras estruturais em vez de aceitar tudo.
-
-    // Identificador técnico: sem espaço, com padrão de código (underscore
-    // junto de dígitos, camelCase com número, caminho de recurso). Não é
-    // frase visível ao jogador.
-    if (!/\s/.test(clean)) {
-      if (/^[a-z][a-z0-9]*(_[a-z0-9]+)+$/i.test(clean)) return false;
-      if (/^[A-Za-z][a-zA-Z]*\d+([A-Za-z]\d*)*$/.test(clean)) return false;
-      if (/^[a-z]+[A-Z][a-zA-Z]*\d*$/.test(clean) && clean.length > 8) return false;
-      // Palavra única NÃO é identificador: pode ser nome de menu ("Options",
-      // " potions"). Só cai acima de 3 "palavras" compostas.
-    }
-
-    // Chave de dicionário em formato de constante.
-    if (/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/.test(clean)) return false;
-
-    // Frase: tem espaço e letra.
-    if (/\s/.test(clean) && /\p{L}/u.test(clean)) return true;
-
-    // Texto sem espaços em script não-latin: é conteúdo visível (coreano,
-    // japonês, chinês). Identificadores técnicos são sempre ASCII.
-    if (!/\s/.test(clean) && hasNonLatinScript(clean)) return true;
-
-    // Palavra única em qualquer script: pode ser item, menu, nome. Exibível.
-    if (/\p{L}/u.test(clean)) return true;
-
-    return false;
+    return this.exclusionReason(textObj) === null;
   }
 
   /**
@@ -145,6 +107,8 @@ class CoverageGuarantor {
 
     const uncovered = [];
     const uncoveredReasons = new Map();
+    const nonDisplayableIds = new Set();
+    const exclusions = { total: 0, byReason: {}, entries: [] };
     let initialCoveredCount = 0;
 
     // FASE 4 — a contagem de "coberto" passa a ser uma PERGUNTA ao detector,
@@ -171,26 +135,31 @@ class CoverageGuarantor {
         // FASE 4 — NÃO copia mais o original para o mapa contando como
         // tradução. Um texto não traduzido permanece não traduzido, e a
         // segunda passagem é quem tenta recuperá-lo de verdade.
-        uncoveredReasons.set(t.id, verdict.reason);
-        if (this.isDisplayableContent(t)) {
+        const exclusion = this.exclusionReason(t);
+        if (!exclusion) {
+          uncoveredReasons.set(t.id, verdict.reason);
           uncovered.push(t);
         } else {
           // Não exibível: sair da contagem de pendências, mas registrar que
           // foi avaliado. Antes ele virava "coberto" sem traduzir.
           initialCoveredCount++;
+          nonDisplayableIds.add(t.id);
+          exclusions.total++;
+          exclusions.byReason[exclusion] = (exclusions.byReason[exclusion] || 0) + 1;
+          exclusions.entries.push({ id: t.id, file: t.file, reason: exclusion });
         }
       }
     }
 
     if (global.log) {
-      global.log('info', `[CoverageGuarantor] Auditoria Inicial: ${initialCoveredCount}/${texts.length} traduzidos efetivos`
+      global.log('info', `[CoverageGuarantor] Auditoria Inicial: ${initialCoveredCount}/${texts.length} cobertos, incluindo ${exclusions.total} dispensados`
         + (identityCount > 0
           ? ` (${identityCount} com tradução idêntica ao original, ${identityJustified} justificáveis)`
           : '')
         + `. Detectados ${uncovered.length} textos exibíveis pendentes.`);
     }
 
-    if (uncovered.length === 0) {
+    if (uncovered.length === 0 || options.auditOnly === true) {
       // FASE 4 — o 100% aqui era HARDCODED e não incluía
       // isCriticallyDeficient, o que fazia o consumidor ler `undefined`
       // como "não há deficiência". O percentual é agora calculado sobre o
@@ -206,14 +175,16 @@ class CoverageGuarantor {
       const remainingUncovered = Math.max(0, texts.length - initialCoveredCount);
       return {
         success: remainingUncovered === 0,
-        isCriticallyDeficient: false,
+        isCriticallyDeficient: texts.length >= 4 && remainingUncovered > texts.length * 0.5,
         totalTexts: texts.length,
         initialCovered: initialCoveredCount,
         recoveredCount: 0,
         finalCovered: initialCoveredCount,
         coveragePercent,
         remainingUncovered,
-        notDisplayableCount: Math.max(0, texts.length - initialCoveredCount),
+        notDisplayableCount: nonDisplayableIds.size,
+        nonDisplayableIds,
+        exclusions,
         uncoveredSample: [...uncoveredReasons.entries()]
           .slice(0, 25)
           .map(([id, reason]) => ({
@@ -293,8 +264,10 @@ class CoverageGuarantor {
     // disparar chamadas a provedores externos só para medir cobertura: o
     // resultado passa a depender da rede, e um teste fica instável. Com
     // `allowNetworkFallback: false` a pendência é declarada como pendência.
-    const allowNetworkFallback = options.allowNetworkFallback !== false &&
+    const allowNetworkFallback = options.offline !== true && options.provider !== 'local_marian' &&
+      options.allowNetworkFallback !== false &&
       (options.allowProviderFallback === true || options.provider === 'multi');
+    const networkPending = stillPending.filter(text => !options.skipProviderIds?.has(text.id));
 
     if (stillPending.length > 0) {
       fallbackAttempted = true;
@@ -320,14 +293,16 @@ class CoverageGuarantor {
         // Nada é aplicado a `translations`: a cobertura real permanece baixa,
         // que é a verdade.
         fallbackSucceeded = false;
-      } else if (!allowNetworkFallback) {
+      } else if (!allowNetworkFallback || networkPending.length === 0) {
         // Sem rede: os textos seguem pendentes, e o relatório diz isso.
         fallbackSkippedNoNetwork = true;
         fallbackSucceeded = false;
         if (global.log) {
           global.log('info',
             `[CoverageGuarantor] ${stillPending.length} textos permanecem pendentes: `
-            + 'fallback de rede desabilitado (allowNetworkFallback=false).');
+            + (!allowNetworkFallback
+              ? 'fallback de rede desabilitado (allowNetworkFallback=false).'
+              : 'respostas sem tradução válida já recebidas nesta execução; novas tentativas duplicadas foram evitadas.'));
         }
       } else {
         try {
@@ -336,7 +311,7 @@ class CoverageGuarantor {
           
           // Tenta traduzir via provedor secundário de fallback automático
           const fallbackResults = await translator.translateBatch(
-            stillPending,
+            networkPending,
             sl,
             tl,
             fallbackProvider,
@@ -390,8 +365,7 @@ class CoverageGuarantor {
 
     // FASE 4 — o texto NÃO exibível entra no universo como "avaliado e
     // dispensado", nunca como traduzido.
-    const notDisplayableCount = texts.length - uncovered.length - (initialCoveredCount - identityCount)
-      + identityCount;
+    const notDisplayableCount = nonDisplayableIds.size;
     const finalCovered = initialCoveredCount + recoveredCount;
     const coveragePercent = texts.length > 0
       ? Math.round((finalCovered / texts.length) * 100)
@@ -441,6 +415,8 @@ class CoverageGuarantor {
       coveragePercent,
       remainingUncovered,
       notDisplayableCount: Math.max(0, notDisplayableCount),
+      nonDisplayableIds,
+      exclusions,
       fallbackAttempted,
       fallbackSucceeded,
       fallbackSkippedNoNetwork,

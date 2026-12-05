@@ -26,13 +26,21 @@ class PlaceholderIntegrityValidator {
   }
 
   static validate(original, translated) {
+    if (typeof original !== 'string' || typeof translated !== 'string') {
+      return { valid: false, error: 'INVALID_TEXT_TYPE', originalTokens: [], translatedTokens: [], missingTokens: [] };
+    }
     const origTokens = this.extractPlaceholders(original);
     const transTokens = this.extractPlaceholders(translated);
 
     const missing = [];
+    const remaining = new Map();
+    for (const token of transTokens) remaining.set(token, (remaining.get(token) || 0) + 1);
     for (const tok of origTokens) {
-      if (!transTokens.includes(tok)) {
+      const count = remaining.get(tok) || 0;
+      if (count === 0) {
         missing.push(tok);
+      } else {
+        remaining.set(tok, count - 1);
       }
     }
 
