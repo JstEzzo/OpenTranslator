@@ -45,7 +45,7 @@ const Breaker = require('../../src/core/globalCircuitBreaker');
 const breaker = Breaker.getInstance();
 breaker.baseCooldownMs = 20; // short pauses for the test; the rule is the same
 const Classifier = require('../../src/core/providerErrorClassifier');
-const { GoogleAdaptiveBatch, CEILING, FLOOR, GROW_AFTER } = require('../../src/translation/googleAdaptiveBatch');
+const { GoogleAdaptiveBatch, CEILING, FLOOR, PROBE_AFTER } = require('../../src/translation/googleAdaptiveBatch');
 const { take } = require('../../src/translation/googleBatchPlanner');
 const translator = require('../../src/translation/translator');
 
@@ -69,11 +69,17 @@ let pass = 0;
   while (control.shrink()) { /* down to the floor */ }
   assert.deepStrictEqual(control.current(), { ...FLOOR });
   assert.strictEqual(control.shrink(), false, 'no smaller size below the floor');
-  for (let i = 0; i < GROW_AFTER - 1; i++) assert.strictEqual(control.success(), false);
-  assert.strictEqual(control.success(), true, 'grows after a run of successes');
-  assert(control.current().maxItems > FLOOR.maxItems);
-  for (let i = 0; i < 200; i++) control.success();
-  assert.deepStrictEqual(control.current(), { ...CEILING }, 'returns to the normal size');
+  for (let i = 0; i < 2000; i++) control.success();
+  assert.deepStrictEqual(control.current(), { ...CEILING }, 'returns to the normal size after a long run of successes');
+  // It learns the refused size: it grows back only to just below it, so the
+  // same 429 does not repeat, and tries bigger only after a long run.
+  const learn = new GoogleAdaptiveBatch();
+  learn.shrink({ maxCharacters: 1215, maxBytes: 1215, maxItems: 4 });
+  for (let i = 0; i < PROBE_AFTER - 1; i++) learn.success();
+  assert(learn.current().maxCharacters <= Math.floor(1215 * 0.9), 'never grows back to the refused size');
+  assert(learn.current().maxItems < 4);
+  for (let i = 0; i < 200; i++) learn.success();
+  assert(learn.current().maxCharacters > Math.floor(1215 * 0.9), 'probes a bigger size after a long run');
   pass++;
 
   // 2. take(): respects the limits but always sends at least one text.
@@ -112,6 +118,22 @@ let pass = 0;
   assert.strictEqual(always.result.size, 0);
   assert(sent.length <= 8, 'bounded retries, got ' + sent.length);
   assert(logs.some(line => /tradução pausada/.test(line)));
+  pass++;
+
+  // 7. After one 429 followed by successes, the pause between requests goes
+  //    back to normal (it used to stay long for the rest of the job).
+  const Gateway = require('../../src/core/providerGateway');
+  Gateway.googleMinIntervalMs = 600;
+  const times = [];
+  let first = true;
+  await translate(40, parts => { times.push(Date.now());
+    if (first) { first = false; return plain429(); }
+    return translated(parts, parts.join(SEP)); });
+  const gaps = times.slice(2).map((t, i) => t - times[i + 1]);
+  assert(gaps.length >= 2, 'several requests after the 429');
+  // The first request after the 429 still waits longer; after a success it is normal again.
+  assert(gaps.slice(1).every(gap => gap < 1000), 'normal pause after successes, got ' + gaps.join(', ') + ' ms');
+  Gateway.googleMinIntervalMs = 0;
   pass++;
 
   console.log('pass=' + pass + ' fail=0');

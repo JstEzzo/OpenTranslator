@@ -21,4 +21,10 @@ function take(entries, {maxCharacters=3000,maxBytes=12000,maxItems=32}={}) {
     count++;characters+=extra+length;bytes+=extra+size;
   }return count;
 }
-module.exports={plan,take,SEPARATOR};
+// Size of the first `count` entries, measured like take().
+function measure(entries, count) {
+  let characters=0,bytes=0;
+  entries.slice(0,count).forEach((entry,i)=>{const extra=i?SEPARATOR.length:0;characters+=extra+[...entry[0]].length;bytes+=extra+Buffer.byteLength(entry[0],'utf8');});
+  return {maxCharacters:characters,maxBytes:bytes,maxItems:count};
+}
+module.exports={plan,take,measure,SEPARATOR};
