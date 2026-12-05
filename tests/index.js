@@ -68,6 +68,7 @@ const SUITES = [
   { group: 'unit', name: 'imageTranslation', file: 'tests/unit/imageTranslation.test.js', desc: 'Nested MV/MZ selection, asset deduplication, review, and source invalidation' },
   { group: 'unit', name: 'localMarianRecovery', file: 'tests/unit/localMarianRecovery.test.js', desc: 'Bounded local retry preserves placeholder validation' },
   { group: 'unit', name: 'localSentenceSegmentation', file: 'tests/unit/localSentenceSegmentation.test.js', desc: 'Marian receives one CJK sentence per segment and QA rejects outputs that drop sentences' },
+  { group: 'unit', name: 'nonGameInputs', file: 'tests/unit/nonGameInputs.test.js', desc: 'Protected Bakin packages, empty folders, logs and readmes never pass as extracted game text' },
   { group: 'unit', name: 'translationRepetition', file: 'tests/unit/translationRepetition.test.js', desc: 'Reject model loops before caching and game writes while preserving intentional repetition' },
   { group: 'unit', name: 'renpyInterfaceLabels', file: 'tests/unit/renpyInterfaceLabels.test.js', desc: 'Reviewed interface labels replace repeated machine output and preserve genuine repeated dialogue' },
   { group: 'unit', name: 'persistentProviderPause', file: 'tests/unit/persistentProviderPause.test.js', desc: 'Real HTTP 429, durable pause, Retry-After date, probe recovery and serialized Google requests' },

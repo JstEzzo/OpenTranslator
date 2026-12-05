@@ -90,6 +90,27 @@ class EngineDetector {
     }
     const rootFilesLower = rootFiles.map(f => f.toLowerCase());
 
+    // A folder without any file is not a game; the generic scanner would
+    // otherwise report a successful extraction of nothing.
+    const hasAnyFile = (dir, depth) => {
+      try {
+        return fs.readdirSync(dir, { withFileTypes: true }).some(entry => entry.isFile()
+          || (entry.isDirectory() && depth > 0 && hasAnyFile(path.join(dir, entry.name), depth - 1)));
+      } catch (_) { return false; }
+    };
+    if (!hasAnyFile(gameDir, 3)) {
+      return {
+        engine: "unknown",
+        engineVersion: "unknown",
+        architecture,
+        confidence: 0,
+        noGame: true,
+        evidence: ["Nenhum arquivo encontrado na pasta"],
+        warnings: ["A pasta não contém um jogo"],
+        capabilities: {}
+      };
+    }
+
     // -------------------------------------------------------------
     // 1. DETECÇÃO REN'PY
     // -------------------------------------------------------------
@@ -690,6 +711,40 @@ class EngineDetector {
         evidence,
         warnings,
         capabilities: { staticFiles: true, nativeLocalization: true, archives: false, runtimeHook: false, dom: true, ocr: true, backupSupported: true }
+      };
+    }
+
+    // -------------------------------------------------------------
+    // 8b. RPG DEVELOPER BAKIN (pacote protegido)
+    // -------------------------------------------------------------
+    // Bakin ships its content in a signed BKNPAK package (data.rbpack). It is
+    // not unpacked; without this check the generic scanner would read logs
+    // and readmes beside it as if they were game text.
+    const bakinPackage = [path.join(gameDir, "data", "data.rbpack"), path.join(gameDir, "data.rbpack")]
+      .find(file => {
+        try {
+          const handle = fs.openSync(file, "r");
+          try {
+            const header = Buffer.alloc(6);
+            fs.readSync(handle, header, 0, 6, 0);
+            return header.toString("latin1") === "BKNPAK";
+          } finally { fs.closeSync(handle); }
+        } catch (_) { return false; }
+      });
+    if (bakinPackage) {
+      evidence.push("Pacote RPG Developer Bakin (data.rbpack, assinatura BKNPAK) encontrado");
+      if (fs.existsSync(path.join(path.dirname(bakinPackage), "bakinengine.dll"))) evidence.push("Runtime bakinengine.dll encontrado");
+      warnings.push("Pacote Bakin protegido. O OpenTranslator não contorna proteções.");
+      return {
+        engine: "bakin",
+        engineVersion: "unknown",
+        architecture,
+        confidence: 0.95,
+        protectedArchive: "data.rbpack",
+        evidence,
+        warnings,
+        capabilities: { staticFiles: false, nativeLocalization: false, archives: true, runtimeHook: false,
+          dom: false, frameworkState: false, ocr: true, backupSupported: false }
       };
     }
 

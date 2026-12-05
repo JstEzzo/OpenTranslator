@@ -32,6 +32,23 @@ NON_TRANSLATABLE_KEYWORDS = {
     "linebreaking"
 }
 
+# Mirrors src/core/nonGameDocuments.js: readmes, manuals, Q&A sheets and logs
+# shipped next to the game are not text the game displays.
+DOCUMENT_PREFIX = re.compile(r'^(?:read[ _-]?me|license|licence|changelog|changes|credits|instructions|manual|faq|eula|copyright|disclaimer|qa)(?:[._ -]|$)')
+DOCUMENT_WORDS = ('説明書', '操作方法', '免责声明', '免責', 'お読みください', 'はじめに', '注意事項', '更新履歴', '変更履歴', 'セーブデータの移動方法')
+LOG_NAME = re.compile(r'(?:^|[._ -])(?:log|debug)$|^(?:error|output|player|crash)[._ -]?log$|_log$')
+
+def is_non_game_document(file_name):
+    base = re.split(r'[\\/]', str(file_name))[-1]
+    stem, ext = os.path.splitext(base)
+    ext = ext.lower()
+    if ext not in ('.txt', '.log', '.md', '.rtf', '.html', '.htm', '.json', '.csv', '.tsv'):
+        return False
+    if ext == '.log':
+        return True
+    stem = re.sub(r'^[\W_]+|[\W_]+$', '', stem.lower())
+    return bool(DOCUMENT_PREFIX.search(stem) or LOG_NAME.search(stem)) or any(word in stem for word in DOCUMENT_WORDS)
+
 def is_translatable_text(s):
     if not s or not isinstance(s, str):
         return False
@@ -287,9 +304,7 @@ def extract_from_game(game_dir, source_language="auto"):
         try:
             for ent in os.listdir(sp):
                 if ent.lower().endswith((".txt", ".csv", ".json", ".tsv")) and not ent.startswith("."):
-                    stem = os.path.splitext(ent)[0].casefold()
-                    if (re.match(r'^(readme|license|licence|changelog|changes|instructions)(?:[._ -]|$)', stem)
-                            or stem in ('はじめに', '変更履歴', '更新履歴', 'セーブデータの移動方法')):
+                    if is_non_game_document(ent):
                         continue
                     if any(k in ent.lower() for k in ["unityservices", "buildinfo", "performance"]):
                         continue
