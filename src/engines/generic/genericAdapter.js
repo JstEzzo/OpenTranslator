@@ -13,6 +13,7 @@ const BackupManager = require("../../core/backupManager");
 const TextClassifier = require("../../core/textClassifier");
 const { rollbackResult } = require('../rollbackResult.js');
 const { PartialReport } = require('../../core/partialApply');
+const { isNonGameDocument } = require('../../core/nonGameDocuments');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
 const { startApplyContract, resolveInsideRoot } = require('../../core/applyContract');
 
@@ -73,7 +74,7 @@ class GenericAdapter extends BaseEngineAdapter {
     const textExts = new Set([".json", ".txt"]);
     const needsParser = new Set([".csv", ".po", ".xml", ".ini", ".yaml", ".yml"]);
     const unsupportedFiles=[];
-    const ignoredDirectories = new Set(["node_modules", "readme", "readmes", "doc", "docs", "documentation"]);
+    const ignoredDirectories = new Set(["node_modules", "readme", "readmes", "doc", "docs", "documentation", "logs", "savedata", "save", "saves"]);
     const rawExtracted = [];
     // FASE 9 / PASSO 59 — o relatorio decide o `success`.
     // Precisa viver no escopo do METODO: um `catch` de dentro de `scanDir`
@@ -96,8 +97,7 @@ class GenericAdapter extends BaseEngineAdapter {
               unsupportedFiles.push(path.relative(gameDir,fullPath).replace(/\\/g,'/'));
               continue;
             }
-            const stem = path.basename(entry.name, ext).toLowerCase();
-            if (textExts.has(ext) && !/^(readme|license|licence|changelog|credits)(?:[._ -]|$)/.test(stem)) {
+            if (textExts.has(ext) && !isNonGameDocument(entry.name)) {
               try {
                 const stat = fs.statSync(fullPath);
                 if (stat.size < 5 * 1024 * 1024) {

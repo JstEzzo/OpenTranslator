@@ -1,24 +1,100 @@
 ---
 name: traduzir-jogo
-description: Diagnosticar, traduzir e validar jogos com OpenTranslator; corrigir incompatibilidades de engines e adapters no projeto, criar testes de regressão e atualizar o conhecimento de compatibilidade da skill quando uma solução for comprovada.
+description: Traduz jogos para PT-BR usando o OpenTranslator (CLI opentranslator.cmd) e corrige o OpenTranslator quando ele falha. Use quando o usuário pedir "traduza esse jogo", mandar a pasta de um jogo, disser que um jogo "não traduziu", "ainda tem texto em japonês/inglês/chinês", "faltou traduzir", ou pedir para o OpenTranslator suportar uma engine, plugin ou formato.
 ---
 
-# Traduzir jogos com OpenTranslator
+# Traduzir jogo com OpenTranslator
 
-1. Localize o projeto pelo remoto JstEzzo/OpenTranslator e pela presença de opentranslator.cmd e src/core/gameService.js. Confira primeiro o repositório atual e `Desktop\Arquivos Switch\OpenTranslator` (pasta raiz oficial; `Documents\ChatGPT\mtool\OpenTranslator` é a cópia antiga). Leia AGENTS.md e preserve alterações existentes.
-2. Confirme a pasta e se o jogo está fechado. Execute detect, analyze --diagnostics, compatibility, doctor e dry-run. Compare engine, versão, formato e erro com os [perfis de engine](references/engine-profiles.md). Se as condições de um perfil conhecido coincidirem, reaproveite a correção e valide a nova pasta.
-3. Execute translate na pasta indicada, com origem explícita quando conhecida, destino pt-BR e --offline --provider local_marian por padrão. Confirme os arquivos afetados e o backup do adaptador. Use --allow-partial somente se autorizado.
-4. Retenha o ID do job. Use report, verify e backups. Siga o [roteiro de execução](references/runtime-verification.md) para validar a cena, idioma e arquivos ativos. Registre separadamente disco e execução. Leia [qualidade](references/translation-quality.md).
-5. Em falhas, siga [diagnóstico](references/troubleshooting.md) e [aprendizado](references/learning-protocol.md). Reproduza o estágio com uma fixture, corrija o componente reutilizável e valide aplicação e recuperação. Se a hipótese não produzir novas evidências, investigue outra causa ou registre o bloqueio.
-6. Quando houver janela autorizada, siga [observação de jogos](references/game-observation.md). Observe título, opções e uma amostra de jogo com saves isolados. Rastreie botões persistentes até o recurso carregado, o plugin, a chamada de desenho ou a imagem. Registre o que apareceu e o que ficou sem observação.
-7. Reexecute a regressão, a verificação de disco e o teste em execução quando viável. Registre a correção no catálogo apenas no nível de evidência demonstrado. Entregue relatório por tela e recurso, com estado, limitações e recuperação.
+Projeto: `Desktop\Arquivos Switch\OpenTranslator` (raiz oficial). `Documents\ChatGPT\mtool\OpenTranslator` é cópia antiga: não use nem edite. Leia `AGENTS.md` antes de mudar código.
 
-Para palavras incorporadas a imagens, siga [localização gráfica](references/visual-localization.md). Mantenha OCR e renderização separados, revise regiões e traduções e teste o recurso localizado somente na cópia autorizada.
+## Regras do dono do projeto
 
-No aplicativo, use **Traduzir imagens** para revisar PNG avulso, pasta ou jogo da biblioteca. Confira os candidatos ao adicionar uma pasta com jogos aninhados e a fila gráfica depois de usar a opção de imagens em **Traduzir jogo**.
+Aprendidas em muitas sessões anteriores; siga sem perguntar de novo.
 
-No RPG Maker MV/MZ, associe o rastro do probe ao jogo selecionado. Compare original, versão anterior e prévia. Registre a máscara e a comparação na escala do jogo, e diferencie os resultados automáticos dos corrigidos na revisão.
+1. **Quem traduz é o OpenTranslator.** Nunca traduza textos à mão, no chat ou editando arquivos do jogo diretamente. Se o OpenTranslator não consegue, conserte o OpenTranslator e rode de novo.
+2. **Correções gerais, nunca para um jogo só.** Corrija o adapter, parser ou classificador para a classe de jogos (engine, versão, plugin, formato). Nada de casos especiais com nome de jogo ou caminho fixo.
+3. **Traduza na pasta original do jogo.** Não crie cópias "- PT-BR" nem pastas de saída. O backup automático do OpenTranslator fica (é o que permite `rollback`); não crie backups extras por conta própria.
+4. **Aplique o que passou na validação.** Use `--allow-partial` por padrão: textos validados vão para o jogo e os pendentes ficam no idioma original e são listados no relatório. Só use o modo estrito (padrão da CLI) se o usuário pedir.
+5. **Seja rápido e direto.** Rode o diagnóstico de uma vez, decida sozinho o que for técnico e responda com resultado, não com perguntas. Pergunte só o que for decisão do usuário (ex.: enviar textos a um serviço online).
+6. **Não diga "traduzido" sem conferir.** Gravar no disco não prova que aparece no jogo. Diga exatamente o que foi verificado.
 
-Preserve saves, placeholders e comandos. Respeite DRM, anticheat, criptografia e controles de acesso. Em modo offline, mantenha os textos no computador. Use fixtures redistribuíveis e mantenha recursos proprietários fora do repositório.
+## Fluxo
 
-Exemplo: `./opentranslator.cmd translate --game 'D:\Jogos\Projeto 日本語' --source ja --target pt-BR --offline --strict`. Consulte docs/engines/OPENTRANSLATOR_CLI.md para ver os comandos completos.
+Execute na raiz do projeto, **em PowerShell**. `$game` é a pasta onde está o executável do jogo. No Git Bash o `opentranslator.cmd` quebra porque o caminho do projeto tem espaço ("Arquivos Switch"); lá use `./bin/node.exe src/cli/main.js <comando> ...` com os mesmos argumentos.
+
+### 1. Pré-checagem
+- O jogo está fechado? (`GAME_RUNNING` bloqueia a tradução.)
+- Se o usuário usa o aplicativo: um servidor antigo na porta 8080 pode continuar rodando código velho depois de uma correção. Feche pelo **Exit OpenTranslator** do tray e reabra antes de pedir novo teste.
+
+### 2. Diagnóstico (tudo de uma vez)
+```powershell
+.\opentranslator.cmd detect  --game $game --json
+.\opentranslator.cmd analyze --game $game --diagnostics --json
+.\opentranslator.cmd doctor  --game $game --source ja --json
+.\opentranslator.cmd dry-run --game $game --source ja --target pt-BR --json
+```
+Leia no resultado: engine e versão, quantidade de textos extraídos, idioma de origem, **inventário de plugins** (RPG Maker MV/MZ), imagens com texto e pacotes ilegíveis. Compare com os [perfis de engine](references/engine-profiles.md) e `.\opentranslator.cmd compatibility --json`; se um perfil conhecido coincidir, reaproveite a solução.
+
+Idiomas de origem com modelo local: `ja` e `en` traduzem direto para PT-BR; `zh` passa automaticamente por inglês (zh→en→pt). Outro idioma, ou modelo ausente (`LOCAL_PROVIDER_UNAVAILABLE`), exige provedor online, que envia os textos para fora do PC: peça autorização antes. Prefira sempre o offline; Google e Papago bloqueiam (429/CAPTCHA) em jogos grandes.
+
+### 3. Tradução
+```powershell
+.\opentranslator.cmd translate --game $game --source ja --target pt-BR --offline --allow-partial --json
+```
+- `--strict` e `--allow-partial` não podem ser usados juntos.
+- Glossário de nomes e menus: `--glossary termos.json` com `[{"term":"New Game","translation":"Novo jogo"}]`.
+- Ctrl+C cancela; retome com `--resume ID_DO_JOB` na mesma pasta. A memória de tradução reaproveita o que já foi traduzido, então repetir é barato.
+- Guarde o **ID do job**.
+
+### 4. Conferência
+```powershell
+.\opentranslator.cmd verify --game $game --job ID_DO_JOB --json
+.\opentranslator.cmd report --game $game --job ID_DO_JOB --output relatorio.md
+```
+Códigos de saída: `0` ok, `3` parcial ou não verificado, `4` falhou, `130` cancelado.
+
+| Código no resultado | O que fazer |
+|---|---|
+| `NO_DISPLAY_TEXT_FOUND` / `FAILED_EXTRACTION` | Formato não lido. Vá para **Texto faltando** abaixo. |
+| `INCOMPLETE` | Liste os pendentes por motivo; se forem muitos do mesmo tipo, é defeito do OpenTranslator: corrija. |
+| `MISSING_SENTENCE` | O modelo descartou frases de um bloco. Fica pendente após uma nova tentativa; muitos casos indicam problema de segmentação. |
+| `FAILED_QA` | Placeholders ou repetição rejeitados. Confira se a regra de QA tem falso positivo (ex.: `{ }` do original) antes de culpar o tradutor. |
+| `TRANSLATION_SOURCE_ALREADY_MODIFIED` | O jogo já foi traduzido antes. Use `backups` + `rollback` para voltar ao original e traduzir de novo, ou mantenha como está. |
+| `INCOMPLETE_RATE_LIMITED` | Provedor online bloqueou. Troque para o offline. |
+| `LOCAL_PROVIDER_UNAVAILABLE` | Rode `doctor --diagnostics`: Python, modelo ou DLL faltando em `data/local-translation.json`. |
+
+**Confira uma amostra de diálogos traduzidos contra o original** (5–10 blocos de mensagem). O worker local manda uma frase CJK por vez ao Marian e o QA rejeita saídas com frases a menos (`MISSING_SENTENCE`, que ganha uma nova tentativa e, se falhar de novo, fica pendente). Se ainda achar frase omitida, é defeito do OpenTranslator: corrija em `resources/local_translation_worker.py` (`split_sentences`) ou `src/core/translationQuality.js`.
+
+Quando houver autorização para abrir o jogo, confira título, opções e um diálogo seguindo o [roteiro de execução](references/runtime-verification.md) e a [observação de jogos](references/game-observation.md).
+
+### 5. Resposta ao usuário
+Curta, em português: engine/versão, textos aplicados e pendentes (com os motivos), o que foi conferido no disco e o que foi visto no jogo, e como desfazer (`backups`/`rollback`). Sem jargão desnecessário.
+
+## Texto faltando (a reclamação mais comum)
+
+Quando o usuário mostra frases que continuam no idioma original, procure **todas** as ocorrências daquele tipo, não só as frases enviadas:
+
+1. Ache o texto nos arquivos do jogo (busca pela frase exata) e descubra o **mecanismo**: plugin, comando de evento, comentário usado como texto, CSV carregado por plugin (`\M[...]`), script, rótulo no código (Godot), tabela I2/managed (Unity), imagem.
+2. RPG Maker MV/MZ: confira o inventário de plugins do `dry-run`. Casos já vistos: comandos de plugin com texto (`LL_GalgeChoiceWindow`), comentários de evento exibidos como ajuda (`MPP_ChoiceEX`), diálogos em CSV, painéis desenhados por script.
+3. Corrija o extrator para o mecanismo inteiro, preservando IDs e valores que controlam a lógica do jogo.
+4. Crie uma fixture sintética mínima e um teste em `tests/unit/` que falha antes e passa depois; registre-o em `tests/index.js`.
+5. Rode o teste, depois `npm run verify` (ou `bin\node.exe tests\index.js`), e traduza o jogo de novo.
+6. Registre a solução reutilizável seguindo o [protocolo de aprendizado](references/learning-protocol.md) e acrescente o caso aos [perfis de engine](references/engine-profiles.md).
+
+Outros sintomas (jogo trava, texto só no disco, cortado, OCR vazio): [diagnóstico](references/troubleshooting.md). Qualidade linguística: [qualidade](references/translation-quality.md).
+
+## Texto em imagens
+
+Títulos e botões desenhados em PNG: aba **Traduzir imagens** do aplicativo (OCR + G'MIC, sem IA generativa). Gere prévia, revise e só então aplique. Detalhes em [localização gráfica](references/visual-localization.md).
+
+## Bloqueios: pare cedo
+
+**Não contorna proteções.** Jogos com pacote criptografado, como o Noel (`game.dcp` com `DCP_AssetProtection.bin`) e o Bakin (`data.rbpack`, assinatura `BKNPAK`), continuam bloqueados. Confirme uma vez que não há dados editáveis nem localização oficial, explique em poucas linhas e ofereça as alternativas reais: projeto editável, exportação de localização do desenvolvedor ou `observe` (captura + OCR, que não instala tradução). Não gaste horas testando extratores.
+
+## Sempre
+
+- Preserve saves, placeholders (`\V[1]`, `{name}`, tags) e comandos do jogo.
+- Respeite DRM, anticheat e criptografia.
+- No modo offline os textos não saem do computador.
+- Fixtures de teste são sintéticas; nunca coloque arquivos de jogos reais no repositório.
+- Referência completa da CLI: `docs/engines/OPENTRANSLATOR_CLI.md`.

@@ -42,7 +42,7 @@ async function translateDirect(texts,sl,tl,glossary,onBatch,options={}) {
 }
 
 const retryable = new Set(['REPEATED_TRANSLATION', 'REPEATED_PORTUGUESE_PRONOUN', 'REPEATED_SHORT_LABEL',
-  'REPEATED_SENTENCE', 'MODEL_OUTPUT_REQUIRES_REVIEW', 'MODEL_OUTPUT_UNCHANGED']);
+  'REPEATED_SENTENCE', 'MODEL_OUTPUT_REQUIRES_REVIEW', 'MODEL_OUTPUT_UNCHANGED', 'MISSING_SENTENCE']);
 
 async function translateWithRecovery(texts, sl, tl, glossary, onBatch, options) {
   const approved = await translateDirect(texts, sl, tl, glossary, null, options);
