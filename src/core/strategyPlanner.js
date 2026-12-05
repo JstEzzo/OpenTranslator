@@ -40,7 +40,7 @@ class StrategyPlanner {
         name: "Modificação Segura de Arquivos Estáticos (JSON)",
         status: hasData ? "READY" : "EXPERIMENTAL",
         risk: "LOW",
-        reason: hasData ? "Estrutura JSON em data/ íntegra para injeção transacional." : "Pasta data/ não localizada."
+        reason: hasData ? "Estrutura JSON em data/ encontrada. Extração e aplicação precisam ser verificadas." : "Pasta data/ não localizada."
       };
       preferred = "static_patch";
     }
@@ -168,9 +168,9 @@ class StrategyPlanner {
     // 8. OCR Universal
     strategies.ocr = {
       name: "OCR de Tela Adaptativo",
-      status: "READY",
+      status: "EXPERIMENTAL",
       risk: "LOW",
-      reason: "Fallback universal via captura de janela e OCR de texto visível."
+      reason: "Requer janela capturável, ferramenta OCR e validação do texto exibido."
     };
 
     // Monta lista de fallbacks viáveis

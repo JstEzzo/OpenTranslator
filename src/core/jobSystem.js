@@ -5,7 +5,7 @@
  * 
  * Estados estritos suportados:
  * CREATED, INSPECTING, EXTRACTING, TRANSLATING, APPLYING, VALIDATING,
- * VISUAL_QA, COMPLETED, PAUSED, RATE_LIMITED, FAILED, ROLLED_BACK, CANCELLED.
+ * VISUAL_QA, COMPLETED, SKIPPED, PAUSED, RATE_LIMITED, FAILED, ROLLED_BACK, CANCELLED.
  * 
  * Capacidades:
  * - Retomada de jobs (Resume) sem retraduzir textos confirmados
@@ -27,6 +27,7 @@ const JobState = {
   VALIDATING: "VALIDATING",
   VISUAL_QA: "VISUAL_QA",
   COMPLETED: "COMPLETED",
+  SKIPPED: "SKIPPED",
   PAUSED: "PAUSED",
   RATE_LIMITED: "RATE_LIMITED",
   FAILED: "FAILED",
@@ -36,8 +37,8 @@ const JobState = {
 
 class JobSystem {
   constructor(options = {}) {
-    const root = global.ROOT || path.resolve(__dirname, "../../..");
-    this.jobsDir = options.jobsDir || path.join(root, "data", "jobs");
+    const root = global.ROOT || path.resolve(__dirname, "../..");
+    this.jobsDir = options.jobsDir || path.join(global.DATA_DIR || path.join(root, "data"), "jobs");
     if (!fs.existsSync(this.jobsDir)) {
       fs.mkdirSync(this.jobsDir, { recursive: true });
     }
@@ -55,7 +56,22 @@ class JobSystem {
       gameDir,
       gameName: path.basename(gameDir),
       engine: options.engine || "detecting",
-      targetLang: options.targetLang || options.tl || "pt",
+      targetLang: options.tl || options.targetLang || "pt",
+      translationOptions: {
+        sl: options.sl || 'auto',
+        tl: options.tl || options.targetLang || 'pt',
+        provider: options.engine || options.provider || (options.offline ? 'local_marian' : 'multi'),
+        offline: options.offline === true,
+        runtimeRequired: options.runtimeRequired === true,
+        ...(typeof options.localTranslationConfig === 'string' ? { localTranslationConfig: options.localTranslationConfig } : {}),
+        ...(typeof options.glossaryPath === 'string' ? { glossaryPath: options.glossaryPath } : {}),
+        allowProviderFallback: options.allowProviderFallback === true,
+        allowNetworkFallback: options.allowNetworkFallback !== false,
+        allowPartial: options.allowPartial === true,
+        ...(options.translateImages === true ? { translateImages: true } : {}),
+        ...(typeof options.wrapDialogue === 'boolean' ? { wrapDialogue: options.wrapDialogue } : {})
+      },
+      applyStarted: false,
       state: JobState.CREATED,
       progress: 0,
       currentStage: "CREATED",
@@ -77,12 +93,13 @@ class JobSystem {
       isCancelled: false
     };
 
-    this.memoryJobs.set(jobId, job);
     this.persist(job);
+    this.memoryJobs.set(jobId, job);
     return job;
   }
 
   getJob(jobId) {
+    if (typeof jobId !== 'string' || !/^job_\d+_[a-f0-9]{8}$/.test(jobId)) return null;
     if (this.memoryJobs.has(jobId)) return this.memoryJobs.get(jobId);
     const diskPath = path.join(this.jobsDir, `${jobId}.json`);
     if (fs.existsSync(diskPath)) {
@@ -118,6 +135,10 @@ class JobSystem {
     if (extra.modifiedFiles) job.modifiedFiles = extra.modifiedFiles;
     if (extra.snapshot) job.snapshot = extra.snapshot;
     if (extra.rollbackAvailable !== undefined) job.rollbackAvailable = extra.rollbackAvailable;
+    if (extra.resultStatus !== undefined) job.resultStatus = extra.resultStatus;
+    if (extra.appliedCount !== undefined) job.appliedCount = extra.appliedCount;
+    if (extra.imagePhase !== undefined) job.imagePhase = extra.imagePhase;
+    if (extra.imageTranslation !== undefined) job.imageTranslation = extra.imageTranslation;
 
     if (extra.error) job.errors.push(extra.error);
     if (extra.warning) job.warnings.push(extra.warning);
@@ -125,6 +146,21 @@ class JobSystem {
     job.updatedAt = new Date().toISOString();
     this.persist(job);
     return job;
+  }
+
+  updateProgress(jobId, stage, current, total, extra = {}) {
+    const states = { analyzing: 'INSPECTING', extracting: 'EXTRACTING', translating: 'TRANSLATING',
+      applying: 'APPLYING', validating: 'VALIDATING', completed: 'COMPLETED', failed: 'FAILED' };
+    const progress = Number.isFinite(current) && Number.isFinite(total) && total > 0
+      ? Math.max(0, Math.min(100, Math.round(current * 100 / total))) : 0;
+    const job = this.getJob(jobId);
+    if (!job) return null;
+    if (stage === 'applying' || stage === 'validating') job.applyStarted = true;
+    if (Number.isFinite(current)) job.current = current;
+    if (Number.isFinite(total)) job.total = total;
+    return this.updateJobState(jobId, states[stage] || String(stage).toUpperCase(), {
+      ...extra, progress: stage === 'completed' ? 100 : progress,
+    });
   }
 
   /**
@@ -292,9 +328,14 @@ class JobSystem {
   }
 
   persist(job) {
+    const file = path.join(this.jobsDir, `${job.id}.json`);
+    const temporary = file + '.tmp';
     try {
-      fs.writeFileSync(job.checkpointFile, JSON.stringify(job, null, 2), "utf8");
-    } catch (e) {}
+      fs.writeFileSync(temporary, JSON.stringify(job, null, 2), 'utf8');
+      fs.renameSync(temporary, file);
+    } finally {
+      if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
+    }
   }
 
   listRecentJobs() {

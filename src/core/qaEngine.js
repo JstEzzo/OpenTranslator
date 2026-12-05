@@ -3,6 +3,8 @@
  * Validador dedicado de integridade técnica, sintática e de proteção.
  */
 
+const TranslationQuality = require('./translationQuality');
+
 class QAEngine {
   static validate(original, translated, options = {}) {
     const qaErrors = [];
@@ -57,8 +59,16 @@ class QAEngine {
       return bal === 0;
     };
 
-    if (!checkBalance(translated, '{', '}')) {
-      qaErrors.push("Desbalanceamento de chaves '{ }' na tradução.");
+    // RPG Maker font-size controls are commands, not brace delimiters.
+    const balancedText = translated.replace(/\\[{}]/g, '');
+    if (!checkBalance(balancedText, '{', '}')) {
+      const originalText = original.replace(/\\[{}]/g, '');
+      const braceSequence = value => (value.match(/[{}]/g) || []).join('');
+      if (!checkBalance(originalText, '{', '}') && braceSequence(originalText) === braceSequence(balancedText)) {
+        qaWarnings.push("Desbalanceamento de chaves já presente no original preservado.");
+      } else {
+        qaErrors.push("Desbalanceamento de chaves '{ }' na tradução.");
+      }
     }
     if (!checkBalance(translated, '[', ']')) {
       qaWarnings.push("Desbalanceamento de colchetes '[ ]' na tradução.");
@@ -102,6 +112,9 @@ class QAEngine {
     if (words.length >= 4 && original.trim() === translated.trim()) {
       qaWarnings.push("Texto idêntico ao original (possível frase não-traduzida).");
     }
+
+    const quality = TranslationQuality.inspect(original, translated);
+    qaErrors.push(...quality.issues.map(code => 'Translation quality rejected: ' + code));
 
     let qaStatus = "pass";
     if (qaErrors.length > 0) qaStatus = "fail";

@@ -1,142 +1,97 @@
 <div align="center">
 
-<img src="resources/OpenTranslator.ico" width="100" alt="OpenTranslator Logo"/>
+<img src="resources/OpenTranslator.ico" width="100" alt="OpenTranslator logo"/>
 
 # OpenTranslator
 
-**Plataforma Universal de Tradução, Modding e Cheats Offline-First para Jogos.**
+**Desktop tools for game translation, engine integrations, and supported runtime cheats.**
 
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?logo=windows)](https://github.com/JstEzzo/OpenTranslator)
-[![Node.js](https://img.shields.io/badge/Node.js-Port%C3%A1til%20Integrado-green?logo=node.js)](#)
-[![Status](https://img.shields.io/badge/Status-Produ%C3%A7%C3%A3o%20Est%C3%A1vel-success)](#)
-[![Launcher](https://img.shields.io/badge/Launcher-Nativo%20EXE-orange)](#)
+[![Node.js](https://img.shields.io/badge/Node.js-24-green?logo=node.js)](package.json)
+[![Status](https://img.shields.io/badge/Status-In%20validation-yellow)](docs/engines/ENGINE_SUPPORT_MATRIX.md)
 
 </div>
 
----
+## Download and run
 
-## ✨ Destaques da Aplicação
+Download **OpenTranslator-Win64-Portable.zip** from [GitHub Releases](https://github.com/JstEzzo/OpenTranslator/releases). The first public download is [1.0.0 Preview 1](https://github.com/JstEzzo/OpenTranslator/releases/tag/1.0.0-preview.1). Extract the entire archive and open `OpenTranslator.exe`. Keep its subdirectories beside the executable. `SHA256SUMS.txt` is included on the release page to verify the ZIP.
 
-- **Ponto Único de Entrada**: Inicie diretamente pelo executável nativo `OpenTranslator.exe`.
-- **Autodiagnóstico Pré-Voo**: O launcher realiza 10 checagens reais de integridade (binários, runtime, portas 8080/16005, permissões, servidor HTTP 200, frontend e RPC) antes de liberar a interface.
-- **Tela de Recuperação & Safe Start**: Em caso de portas ocupadas ou processos travados, o launcher oferece modos guiados de correção e recuperação.
-- **Rollback Atômico com SHA-256**: Os arquivos originais dos jogos contam com backup automático e validação criptográfica byte-a-byte.
-- **Dual Hook em Tempo Real (Porta 16005)**: Suporte a overlay e cheats em tempo real durante a execução do jogo.
-- **Zero Configuração Manual**: Runtime integrado e caminhos 100% dinâmicos (funciona em qualquer diretório).
+**Code → Download ZIP** downloads the development source, including tests and documentation. It is not the portable application. Development builds are also available from successful **Build portable OpenTranslator** runs on the [Actions page](https://github.com/JstEzzo/OpenTranslator/actions/workflows/release.yml); these artifacts have limited retention and may require GitHub sign-in. The automatic `v*` tag workflow creates draft releases. The published preview is not a stable compatibility certification; read its known limitations before testing game modifications.
 
----
+The application and native launcher use **English**, including when an older configuration contains `lang: "pt"`. The interface language is separate from the source and target languages selected for game translation. Changing the application language does not translate a game or change its target language.
 
-## 🎮 Motores de Jogos Suportados
+The standard portable profile includes Node 24, runtime dependencies, and the resources available during the build. Personal settings, games, caches, saves, and development history are excluded. The native injector `loaders/inject.exe` is optional and excluded from the standard profile. Features that need an absent component remain unavailable. Check `RELEASE_MANIFEST.json` for the actual contents.
 
-| Motor de Jogo | Tradução Estática | Hook em Tempo Real | Recursos Especiais |
-|---|:---:|:---:|---|
-| **Ren'Py (Python 2 & 3)** | ✅ | ✅ | Descompilação `.rpyc`, injeção `000_anti_crash.rpy`, rpatool integrado |
-| **RPG Maker (MV & MZ)** | ✅ | ✅ | Dual Hook WebSocket (16005), LatinNameInput, CheatOverlay |
-| **RPG Maker (XP, VX, VX Ace)** | ✅ | ✅ | Descriptografia `.rgss3a`, Ruby Marshal Bridge |
-| **Wolf RPG Editor** | ✅ | ✅ | UberWolfCli integrado, tradução de strings de eventos |
-| **Unity Engine** | ✅ | ✅ | UltraBatchEndpoint.dll, BepInEx XUnity AutoTranslator |
-| **Unreal Engine** | ✅ | — | Extração de `.pak` e tabelas `.locres` |
-| **Visual Novels / Genérico** | ✅ | ✅ | Hook de memória e tradução com memória global SQLite |
+## What is supported?
 
----
+Support is **partial and dependent on the engine version, game format, architecture, plugins, and installed tools**. Detecting an engine is not proof that translation, runtime hooks, cheats, or restoration work in every game.
 
-## 🚀 Como Executar
+| Engine family | Current integration | Important limits |
+|---|---|---|
+| RPG Maker MV / MZ | JSON extraction/application; JavaScript runtime bridge | Plugin combinations and NW.js versions need individual testing |
+| RPG Maker XP / VX / VX Ace | Ruby Marshal / RGSS archive bridge | Validate each RGSS generation, RTP, and encoding |
+| Ren’Py | Scripts and additive translation layer | Python 2/3, RPA/RPYC versions, interpolation, and GUI differences matter |
+| Unity | Asset/resource tools and loader-dependent XUnity integration | Mono and IL2CPP require different validation; no universal runtime guarantee |
+| Unreal Engine | LocRes handling and package-related tooling | Pak/IoStore extraction, locale loading, fonts, and package priority matter |
+| Godot, Wolf RPG, Electron/HTML5 | Dedicated adapters or bridges | Imported/compiled resources, archives, fonts, and runtime configurations vary |
+| GameMaker, Construct, Defold, Cocos, GDevelop | Format-specific partial integrations | External text or generated files may require additional game-side loading |
 
-### Para o Usuário Final:
-1. Dê um duplo-clique em **`OpenTranslator.exe`** na raiz da pasta.
-2. O sistema fará a checagem de integridade em ~2 segundos.
-3. A interface web será aberta automaticamente no seu navegador padrão (`http://localhost:8080`).
-4. Para fechar, clique em **Encerrar OpenTranslator** no painel do launcher ou na bandeja do Windows (System Tray).
+See the [current compatibility profiles](config/engineCompatibility.json), [engine support guide](docs/engines/ENGINE_SUPPORT_MATRIX.md) and [compatibility corrections and outstanding validation](docs/engines/COMPATIBILITY_REVIEW_2026-11-06.md). Construct now updates recognized localization files in place; GDevelop covers global and scene text objects in both `game.json` and `data.json`. A provider's presence or a historical PASS label is not a game compatibility certificate. Cheats require a working game bridge; OpenTranslator is not a universal memory editor.
 
-### Modo de Teste e Autodiagnóstico por Linha de Comando (CI/Dev):
-```bash
-# Executa todas as 10 checagens de integridade e retorna código 0 (sucesso) ou 1 (falha):
-OpenTranslator.exe --smoke-test
+New automatic translations generally require the selected online provider or a separately configured local provider. Cached translations can be reused offline; that does not make every translation workflow offline.
 
-# Inicia exibindo diretamente o painel de logs detalhados:
-OpenTranslator.exe --debug
+## Startup and shutdown
 
-# Inicia em modo de segurança:
-OpenTranslator.exe --safe
+1. Open `OpenTranslator.exe` in the extracted portable directory.
+2. The launcher checks required files, the runtime, native dependencies, writable directories, local ports, HTTP, frontend assets, and RPC.
+3. It opens one application interface and normally moves its diagnostic panel to the Windows tray.
+4. Use **Exit OpenTranslator** in the launcher or tray to shut down through the application's recovery-aware lifecycle.
+
+Default local ports are **8080** for the application and **16005** for the game bridge. A port conflict is reported; unrelated processes must not be terminated merely because they use a port.
+
+## Development and verification
+
+Use **Node 24 on Windows x64** for the portable build and native dependencies.
+
+```powershell
+npm ci
+npm run verify
 ```
 
----
+`verify` runs repository checks, the success-contract audit, and the registered test suites. Passing these checks does not certify every engine version or replace visual tests in real games. Historical lab scripts are available as `npm run legacy:renpy` and `npm run legacy:mz`; their fixture requirements differ from the default suite.
 
-## 📁 Estrutura Canônica do Repositório
+## Build a portable package
 
-O repositório adota uma topologia compacta e modular dividida em domínios arquiteturais claros, documentada detalhadamente em [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md):
+The destination must be a new directory outside the source tree:
 
-```text
-OpenTranslator/                  ← [PRODUTO & DESENVOLVIMENTO]
-├── OpenTranslator.exe           ← Executável principal (Launcher nativo C#)
-├── server.js                    ← Ponto de entrada do servidor backend HTTP/WebSocket
-├── package.json                 ← Manifesto npm oficial do projeto
-├── README.md                    ← Documentação principal do repositório
-├── .github/                     ← Workflows de CI/CD do GitHub
-├── config/                      # Regras de sintaxe e configurações de engines
-├── data/                        # Memória de tradução, glossários e dados de persistência
-├── docs/                        # Documentação técnica, arquitetura e relatórios consolidados
-│   ├── architecture/            # Especificações de pipeline e memória
-│   ├── engines/                 # Matrizes de compatibilidade por engine
-│   ├── reports/                 # Relatórios consolidados de certificação e auditoria
-│   └── user/                    # Guias de uso e troubleshooting
-├── launcher/                    # Código-fonte oficial do launcher em C#
-├── loaders/                     # Injetores nativos, DLLs Dual Hook e fontes
-├── resources/                   # Recursos consolidados por motor (renpy, unity, rpgmaker, templates)
-├── src/                         # Código-fonte canônico do backend (core, engines, providers, utils)
-├── tests/                       # Suíte unificada de testes (regression, integration, unit, fixtures)
-├── third-party/                 # Dependências e componentes de terceiros com licenças
-├── tools/                       # Ferramentas de manutenção, build, release e lint
-├── ui/                          # Interface web frontend (HTML, CSS, JS)
-└── archives/                    # [HISTÓRICO] Auditorias históricas, migrações e snapshots
-
-OpenTranslator-Lab/              ← [LABORATÓRIO] (Diretório Externo, fora do Git)
-├── fixtures/                    # Jogos e assets completos de teste
-├── staging/                     # Pastas temporárias de descompactação de testes
-├── benchmarks/                  # Resultados de testes de performance
-└── forensic/                    # Dossiês forenses de validação empírica
+```powershell
+npm run package:portable -- --output ..\OpenTranslator-portable
 ```
 
----
+To include optional components available in the local source:
 
-## 🧪 Suíte de Testes Automatizados
-
-O OpenTranslator conta com uma suíte de testes 100% determinística e automatizada:
-
-```bash
-# Executar a validação forense da matriz de jogos reais:
-npm test
-
-# Executar a certificação forense independente de Ren'Py:
-npm run test:renpy
-
-# Executar a certificação forense independente de RPG Maker MZ:
-npm run test:mz
-
-# Executar o linter de integridade do repositório:
-npm run lint
-
-# Executar o smoke test do launcher nativo:
-npm run smoke
-
-# Executar a suíte mestre com 121 testes de regressão (12 fases completas):
-node tests/regression/run_master_regression.js
+```powershell
+npm run package:portable -- --profile complete --output ..\OpenTranslator-complete
 ```
 
----
+The builder compiles the C# launcher, includes `bin/node.exe`, checks SQLite/WS/ExcelJS using the bundled runtime, and writes a manifest with hashes. It refuses an existing destination. A complete profile cannot supply tools that were absent from the build source.
 
-## 🛠️ Ferramentas de Manutenção e Release
+Launcher diagnostics:
 
-```bash
-# Gerar pacote limpo e portátil de distribuição final:
-node tools/package_release.js
-
-# Executar pipeline de tradução via linha de comando:
-node tools/run-pipeline-cli.js --help
+```powershell
+.\OpenTranslator.exe --smoke-test
+.\OpenTranslator.exe --debug
+.\OpenTranslator.exe --safe
 ```
 
----
+## Documentation
 
-<div align="center">
-  <sub>OpenTranslator — Tradução Universal para Jogos sem barreiras.</sub>
-</div>
+- [Documentation index](docs/INDEX.md)
+- [Detailed architecture and file guide](docs/GUIA-DETALHADO.md)
+- [File-by-file code catalogue](docs/CATALOGO-DO-CODIGO.md)
+- [Static RPC reference](docs/REFERENCIA-RPC.md)
+- [Packaging and distribution](docs/PRODUCTION_MANIFEST.md)
+- [Organization and historical records](docs/ORGANIZACAO-E-DISTRIBUICAO.md)
+- [Troubleshooting](docs/user/TROUBLESHOOTING.md)
+
+Documentation describes implementation and evidence separately. Historical records are retained as historical material, not current promises of universal compatibility.

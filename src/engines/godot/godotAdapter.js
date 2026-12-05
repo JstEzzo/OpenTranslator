@@ -14,11 +14,21 @@
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
+const { randomUUID } = require('crypto');
+const { listPacks } = require('./embeddedPck');
+const Quality = require('../../core/translationQuality');
+const Placeholders = require('../../core/placeholderIntegrityValidator');
 const { spawnSync, spawn } = require('child_process');
 const BaseEngineAdapter = require('../../core/baseEngineAdapter');
 const CodeProtector = require('../../core/codeProtector');
 const BackupManager = require('../../core/backupManager');
+const { rollbackResult } = require('../rollbackResult');
 const GodotLocalizationProvider = require('./godotLocalizationProvider');
+const { PartialReport } = require('../../core/partialApply');
+const writablePackFormats = new Set([
+  'godot_pck_dialogic', 'godot_pck_tsv', 'godot_pck_csv_table', 'godot_pck_scene', 'godot_pck_locale_json'
+]);
 
 class GodotAdapter extends BaseEngineAdapter {
   constructor() {
@@ -30,6 +40,29 @@ class GodotAdapter extends BaseEngineAdapter {
   _findPython() {
     const { resolvePythonBinary } = require("../../utils/pythonResolver");
     return resolvePythonBinary();
+  }
+
+  checkTranslationSource(gameDir, texts) {
+    const packedFiles = new Set(texts.filter(text =>
+      writablePackFormats.has(text.format)
+    ).map(text => text.file));
+    if (!packedFiles.size) return null;
+    const sessions = this.backupManager.listSessions(gameDir);
+    for (const name of packedFiles) {
+      const baseline = sessions.findLast(session => session.engine === 'godot' && session.files.includes(name));
+      if (!baseline) continue;
+      const metadata = JSON.parse(fs.readFileSync(path.join(gameDir, this.backupManager.backupDirName,
+        'sessions', baseline.sessionId, 'metadata.json'), 'utf8'));
+      const original = metadata.files.find(file => file.relPath === name);
+      const current = path.join(gameDir, name);
+      if (original && fs.statSync(current).size === original.size &&
+          this.backupManager.getFileHash(current) === original.sha256) continue;
+      return {
+        status: 'TRANSLATION_SOURCE_ALREADY_MODIFIED',
+        error: 'This Godot package differs from its original backup and may already contain translated text. Keep the current translation to play, or restore the original package in Recovery before starting a new translation.',
+      };
+    }
+    return null;
   }
 
   getDetailedDeclaration() {
@@ -52,7 +85,7 @@ class GodotAdapter extends BaseEngineAdapter {
   getCapabilities(gameDir, exePath) {
     const findings = GodotLocalizationProvider.discover(gameDir);
     const hasNative = findings.csvFiles.length > 0 || findings.poFiles.length > 0;
-    const hasPck = fs.existsSync(gameDir) && fs.readdirSync(gameDir).some(f => f.toLowerCase().endsWith('.pck'));
+    const hasPck = listPacks(gameDir).length > 0;
 
     return {
       staticFiles: true,
@@ -70,7 +103,8 @@ class GodotAdapter extends BaseEngineAdapter {
   async detect(gameDir) {
     if (!fs.existsSync(gameDir)) return { isMatch: false, confidence: 0 };
     const files = fs.readdirSync(gameDir);
-    const hasPck = files.some(f => f.toLowerCase().endsWith('.pck'));
+    const pckFiles = listPacks(gameDir);
+    const hasPck = pckFiles.length > 0;
     const hasProjectGodot = files.some(f => f.toLowerCase() === 'project.godot' || f.toLowerCase() === 'project.binary');
     
     if (hasProjectGodot || hasPck) {
@@ -78,7 +112,7 @@ class GodotAdapter extends BaseEngineAdapter {
         isMatch: true,
         confidence: hasProjectGodot ? 1.0 : 0.95,
         engine: "godot",
-        pckFiles: files.filter(f => f.toLowerCase().endsWith('.pck'))
+        pckFiles
       };
     }
     return { isMatch: false, confidence: 0 };
@@ -86,9 +120,7 @@ class GodotAdapter extends BaseEngineAdapter {
 
   async inspect(gameDir) {
     const findings = GodotLocalizationProvider.discover(gameDir);
-    const pckFiles = fs.existsSync(gameDir) 
-      ? fs.readdirSync(gameDir).filter(f => f.toLowerCase().endsWith('.pck')) 
-      : [];
+    const pckFiles = listPacks(gameDir);
     
     const pckDetails = [];
     const py = this._findPython();
@@ -123,12 +155,17 @@ class GodotAdapter extends BaseEngineAdapter {
   async extractTexts(gameDir, options = {}) {
     const findings = GodotLocalizationProvider.discover(gameDir);
     const allTexts = [];
+    // FASE 9 / PASSO 60 — escopo do METODO. O `return` do fim do metodo le
+    // esta instancia, e ela precisa receber as falhas dos blocos internos.
+    const accExtract = new PartialReport();
+    const archiveErrors = [];
 
     // 1. Arquivos CSV nativos de localização soltos
     for (const csvPath of findings.csvFiles) {
       try {
         const content = fs.readFileSync(csvPath, 'utf8');
-        const rows = GodotLocalizationProvider.parseGodotCsv(content);
+        const { header: columns, entries } = GodotLocalizationProvider.parseGodotCsv(content);
+        const rows = [columns, ...entries.map(entry => [entry.key, ...columns.slice(1).map(locale => entry.translations[locale])])];
         if (rows.length > 1) {
           const header = rows[0];
           let srcCol = 1;
@@ -139,16 +176,22 @@ class GodotAdapter extends BaseEngineAdapter {
             }
           }
 
+          if (options.verifyTargetLocale) {
+            const target = (options.tl || 'pt-BR').replace(/-/g, '_').toLowerCase();
+            srcCol = header.findIndex(locale => locale.replace(/-/g, '_').toLowerCase() === target);
+            if (srcCol < 1) continue;
+          }
           for (let r = 1; r < rows.length; r++) {
             const row = rows[r];
             const key = row[0] || '';
-            const srcText = row[srcCol] || key;
+            const srcText = row[srcCol];
             if (srcText && srcText.trim().length > 0) {
               const { protectedText, tokens } = this.codeProtector.protect(srcText.trim(), "godot");
               allTexts.push({
-                id: `godot_csv_${path.basename(csvPath)}_${r}`,
+                id: `godot_csv_${path.relative(gameDir, csvPath)}_${r}`,
                 file: path.relative(gameDir, csvPath).replace(/\\/g, "/"),
                 key,
+                keys: [key, r],
                 rowIndex: r,
                 sourceCol: srcCol,
                 original: srcText.trim(),
@@ -196,40 +239,70 @@ class GodotAdapter extends BaseEngineAdapter {
 
     // 3. Arquivos PCK (extração profunda via godot_bridge.py)
     if (fs.existsSync(gameDir)) {
-      const pckFiles = fs.readdirSync(gameDir).filter(f => f.toLowerCase().endsWith('.pck'));
+      const pckFiles = listPacks(gameDir);
       const py = this._findPython();
       const bridgeScript = path.join(__dirname, "godot_bridge.py");
 
       for (const pckName of pckFiles) {
         const pckPath = path.join(gameDir, pckName);
-        const tmpOut = path.join(__dirname, `_tmp_godot_${Date.now()}.json`);
+        const tmpOut = path.join(os.tmpdir(), `opent-godot-${randomUUID()}.json`);
         try {
-          const proc = spawnSync(py, [bridgeScript, "extract", pckPath, tmpOut], { encoding: "utf-8", timeout: 60000 });
+          const proc = spawnSync(py, [bridgeScript, "extract", pckPath, tmpOut, options.sl || 'auto'], { encoding: "utf-8", timeout: 60000, windowsHide: true });
+          if (proc.error || proc.status !== 0) throw proc.error || new Error(proc.stderr || 'Godot archive bridge failed');
+          if (!fs.existsSync(tmpOut)) throw new Error('Godot archive bridge did not produce extraction results');
           if (fs.existsSync(tmpOut)) {
             const result = JSON.parse(fs.readFileSync(tmpOut, "utf-8"));
+            if (result.success === false || result.error) {
+              const failure = new Error(result.error || 'Godot archive extraction failed');
+              failure.code = result.code; throw failure;
+            }
             if (result.texts && Array.isArray(result.texts)) {
               for (const item of result.texts) {
-                const { protectedText, tokens } = this.codeProtector.protect(item.original, "godot");
+                const syntax = item.format === 'godot_pck_dialogic' ? 'godot_dialogic' : 'godot';
+                const { protectedText, tokens } = this.codeProtector.protect(item.original, syntax);
                 item.protectedText = protectedText;
                 item.tokens = tokens;
                 allTexts.push(item);
               }
             }
-            try { fs.unlinkSync(tmpOut); } catch (_) {}
+    // FASE 9 / PASSO 60 — o .tmp da extração não removido é registrado.
+    //
+    // `try { fs.unlinkSync(tmpOut); } catch (_) {}` e um caso a mao: o conversor
+    // em lote recusa de proposito catch vazio que divide linha com o `try`,
+    // porque casar so a cauda derruba o `try` e deixa `} catch` solto. Ver
+    // tools/conv59.js.
+    if (fs.existsSync(tmpOut)) {
+      try { fs.unlinkSync(tmpOut); } catch (e) { accExtract.fail(tmpOut, e); }
+    }
           }
         } catch (e) {
           if (global.log) global.log('warn', `[Godot] Falha na extração de ${pckName}: ${e.message}`);
+          // FASE 9 / PASSO 60 — a extração deste .pck FALHOU. Era engolida e o
+          // adapter devolvia `success: true`: o conteudo inteiro daquele .pck
+          // sumia do UNIVERSO, e a cobertura (FASE 4) era calculada sobre o que
+          // sobrou — um numero menor, e pareceria legitimo.
+          accExtract.fail(pckName, e);
+          archiveErrors.push({ file: pckName, code: e.code || 'PCK_EXTRACTION_FAILED', error: e.message });
           if (fs.existsSync(tmpOut)) { try { fs.unlinkSync(tmpOut); } catch (_) {} }
         }
       }
     }
 
-    return {
-      success: true,
+    if (archiveErrors.length && allTexts.length === 0) {
+      return { success: false, status: archiveErrors[0].code, error: archiveErrors[0].error,
+        errors: archiveErrors, texts: [], count: 0, universeComplete: false };
+    }
+    if (allTexts.length === 0 && fs.existsSync(gameDir) && fs.readdirSync(gameDir).some(f => /\.(?:exe|pck)$/i.test(f))) {
+      return { success: false, status: 'STATIC_TEXT_NOT_EXPOSED',
+        error: 'No supported localization text was extracted. Packed, embedded, compiled, or dynamic resources require additional tooling; this is not proof that the game has no text.',
+        texts: [], count: 0, universeComplete: false };
+    }
+    // FASE 9 / PASSO 60 — quem decide o `success` e o relatorio.
+    return accExtract.report({
       texts: allTexts,
       count: allTexts.length,
       nativeFilesCount: findings.csvFiles.length + findings.poFiles.length
-    };
+    });
   }
 
   async extractResources(gameDir, options = {}) {
@@ -284,6 +357,16 @@ class GodotAdapter extends BaseEngineAdapter {
     }
 
     // Backup inicial via BackupManager
+    if (pckTextsByFile.size > 0) {
+      if (!looseTexts.length && pckTextsByFile.size === 1 &&
+          texts.every(text => writablePackFormats.has(text.format))) {
+        return this.applyPackedDialogue(gameDir, texts, translations, options);
+      }
+      return { success: false, status: 'PCK_REPACK_REQUIRED',
+        error: 'PCK application requires a verified repacker; no game files were modified.',
+        modifiedFiles: [], count: 0 };
+    }
+
     const sessionOpts = {
       engine: "godot",
       sessionId: options.sessionId || `godot_sess_${Date.now()}`,
@@ -295,15 +378,9 @@ class GodotAdapter extends BaseEngineAdapter {
       const looseFiles = [...new Set(looseTexts.map(t => path.join(gameDir, t.file)))];
       filesToBackup.push(...looseFiles);
     }
-    // Para PCK, não duplicamos o arquivo de 1.2GB se pudermos usar rollback de cabeçalho + truncagem,
-    // mas se o usuário optar por backup completo ou arquivo for pequeno (< 200MB), fazemos backup
-    const pckMetaFiles = [];
-
     const backupRes = this.backupManager.createBackup(gameDir, filesToBackup, sessionOpts);
-    const sessionDir = backupRes && backupRes.sessionDir ? backupRes.sessionDir : path.join(gameDir, ".opent_godot_backup", sessionOpts.sessionId);
-    if (!fs.existsSync(sessionDir)) {
-      fs.mkdirSync(sessionDir, { recursive: true });
-    }
+    if (!backupRes.success) return { success: false, status: 'BACKUP_FAILED', error: backupRes.error, modifiedFiles: [], count: 0 };
+    const sessionDir = backupRes.sessionBackupDir;
 
     const modifiedFiles = new Set();
     let appliedCount = 0;
@@ -324,28 +401,31 @@ class GodotAdapter extends BaseEngineAdapter {
         if (fmt === "godot_csv") {
           try {
             const content = fs.readFileSync(fullPath, 'utf8');
-            const rows = GodotLocalizationProvider.parseGodotCsv(content);
-            if (rows.length > 0) {
-              const header = rows[0];
-              let ptCol = header.findIndex(h => /^(pt|pt_BR|pt-BR|portuguese)/i.test(h));
-              if (ptCol === -1) {
-                header.push("pt_BR");
-                ptCol = header.length - 1;
-                for (let r = 1; r < rows.length; r++) rows[r].push("");
-              }
+            const { header, entries } = GodotLocalizationProvider.parseGodotCsv(content);
+            if (header.length > 1) {
+              const target = (options.tl || 'pt-BR').replace(/-/g, '_');
+              const existing = header.slice(1).find(locale => locale.replace(/-/g, '_').toLowerCase() === target.toLowerCase());
+              let applied = 0;
 
               for (const item of fileTexts) {
                 const tr = translations.get ? translations.get(item.id) : translations[item.id];
-                if (tr && item.rowIndex < rows.length) {
+                if (tr) {
+                  const row = entries[item.rowIndex - 1];
+                  if (!row || row.key !== item.key || row.translations[header[item.sourceCol]]?.trim() !== item.original) {
+                    throw new Error('Godot CSV source changed before application');
+                  }
                   const restored = this.codeProtector.restore(tr, item.tokens || []);
-                  rows[item.rowIndex][ptCol] = restored.restoredText;
-                  appliedCount++;
+                  row.translations[existing || target] = restored.restoredText;
+                  applied++;
                 }
               }
 
-              const newCsv = GodotLocalizationProvider.serializeGodotCsv(rows);
-              fs.writeFileSync(fullPath, newCsv, 'utf8');
-              modifiedFiles.add(fullPath);
+              if (applied) {
+                if (!existing) header.push(target);
+                fs.writeFileSync(fullPath, GodotLocalizationProvider.serializeGodotCsv(header, entries), 'utf8');
+                modifiedFiles.add(fullPath);
+                appliedCount += applied;
+              }
             }
           } catch (e) {
             if (global.log) global.log('error', `[Godot] Erro ao aplicar no CSV ${relFile}: ${e.message}`);
@@ -381,55 +461,6 @@ class GodotAdapter extends BaseEngineAdapter {
       }
     }
 
-    // 2. Aplicação em arquivos PCK
-    if (pckTextsByFile.size > 0) {
-      const py = this._findPython();
-      const bridgeScript = path.join(__dirname, "godot_bridge.py");
-
-      for (const [pckName, pckTexts] of pckTextsByFile.entries()) {
-        const pckPath = path.join(gameDir, pckName);
-        if (!fs.existsSync(pckPath)) continue;
-
-        // Monta lista de traduções com restauração de placeholders
-        const transList = [];
-        for (const item of pckTexts) {
-          const tr = translations.get ? translations.get(item.id) : translations[item.id];
-          if (tr) {
-            const restored = this.codeProtector.restore(tr, item.tokens || []);
-            transList.push({
-              id: item.id,
-              file: item.file,
-              subPath: item.subPath,
-              nodeId: item.nodeId,
-              field: item.field || "text",
-              original: item.original,
-              translation: restored.restoredText
-            });
-          }
-        }
-
-        if (transList.length === 0) continue;
-
-        const tmpTransJson = path.join(sessionDir, `trans_${pckName}.json`);
-        const metaOutJson = path.join(sessionDir, `pck_meta_${pckName}.json`);
-        fs.writeFileSync(tmpTransJson, JSON.stringify(transList, null, 2), "utf-8");
-
-        try {
-          const proc = spawnSync(py, [bridgeScript, "apply", pckPath, tmpTransJson, metaOutJson], { encoding: "utf-8", timeout: 60000 });
-          if (fs.existsSync(metaOutJson)) {
-            const meta = JSON.parse(fs.readFileSync(metaOutJson, "utf-8"));
-            if (meta.success) {
-              appliedCount += (meta.appliedCount || 0);
-              modifiedFiles.add(pckPath);
-              pckMetaFiles.push(metaOutJson);
-            }
-          }
-        } catch (e) {
-          if (global.log) global.log('error', `[Godot] Erro ao aplicar no PCK ${pckName}: ${e.message}`);
-        }
-      }
-    }
-
     return {
       success: true,
       sessionId: sessionOpts.sessionId,
@@ -437,6 +468,45 @@ class GodotAdapter extends BaseEngineAdapter {
       modifiedFiles: Array.from(modifiedFiles),
       count: appliedCount
     };
+  }
+
+  applyPackedDialogue(gameDir, texts, translations, options) {
+    const name = texts[0].file;
+    if (!listPacks(gameDir).includes(name)) throw new Error('Unrecognized Godot pack path');
+    const file = path.resolve(gameDir, name);
+    const edits = [];
+    for (const text of texts) {
+      const value = translations.get ? translations.get(text.id) : translations[text.id];
+      if (typeof value !== 'string' || !value.trim() || value === text.original) continue;
+      const translated = this.codeProtector.restore(value, text.tokens || []).restoredText;
+      if (!Quality.inspect(text.original, translated).valid ||
+          !Placeholders.validate(text.original, translated).valid || translated.includes('\0') ||
+          (text.format === 'godot_pck_tsv' && /[\r\n\t]/.test(translated))) {
+        throw new Error(`Invalid translation for Godot localization row ${text.rowIndex}`);
+      }
+      const { subPath, rowIndex, sourceCol, localeKey, original } = text;
+      edits.push({ subPath, rowIndex, sourceCol, localeKey, original, translated });
+    }
+    if (!edits.length) return { success: true, count: 0, modifiedFiles: [] };
+    const backup = this.backupManager.createSessionBackup(gameDir, [file], {
+      engine: 'godot', sessionId: options.sessionId, transactionId: options.transactionId
+    });
+    if (!backup.success) return { success: false, count: 0, modifiedFiles: [], error: backup.error };
+    const input = path.join(os.tmpdir(), `opent-godot-${randomUUID()}.json`);
+    const resultFile = input + '.result';
+    try {
+      fs.writeFileSync(input, JSON.stringify({ format: 'godot_pck_localization_table', edits }), { flag: 'wx' });
+      const proc = spawnSync(this._findPython(), [path.join(__dirname, 'godot_bridge.py'),
+        'apply', file, input, resultFile], { encoding: 'utf8', windowsHide: true, timeout: 180000 });
+      if (proc.error || proc.status !== 0) throw proc.error || new Error(proc.stderr || 'Godot repack failed');
+      const result = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
+      return { ...result, count: result.appliedCount || 0, modifiedFiles: result.success ? [file] : [],
+        sessionId: backup.sessionId };
+    } finally {
+      for (const temporary of [input, resultFile]) {
+        if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
+      }
+    }
   }
 
   async package(gameDir, options = {}) {
@@ -467,8 +537,12 @@ class GodotAdapter extends BaseEngineAdapter {
   }
 
   async rollback(gameDir, options = {}) {
+    if (options.sessionId || listPacks(gameDir).some(file => /\.exe$/i.test(file))) {
+      return rollbackResult(this.backupManager.restoreSessionBackup(gameDir, options), 'godot');
+    }
     const py = this._findPython();
     const bridgeScript = path.join(__dirname, "godot_bridge.py");
+      const accApply = new PartialReport();
     const restoredFiles = [];
 
     // 1. Rollback de PCKs via meta_json salvos nas sessões de backup
@@ -507,12 +581,15 @@ class GodotAdapter extends BaseEngineAdapter {
       if (fs.existsSync(backupBase)) {
         fs.rmSync(backupBase, { recursive: true, force: true });
       }
-    } catch (_) {}
+    } catch (e) {
+      // FASE 9 / PASSO 57 — a falha deixou de ser silenciosa.
+      // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+      accApply.fail(backupBase, e);
+    }
 
-    return {
-      success: true,
+    return accApply.report({
       restoredFiles: Array.from(new Set(restoredFiles))
-    };
+});
   }
 
   async diagnose(gameDir) {

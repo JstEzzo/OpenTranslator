@@ -28,6 +28,9 @@ class CodeProtector {
     ];
 
     const enginePatterns = {
+      pixelgamemaker: [
+        { type: "PGMMV_CONTROL", regex: /\\[A-Za-z]+(?:\[[^\]\r\n]*\])?/g }
+      ],
       renpy: [
         { type: "RENPY_TAG", regex: /\{[a-zA-Z0-9_#=,.:;% -]+\}|\{\/[a-zA-Z0-9_#=,.:;% -]+\}/g },
         { type: "RENPY_VAR", regex: /\[[a-zA-Z0-9_.]+\]/g },
@@ -50,6 +53,9 @@ class CodeProtector {
         { type: "GODOT_BBCODE", regex: /\[\/?[a-zA-Z0-9_#=,.:;% -]+\]/g },
         { type: "GODOT_DIALOG_VAR", regex: /<<[^>]+>>/g },
         { type: "GODOT_FMT", regex: /%[-+0-9]*[sdefgoxX]|(?:\{[a-zA-Z0-9_.]+\})/g }
+      ],
+      godot_dialogic: [
+        { type: "DIALOGIC_MARKUP", regex: /\[[^\]\r\n]*\]|\{[^}\r\n]*\}|\\./g }
       ],
       electron: [
         { type: "JS_TEMPLATE", regex: /\$\{[^}]+\}/g },

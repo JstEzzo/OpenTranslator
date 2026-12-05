@@ -11,10 +11,23 @@ const path = require('path');
 const BaseEngineAdapter = require('../../core/baseEngineAdapter');
 const CodeProtector = require('../../core/codeProtector');
 const BackupManager = require('../../core/backupManager');
+const { rollbackResult } = require('../rollbackResult.js');
+const { PartialReport } = require('../../core/partialApply');
+// FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
+const { startApplyContract } = require('../../core/applyContract');
 
 class GDevelopAdapter extends BaseEngineAdapter {
   constructor() {
     super("gdevelop", "GDevelop");
+    // FASE 10 / D1 — este adapter é transacional.
+    //
+    // O opt-in é uma AFIRMAÇÃO: "todo arquivo que eu toco está no backup que
+    // a transação vai fazer". `ac.finish` verifica a cada apply e devolve
+    // `transactional: false` se a afirmação deixar de valer.
+    //
+    // `this` só existe DEPOIS de `super()`: numa classe derivada, tocar `this`
+    // antes disso lança em tempo de construção.
+    this.transactional = true;
     this.codeProtector = new CodeProtector({ engine: "gdevelop" });
     this.backupManager = new BackupManager({ backupDirName: ".opent_gdevelop_backup" });
   }
@@ -52,121 +65,57 @@ class GDevelopAdapter extends BaseEngineAdapter {
   }
 
   async extract(gameDir, options = {}) {
-    const allTexts = [];
-    const gameJsonPath = path.join(gameDir, "game.json");
-
-    if (fs.existsSync(gameJsonPath)) {
-      try {
-        const data = JSON.parse(fs.readFileSync(gameJsonPath, 'utf8'));
-        // Varredura de objetos de texto em cenas
-        const layouts = data.layouts || [];
-        for (const layout of layouts) {
-          const lName = layout.name || "scene";
-          const objects = layout.objects || [];
-          for (const obj of objects) {
-            if (obj.type === "TextObject::Text" && obj.content) {
-              const text = obj.content.text || "";
-              if (text.trim().length > 0) {
-                const { protectedText, tokens } = this.codeProtector.protect(text.trim(), "gdevelop");
-                allTexts.push({
-                  id: `gd_${lName}_${obj.name}`,
-                  file: "game.json",
-                  scene: lName,
-                  objectName: obj.name,
-                  original: text.trim(),
-                  clean: text.trim(),
-                  protectedText,
-                  tokens,
-                  engine: "gdevelop"
-                });
-              }
-            }
-          }
-        }
-      } catch (e) {}
+    const texts=[],acc=new PartialReport();
+    for(const file of ['game.json','data.json']){
+      const full=path.join(gameDir,file);if(!fs.existsSync(full))continue;
+      try{
+        const data=JSON.parse(fs.readFileSync(full,'utf8'));
+        if(!data||(!Array.isArray(data.layouts)&&!Array.isArray(data.objects))){acc.skip(file,'No recognized GDevelop project');continue;}
+        const objects=(list,keys,scene)=>{if(!Array.isArray(list))return;list.forEach((obj,index)=>{
+          if(obj?.type!=='TextObject::Text')return;
+          // The legacy serializer used "string" and newer projects can carry both fields.
+          const field = typeof obj.content?.text === 'string' ? ['content', 'text']
+            : typeof obj.text === 'string' ? ['text'] : ['string'];
+          const value = field.length === 2 ? obj.content.text : obj[field[0]];
+          if (typeof value !== 'string' || !value.trim()) return;
+          const at = keys.concat(index, field);
+          const {protectedText,tokens}=this.codeProtector.protect(value,'gdevelop');
+          texts.push({id:'gd_'+file+'_'+JSON.stringify(at),file,keySegments:at,scene,objectName:obj.name,original:value,clean:value,protectedText,tokens,engine:'gdevelop'});
+        })};
+        objects(data.objects,['objects'],'global');
+        (data.layouts||[]).forEach((layout,index)=>objects(layout.objects,['layouts',index,'objects'],layout.name||'scene'));
+        (data.externalLayouts||[]).forEach((layout,index)=>objects(layout.objects,['externalLayouts',index,'objects'],layout.name||'external'));
+        acc.ok();
+      }catch(error){acc.fail(file,error);}
     }
-
-    return { success: true, texts: allTexts, count: allTexts.length };
+    return acc.report({texts,count:texts.length});
   }
 
   async validate(gameDir, texts, translations) {
     return { valid: true, errors: [], warnings: [] };
   }
 
+  planApply(gameDir, texts, translations) {
+    const Json = require('../../core/structuredJsonTranslation');
+    return Json.prepare(gameDir, texts, translations, this.codeProtector).updates.map(update => update.relative);
+  }
+
   async apply(gameDir, texts, translations, options = {}) {
-    const candidateFiles = [
-      path.join(gameDir, "game.json"),
-      path.join(gameDir, "data.json")
-    ];
-
-    const targetPath = candidateFiles.find(p => fs.existsSync(p));
-    if (!targetPath) {
-      return { success: false, error: "Arquivo de dados do GDevelop (game.json ou data.json) não encontrado.", modifiedFiles: [], count: 0 };
-    }
-
-    this.backupManager.createBackup(gameDir, [targetPath], { engine: "gdevelop" });
-
-    try {
-      const data = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
-      const textLookup = new Map();
-      for (const t of texts) {
-        const tr = translations.get ? translations.get(t.id) : translations[t.id];
-        if (tr && tr !== t.original) {
-          const restored = this.codeProtector.restore(tr, t.tokens || []);
-          textLookup.set(`${t.scene}::${t.objectName}`, restored.restoredText);
-        }
-      }
-
-      let appliedCount = 0;
-      const layouts = data.layouts || [];
-      for (const layout of layouts) {
-        const lName = layout.name || "scene";
-        const objects = layout.objects || [];
-        for (const obj of objects) {
-          if (obj.type === "TextObject::Text" && obj.content) {
-            const key = `${lName}::${obj.name}`;
-            if (textLookup.has(key)) {
-              obj.content.text = textLookup.get(key);
-              appliedCount++;
-            }
-          }
-        }
-      }
-
-      // Também verifica globalObjects se existirem
-      if (Array.isArray(data.objects)) {
-        for (const obj of data.objects) {
-          if (obj.type === "TextObject::Text" && obj.content) {
-            for (const t of texts) {
-              if (t.objectName === obj.name) {
-                const tr = translations.get ? translations.get(t.id) : translations[t.id];
-                if (tr && tr !== t.original) {
-                  const restored = this.codeProtector.restore(tr, t.tokens || []);
-                  obj.content.text = restored.restoredText;
-                  appliedCount++;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      fs.writeFileSync(targetPath, JSON.stringify(data, null, 2), 'utf8');
-
-      return {
-        success: true,
-        modifiedFiles: [targetPath],
-        count: appliedCount,
-        message: `Tradução GDevelop aplicada com sucesso em ${path.basename(targetPath)} (${appliedCount} textos).`
-      };
-    } catch (e) {
-      return { success: false, error: e.message, modifiedFiles: [], count: 0 };
-    }
+    const Json = require('../../core/structuredJsonTranslation');
+    const plan = Json.prepare(gameDir, texts, translations, this.codeProtector);
+    const ac = startApplyContract(gameDir, texts);
+    if (!plan.updates.length) return ac.finish({success:true,count:0,modifiedFiles:[]});
+    const backup = this.backupManager.createBackup(gameDir, plan.updates.map(u=>u.file), {engine:this.id,sessionId:options.sessionId});
+    if (!backup.success) return {success:false,count:0,modifiedFiles:[],error:backup.error||'Backup failed'};
+    for (const update of plan.updates) { Json.commit(update); ac.wrote(update.relative, update.output); }
+    return ac.finish({success:true,count:plan.count,modifiedFiles:plan.updates.map(u=>u.file)});
   }
 
   async rollback(gameDir, options = {}) {
-    const res = this.backupManager.restoreOldestBackup(gameDir);
-    return { success: res.success, restoredFiles: res.restoredFiles || [gameDir] };
+    const res = options.sessionId
+      ? this.backupManager.restoreSessionBackup(gameDir, { sessionId: options.sessionId })
+      : this.backupManager.restoreOldestBackup(gameDir);
+    return rollbackResult(res, this.id || this.engineId || "unknown");
   }
 }
 

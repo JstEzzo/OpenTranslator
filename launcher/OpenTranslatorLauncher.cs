@@ -6,6 +6,9 @@ using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -15,6 +18,16 @@ namespace OpenTranslatorLauncher
     static class Program
     {
         private static Mutex appMutex;
+
+        private static string LauncherEventName(string action)
+        {
+            using (var identity = WindowsIdentity.GetCurrent())
+            using (var hash = SHA256.Create())
+            {
+                string key = identity.User.Value + "|" + AppDomain.CurrentDomain.BaseDirectory.ToUpperInvariant();
+                return @"Local\OpenTranslator_" + action + "_" + Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(key))).Replace('/', '_');
+            }
+        }
 
         [STAThread]
         static void Main(string[] args)
@@ -29,7 +42,7 @@ namespace OpenTranslatorLauncher
             foreach (var arg in args)
             {
                 if (arg.Equals("--smoke-test", StringComparison.OrdinalIgnoreCase)) smokeTest = true;
-                if (arg.Equals("--safe", StringComparison.OrdinalIgnoreCase)) safeMode = true;
+                if (arg.Equals("--safe", StringComparison.OrdinalIgnoreCase) || arg.Equals("--software-rendering", StringComparison.OrdinalIgnoreCase)) safeMode = true;
                 if (arg.Equals("--debug", StringComparison.OrdinalIgnoreCase) || arg.Equals("--diag", StringComparison.OrdinalIgnoreCase)) debugMode = true;
             }
 
@@ -46,10 +59,6 @@ namespace OpenTranslatorLauncher
             {
                 appMutex = new Mutex(true, "Global\\OpenTranslator_SingleInstance_Mutex_App", out createdNew);
             }
-            catch (AbandonedMutexException)
-            {
-                createdNew = true;
-            }
             catch
             {
                 createdNew = true;
@@ -57,6 +66,24 @@ namespace OpenTranslatorLauncher
 
             if (!createdNew)
             {
+                // A second launch after the window closed can arrive during the
+                // browser reload grace period. Let the previous owner exit.
+                int wait = MainForm.FindInterfaceWindow() == IntPtr.Zero ? 4500 : 0;
+                try { createdNew = appMutex.WaitOne(wait); }
+                catch (AbandonedMutexException) { createdNew = true; }
+            }
+
+            if (!createdNew)
+            {
+                try
+                {
+                    using (var request = EventWaitHandle.OpenExisting(LauncherEventName("Open")))
+                        request.Set();
+                    return;
+                }
+                catch (WaitHandleCannotBeOpenedException) { }
+                catch (UnauthorizedAccessException) { }
+
                 bool isServerUp = CheckServerRunning(8080);
                 using (var dlg = new ExistingInstanceDialog(isServerUp))
                 {
@@ -68,9 +95,20 @@ namespace OpenTranslatorLauncher
                     }
                     else if (res == DialogResult.Retry)
                     {
-                        KillProcessOnPort(8080);
-                        KillProcessOnPort(16005);
-                        Thread.Sleep(800);
+                        try
+                        {
+                            using (var request = EventWaitHandle.OpenExisting(LauncherEventName("Restart")))
+                                request.Set();
+                        }
+                        catch (WaitHandleCannotBeOpenedException)
+                        {
+                            MessageBox.Show("This copy could not reach the running launcher. Use Exit OpenTranslator in its tray menu, then open this copy again.", "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            MessageBox.Show("Windows denied the restart request. Restart from the running launcher's panel.", "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                        return;
                     }
                     else
                     {
@@ -79,7 +117,19 @@ namespace OpenTranslatorLauncher
                 }
             }
 
-            Application.Run(new MainForm(safeMode, debugMode));
+            using (var form = new MainForm(safeMode, debugMode))
+            using (var restart = new EventWaitHandle(false, EventResetMode.AutoReset, LauncherEventName("Restart")))
+            using (var open = new EventWaitHandle(false, EventResetMode.AutoReset, LauncherEventName("Open")))
+            using (var timer = new System.Windows.Forms.Timer { Interval = 250 })
+            {
+                timer.Tick += (sender, e) =>
+                {
+                    if (restart.WaitOne(0)) form.RestartServer();
+                    if (open.WaitOne(0)) form.ReopenInterface();
+                };
+                timer.Start();
+                Application.Run(form);
+            }
         }
 
         static bool CheckServerRunning(int port)
@@ -95,22 +145,6 @@ namespace OpenTranslatorLauncher
             }
             catch { }
             return false;
-        }
-
-        static void KillProcessOnPort(int port)
-        {
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "cmd.exe",
-                    Arguments = string.Format("/c for /f \"tokens=5\" %a in ('netstat -ano ^| findstr \":{0} \" ^| findstr \"LISTENING\"') do taskkill /F /PID %a", port),
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                };
-                using (var p = Process.Start(psi)) { p.WaitForExit(3000); }
-            }
-            catch { }
         }
 
         static int RunSmokeTest()
@@ -150,7 +184,7 @@ namespace OpenTranslatorLauncher
 
             var lblTitle = new Label
             {
-                Text = "OpenTranslator Já em Execução",
+                Text = "OpenTranslator is already running",
                 Font = new Font("Segoe UI", 13f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(56, 189, 248),
                 Location = new Point(20, 16),
@@ -160,8 +194,8 @@ namespace OpenTranslatorLauncher
             var lblDesc = new Label
             {
                 Text = serverResponding
-                    ? "Uma instância do OpenTranslator já está aberta e respondendo na porta 8080.\nO que você deseja fazer?"
-                    : "Uma instância do OpenTranslator foi detectada, mas o servidor não está respondendo.\nVocê pode reiniciar o sistema limpo ou cancelar.",
+                    ? "OpenTranslator is already responding on port 8080.\nWhat would you like to do?"
+                    : "An OpenTranslator instance was detected, but its server is not responding.\nYou can restart it or cancel.",
                 Location = new Point(22, 50),
                 Size = new Size(440, 50),
                 ForeColor = Color.FromArgb(209, 213, 219)
@@ -169,7 +203,7 @@ namespace OpenTranslatorLauncher
 
             var btnOpen = new Button
             {
-                Text = "Abrir Interface Web",
+                Text = "Open web interface",
                 DialogResult = DialogResult.OK,
                 Location = new Point(20, 130),
                 Size = new Size(150, 36),
@@ -182,7 +216,7 @@ namespace OpenTranslatorLauncher
 
             var btnRestart = new Button
             {
-                Text = "Reiniciar",
+                Text = "Restart",
                 DialogResult = DialogResult.Retry,
                 Location = new Point(180, 130),
                 Size = new Size(130, 36),
@@ -195,7 +229,7 @@ namespace OpenTranslatorLauncher
 
             var btnCancel = new Button
             {
-                Text = "Cancelar",
+                Text = "Cancel",
                 DialogResult = DialogResult.Cancel,
                 Location = new Point(320, 130),
                 Size = new Size(130, 36),
@@ -240,6 +274,52 @@ namespace OpenTranslatorLauncher
 
         public event Action<string> OnLog;
         public event Action<DiagnosticStep> OnStepUpdate;
+
+        /// <summary>
+        /// Token de sessao do processo do backend.
+        ///
+        /// A FASE 1 passou a exigir o header X-OpenTranslator-Token em /api/rpc.
+        /// O token e por-processo (memoria) e so e devolvido pelo bootstrap
+        /// /api/ping, e apenas para requisicao cujo Host/Origin seja loopback
+        /// (src/security/sessionGuard.js). O launcher precisa do mesmo token
+        /// que a UI web usa, entao busca no mesmo endpoint em vez de burlar a
+        /// exigencia.
+        ///
+        /// O token muda quando o backend reinicia, por isso e buscado em cada
+        /// uso e nunca cacheado entre diagnosticos.
+        /// </summary>
+        public string FetchSessionToken()
+        {
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(
+                    string.Format("http://127.0.0.1:{0}/api/ping", ServerPort));
+                req.Timeout = 3000;
+                req.Method = "GET";
+                using (var res = (HttpWebResponse)req.GetResponse())
+                using (var reader = new StreamReader(res.GetResponseStream()))
+                {
+                    string json = reader.ReadToEnd();
+                    if (string.IsNullOrEmpty(json)) return null;
+                    // Extrai o campo "token" sem depender de biblioteca JSON.
+                    int i = json.IndexOf("\"token\"", StringComparison.Ordinal);
+                    if (i < 0) return null;
+                    int colon = json.IndexOf(':', i);
+                    if (colon < 0) return null;
+                    int q1 = json.IndexOf('"', colon + 1);
+                    if (q1 < 0) return null;
+                    int q2 = json.IndexOf('"', q1 + 1);
+                    if (q2 < 0) return null;
+                    string token = json.Substring(q1 + 1, q2 - q1 - 1).Trim();
+                    return string.IsNullOrEmpty(token) ? null : token;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("  [WARN] Could not obtain the session token from /api/ping:" + ex.Message);
+                return null;
+            }
+        }
 
         public DiagnosticEngine()
         {
@@ -297,16 +377,16 @@ namespace OpenTranslatorLauncher
         public void InitSteps()
         {
             Steps.Clear();
-            Steps.Add(new DiagnosticStep { Id = "files", Title = "Arquivos Essenciais do Sistema", Status = "PENDING" });
-            Steps.Add(new DiagnosticStep { Id = "runtime", Title = "Runtime Node.js (Portátil / Sistema)", Status = "PENDING" });
-            Steps.Add(new DiagnosticStep { Id = "deps", Title = "Módulos Nativo e SQLite (Transação Real)", Status = "PENDING" });
-            Steps.Add(new DiagnosticStep { Id = "db", Title = "Diretórios de Dados e Cache Local", Status = "PENDING" });
-            Steps.Add(new DiagnosticStep { Id = "ports", Title = "Verificação e Liberação de Portas (8080, 16005)", Status = "PENDING" });
-            Steps.Add(new DiagnosticStep { Id = "permissions", Title = "Permissões de Leitura e Escrita", Status = "PENDING" });
-            Steps.Add(new DiagnosticStep { Id = "backend", Title = "Inicialização do Servidor Backend", Status = "PENDING" });
-            Steps.Add(new DiagnosticStep { Id = "http", Title = "Conexão e Resposta HTTP (Health Check)", Status = "PENDING" });
+            Steps.Add(new DiagnosticStep { Id = "files", Title = "Required application files", Status = "PENDING" });
+            Steps.Add(new DiagnosticStep { Id = "runtime", Title = "Node.js runtime (portable / system)", Status = "PENDING" });
+            Steps.Add(new DiagnosticStep { Id = "deps", Title = "Native modules and SQLite transaction", Status = "PENDING" });
+            Steps.Add(new DiagnosticStep { Id = "db", Title = "Data directories and local cache", Status = "PENDING" });
+            Steps.Add(new DiagnosticStep { Id = "ports", Title = "Port availability (8080, 16005)", Status = "PENDING" });
+            Steps.Add(new DiagnosticStep { Id = "permissions", Title = "Read and write permissions", Status = "PENDING" });
+            Steps.Add(new DiagnosticStep { Id = "backend", Title = "Backend server startup", Status = "PENDING" });
+            Steps.Add(new DiagnosticStep { Id = "http", Title = "HTTP connection and health check", Status = "PENDING" });
             Steps.Add(new DiagnosticStep { Id = "frontend", Title = "Integridade dos Ativos Frontend", Status = "PENDING" });
-            Steps.Add(new DiagnosticStep { Id = "rpc", Title = "Comunicação RPC Segura (Ping / Load)", Status = "PENDING" });
+            Steps.Add(new DiagnosticStep { Id = "rpc", Title = "Authenticated RPC communication (ping / load)", Status = "PENDING" });
         }
 
         private void UpdateStep(string id, string status, string details, long durationMs = 0)
@@ -326,17 +406,20 @@ namespace OpenTranslatorLauncher
 
         public bool RunAllChecks(bool startBackend, CancellationTokenSource cts, Action<string, string, string, string> onFail)
         {
-            Log("=== Iniciando Verificação de Integridade Rigorosa do OpenTranslator ===");
-            Log("Diretório Base: " + BaseDir);
-            Log("Diretório Tool: " + ToolDir);
+            Log("=== Starting OpenTranslator integrity checks ===");
+            Log("Base directory:" + BaseDir);
+            Log("Application directory:" + ToolDir);
 
             // Step 1: Files
             var sw = Stopwatch.StartNew();
-            UpdateStep("files", "RUNNING", "Validando integridade dos arquivos...");
-            Log("[1/10] Verificando arquivos essenciais...");
+            UpdateStep("files", "RUNNING", "Checking required files...");
+            Log("[1/10] Checking required files...");
             string serverJs = ResolveExistingPath(Path.Combine(BaseDir, "server.js"), Path.Combine(ToolDir, "server.js"));
-            string httpServerJs = ResolveExistingPath(Path.Combine(BaseDir, "src", "httpServer.js"), Path.Combine(ToolDir, "src", "httpServer.js"));
-            string rpcHandlersJs = ResolveExistingPath(Path.Combine(BaseDir, "src", "rpcHandlers.js"), Path.Combine(ToolDir, "src", "rpcHandlers.js"));
+            // FASE 5.5 — `httpServer.js` e `rpcHandlers.js` foram movidos para
+            // `src/services/` (responsabilidade: serviços). O layout antigo
+            // continua como fallback para compatibilidade com builds anteriores.
+            string httpServerJs = ResolveExistingPath(Path.Combine(BaseDir, "src", "services", "httpServer.js"), Path.Combine(BaseDir, "src", "httpServer.js"), Path.Combine(ToolDir, "src", "services", "httpServer.js"), Path.Combine(ToolDir, "src", "httpServer.js"));
+            string rpcHandlersJs = ResolveExistingPath(Path.Combine(BaseDir, "src", "services", "rpcHandlers.js"), Path.Combine(BaseDir, "src", "rpcHandlers.js"), Path.Combine(ToolDir, "src", "services", "rpcHandlers.js"), Path.Combine(ToolDir, "src", "rpcHandlers.js"));
             string indexHtml = ResolveExistingPath(Path.Combine(BaseDir, "ui", "index.html"), Path.Combine(ToolDir, "ui", "index.html"), Path.Combine(ToolDir, "www", "index.html"));
             string appJs = ResolveExistingPath(Path.Combine(BaseDir, "ui", "app.js"), Path.Combine(ToolDir, "ui", "app.js"), Path.Combine(ToolDir, "www", "app.js"));
 
@@ -347,9 +430,9 @@ namespace OpenTranslatorLauncher
                 if (!File.Exists(rf))
                 {
                     sw.Stop();
-                    string cause = "Arquivo essencial não encontrado: " + Path.GetFileName(rf);
+                    string cause = "Required file not found:" + Path.GetFileName(rf);
                     string det = "Caminho esperado: " + rf;
-                    SetError("files", "Arquivos essenciais ausentes", cause, det);
+                    SetError("files", "Missing required files", cause, det);
                     UpdateStep("files", "ERROR", cause, sw.ElapsedMilliseconds);
                     if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
                     return false;
@@ -358,7 +441,7 @@ namespace OpenTranslatorLauncher
                 if (fi.Length == 0)
                 {
                     sw.Stop();
-                    string cause = "Arquivo essencial está vazio (0 bytes): " + Path.GetFileName(rf);
+                    string cause = "Required file is empty (0 bytes):" + Path.GetFileName(rf);
                     SetError("files", "Arquivo corrompido", cause, rf);
                     UpdateStep("files", "ERROR", cause, sw.ElapsedMilliseconds);
                     if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
@@ -366,17 +449,17 @@ namespace OpenTranslatorLauncher
                 }
             }
             sw.Stop();
-            UpdateStep("files", "OK", "5/5 arquivos principais íntegros", sw.ElapsedMilliseconds);
-            Log("  [OK] Arquivos essenciais verificados com sucesso.");
+            UpdateStep("files", "OK", "5/5 required files are present and non-empty", sw.ElapsedMilliseconds);
+            Log("  [OK] Required files checked.");
 
             // Step 2: Runtime
             sw.Restart();
             UpdateStep("runtime", "RUNNING", "Detectando runtime Node.js...");
-            Log("[2/10] Verificando runtime Node.js...");
+            Log("[2/10] Checking Node.js runtime...");
 
             string nodePortable = ResolveExistingPath(
-                Path.Combine(BaseDir, "bin", "node-v20.18.3-win-x64", "node.exe"),
-                Path.Combine(ToolDir, "bin", "node-v20.18.3-win-x64", "node.exe")
+                Path.Combine(BaseDir, "bin", "node.exe"),
+                Path.Combine(ToolDir, "bin", "node.exe")
             );
             string selectedNode = null;
             string nodeVer = null;
@@ -389,7 +472,7 @@ namespace OpenTranslatorLauncher
                 {
                     selectedNode = nodePortable;
                     nodeVer = ver;
-                    Log("  [OK] Node.js portátil funcional: " + ver);
+                    Log("  [OK] Portable Node.js is working:" + ver);
                 }
             }
 
@@ -400,16 +483,16 @@ namespace OpenTranslatorLauncher
                 {
                     selectedNode = "node";
                     nodeVer = sysVer;
-                    Log("  [OK] Node.js do sistema funcional: " + sysVer);
+                    Log("  [OK] System Node.js is working:" + sysVer);
                 }
             }
 
             if (selectedNode == null)
             {
                 sw.Stop();
-                string cause = "Nenhum runtime Node.js operacional encontrado.";
-                string det = "O executável portátil não foi localizado em: " + nodePortable + " e 'node' não está no PATH.";
-                SetError("runtime", "Runtime Node.js não encontrado", cause, det);
+                string cause = "No working Node.js runtime found.";
+                string det = "The portable executable was not found at:" + nodePortable + " and 'node' is not on PATH.";
+                SetError("runtime", "Node.js runtime not found", cause, det);
                 UpdateStep("runtime", "ERROR", cause, sw.ElapsedMilliseconds);
                 if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
                 return false;
@@ -420,8 +503,8 @@ namespace OpenTranslatorLauncher
 
             // Step 3: Dependencies & SQLite Live Test
             sw.Restart();
-            UpdateStep("deps", "RUNNING", "Executando teste real de transação SQLite...");
-            Log("[3/10] Testando dependências nativas e SQLite em runtime real...");
+            UpdateStep("deps", "RUNNING", "Running a SQLite transaction test...");
+            Log("[3/10] Testing native dependencies and SQLite...");
 
             string probeScript = "try { const ws = require('ws'); const Database = require('better-sqlite3'); const db = new Database(':memory:'); db.prepare('CREATE TABLE _probe(id INT, v TEXT)').run(); db.prepare('INSERT INTO _probe VALUES (1, @v)').run({ v: 'ok' }); const row = db.prepare('SELECT v FROM _probe WHERE id = 1').get(); db.close(); if (row && row.v === 'ok') console.log('SQLITE_AND_WS_OK'); else { console.error('SQLITE_BAD_RESULT'); process.exit(1); } } catch(e) { console.error('MODULE_ERROR: ' + e.message); process.exit(1); }";
 
@@ -432,9 +515,9 @@ namespace OpenTranslatorLauncher
             if (!probeSuccess || !probeOut.Contains("SQLITE_AND_WS_OK"))
             {
                 sw.Stop();
-                string cause = "Incompatibilidade no módulo nativo better-sqlite3 ou ws.";
-                string det = string.Format("Erro retornado pelo Node:\n{0}\n{1}\nRuntime: {2}", probeErr, probeOut, NodeExe);
-                SetError("deps", "Falha Crítica no SQLite Nativo", cause, det);
+                string cause = "The native better-sqlite3 module or ws is incompatible.";
+                string det = string.Format("Node.js returned:\n{0}\n{1}\nRuntime: {2}", probeErr, probeOut, NodeExe);
+                SetError("deps", "Native SQLite check failed", cause, det);
                 UpdateStep("deps", "ERROR", cause, sw.ElapsedMilliseconds);
                 if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
                 return false;
@@ -442,80 +525,77 @@ namespace OpenTranslatorLauncher
 
             sw.Stop();
             UpdateStep("deps", "OK", "ws e better-sqlite3 nativo validados com SQL real", sw.ElapsedMilliseconds);
-            Log("  [OK] Dependências nativas e transação SQLite validadas.");
+            Log("  [OK] Native dependencies and SQLite transaction passed.");
 
             // Step 4: Database & Cache Dirs
             sw.Restart();
-            UpdateStep("db", "RUNNING", "Verificando diretórios de dados...");
-            Log("[4/10] Verificando diretórios de dados e integridade de cache...");
+            UpdateStep("db", "RUNNING", "Checking data directories...");
+            Log("[4/10] Checking data directories and cache...");
             string dataDir = Directory.Exists(Path.Combine(BaseDir, "data")) ? Path.Combine(BaseDir, "data") : Path.Combine(ToolDir, "data");
             string gameLibDir = Directory.Exists(Path.Combine(BaseDir, "gameLib")) ? Path.Combine(BaseDir, "gameLib") : Path.Combine(ToolDir, "gameLib");
             if (!Directory.Exists(dataDir)) Directory.CreateDirectory(dataDir);
             if (!Directory.Exists(gameLibDir)) Directory.CreateDirectory(gameLibDir);
 
             sw.Stop();
-            UpdateStep("db", "OK", "data e gameLib prontos", sw.ElapsedMilliseconds);
-            Log("  [OK] Diretórios de dados validados.");
+            UpdateStep("db", "OK", "data and gameLib are ready", sw.ElapsedMilliseconds);
+            Log("  [OK] Data directories checked.");
 
             // Step 5: Ports
             sw.Restart();
-            UpdateStep("ports", "RUNNING", "Verificando portas 8080 e 16005...");
-            Log("[5/10] Verificando disponibilidade de portas...");
+            UpdateStep("ports", "RUNNING", "Checking ports 8080 and 16005...");
+            Log("[5/10] Checking port availability...");
 
             bool port8080InUse = IsPortInUse(8080);
             if (port8080InUse)
             {
-                Log("  Porta 8080 em uso. Testando se pertence a um OpenTranslator saudável...");
+                Log("  Port 8080 is in use. Checking for a healthy OpenTranslator instance...");
                 bool healthy = CheckHttpHealthy(8080, 1500);
                 if (healthy)
                 {
-                    Log("  [OK] Instância anterior do OpenTranslator respondendo na porta 8080.");
-                    UpdateStep("ports", "OK", "Instância ativa detectada na porta 8080", sw.ElapsedMilliseconds);
+                    Log("  [OK] An existing OpenTranslator instance is responding on port 8080.");
+                    UpdateStep("ports", "OK", "Active instance detected on port 8080", sw.ElapsedMilliseconds);
                 }
                 else
                 {
-                    Log("  Porta ocupada por processo sem resposta. Liberando...");
-                    KillPortProcess(8080);
-                    KillPortProcess(16005);
-                    Thread.Sleep(600);
+                    Log("  Port occupied. The process will not be stopped without proof of ownership.");
                     if (IsPortInUse(8080))
                     {
                         sw.Stop();
-                        string cause = "Porta 8080 permanece ocupada e não pôde ser liberada automaticamente.";
-                        string det = "Verifique processos conflitantes na porta 8080 no Gerenciador de Tarefas.";
-                        SetError("ports", "Porta 8080 indisponível", cause, det);
+                        string cause = "Port 8080 is occupied. Close the application using it and retry.";
+                        string det = "Check Task Manager for conflicting processes on port 8080.";
+                        SetError("ports", "Port 8080 is unavailable", cause, det);
                         UpdateStep("ports", "ERROR", cause, sw.ElapsedMilliseconds);
                         if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
                         return false;
                     }
-                    UpdateStep("ports", "OK", "Portas 8080 e 16005 liberadas com sucesso", sw.ElapsedMilliseconds);
+                    UpdateStep("ports", "OK", "Ports 8080 and 16005 are available", sw.ElapsedMilliseconds);
                 }
             }
             else
             {
-                UpdateStep("ports", "OK", "Portas 8080 e 16005 livres", sw.ElapsedMilliseconds);
+                UpdateStep("ports", "OK", "Ports 8080 and 16005 are free", sw.ElapsedMilliseconds);
             }
             sw.Stop();
-            Log("  [OK] Portas validadas.");
+            Log("  [OK] Ports checked.");
 
             // Step 6: Permissions
             sw.Restart();
-            UpdateStep("permissions", "RUNNING", "Testando permissões de gravação...");
-            Log("[6/10] Testando permissões de gravação...");
+            UpdateStep("permissions", "RUNNING", "Testing write permissions...");
+            Log("[6/10] Testing write permissions...");
             try
             {
                 string testFile = Path.Combine(dataDir, ".perm_test_" + Guid.NewGuid().ToString("N"));
                 File.WriteAllText(testFile, "OK");
                 File.Delete(testFile);
                 sw.Stop();
-                UpdateStep("permissions", "OK", "Gravação em Tool/data confirmada", sw.ElapsedMilliseconds);
-                Log("  [OK] Permissões confirmadas.");
+                UpdateStep("permissions", "OK", "Writing to the data directory succeeded", sw.ElapsedMilliseconds);
+                Log("  [OK] Permissions checked.");
             }
             catch (Exception ex)
             {
                 sw.Stop();
-                string cause = "Falha ao gravar no diretório de dados: " + ex.Message;
-                SetError("permissions", "Permissões insuficientes", cause, ex.ToString());
+                string cause = "Could not write to the data directory:" + ex.Message;
+                SetError("permissions", "Insufficient permissions", cause, ex.ToString());
                 UpdateStep("permissions", "ERROR", cause, sw.ElapsedMilliseconds);
                 if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
                 return false;
@@ -525,8 +605,8 @@ namespace OpenTranslatorLauncher
 
             // Step 7: Backend Launch
             sw.Restart();
-            UpdateStep("backend", "RUNNING", "Inicializando servidor backend...");
-            Log("[7/10] Inicializando servidor backend...");
+            UpdateStep("backend", "RUNNING", "Starting backend server...");
+            Log("[7/10] Starting backend server...");
 
             bool alreadyRunning = CheckHttpHealthy(8080, 500);
             if (!alreadyRunning)
@@ -535,43 +615,43 @@ namespace OpenTranslatorLauncher
                 if (!launched)
                 {
                     sw.Stop();
-                    string cause = "Falha ao iniciar o processo Node.js do servidor.";
-                    string det = "Comando: " + NodeExe + " server.js --no-browser\nDiretório: " + ToolDir;
-                    SetError("backend", "Backend falhou na inicialização", cause, det);
+                    string cause = "Could not start the Node.js server process.";
+                    string det = "Command: " + NodeExe + " server.js --no-browser\nDirectory:" + ToolDir;
+                    SetError("backend", "Backend startup failed", cause, det);
                     UpdateStep("backend", "ERROR", cause, sw.ElapsedMilliseconds);
                     if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
                     return false;
                 }
             }
             sw.Stop();
-            string bMsg = alreadyRunning ? "Servidor já em execução (reutilizado)" : "Servidor iniciado (PID: " + ServerPid + ")";
+            string bMsg = alreadyRunning ? "Server already running (reused)" : "Server started (PID:" + ServerPid + ")";
             UpdateStep("backend", "OK", bMsg, sw.ElapsedMilliseconds);
             Log("  [OK] " + bMsg);
 
             // Step 8: HTTP Health Check
             sw.Restart();
-            UpdateStep("http", "RUNNING", "Aguardando confirmação HTTP 200...");
-            Log("[8/10] Aguardando confirmação HTTP 200...");
+            UpdateStep("http", "RUNNING", "Waiting for HTTP 200 response...");
+            Log("[8/10] Waiting for HTTP 200 response...");
 
             bool httpOk = WaitForHttpReady(8080, 15000);
             if (!httpOk)
             {
                 sw.Stop();
-                string cause = "O servidor backend não respondeu na porta 8080 após 15 segundos.";
-                string det = "Últimos logs:\n" + GetRecentLogSnippet();
-                SetError("http", "Timeout de conexão HTTP", cause, det);
+                string cause = "The backend did not respond on port 8080 within 15 seconds.";
+                string det = "Recent logs:\n" + GetRecentLogSnippet();
+                SetError("http", "HTTP connection timed out", cause, det);
                 UpdateStep("http", "ERROR", cause, sw.ElapsedMilliseconds);
                 if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
                 return false;
             }
             sw.Stop();
             UpdateStep("http", "OK", "HTTP 200 OK em http://localhost:8080", sw.ElapsedMilliseconds);
-            Log("  [OK] Servidor respondendo via HTTP.");
+            Log("  [OK] Server is responding over HTTP.");
 
             // Step 9: Frontend Assets
             sw.Restart();
-            UpdateStep("frontend", "RUNNING", "Verificando index.html e app.js...");
-            Log("[9/10] Verificando ativos da interface frontend...");
+            UpdateStep("frontend", "RUNNING", "Checking index.html and app.js...");
+            Log("[9/10] Checking frontend assets...");
             try
             {
                 var reqHtml = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8080/index.html");
@@ -595,8 +675,8 @@ namespace OpenTranslatorLauncher
             catch (Exception ex)
             {
                 sw.Stop();
-                string cause = "Falha ao requisitar ativos frontend: " + ex.Message;
-                SetError("frontend", "Falha de carregamento da interface", cause, ex.ToString());
+                string cause = "Could not request frontend assets:" + ex.Message;
+                SetError("frontend", "Interface loading failed", cause, ex.ToString());
                 UpdateStep("frontend", "ERROR", cause, sw.ElapsedMilliseconds);
                 if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
                 return false;
@@ -604,14 +684,27 @@ namespace OpenTranslatorLauncher
 
             // Step 10: RPC Test
             sw.Restart();
-            UpdateStep("rpc", "RUNNING", "Testando chamada RPC segura (ping)...");
+            UpdateStep("rpc", "RUNNING", "Testing authenticated RPC call (ping)...");
             Log("[10/10] Realizando teste de chamada RPC...");
             try
             {
+                // FASE 1 tornou X-OpenTranslator-Token OBRIGATORIO em /api/rpc
+                // (src/services/httpServer.js, guardRequest com requireToken:true).
+                // O bootstrap e' /api/ping, que so devolve o token para
+                // requisicao cujo Host/Origin e loopback. A UI web faz
+                // exatamente isto (ui/app.js: pingServer() -> SESSION_TOKEN).
+                // O launcher NAO fazia: criava o HttpWebRequest sem o header,
+                // e /api/rpc respondia 403 {"reason":"TOKEN_MISSING"},
+                // reprovando o_step [10/10] com WebException.
+                string sessionToken = FetchSessionToken();
+                if (string.IsNullOrEmpty(sessionToken))
+                    throw new Exception("Token de sessao nao obtido em /api/ping (resposta sem campo 'token').");
+
                 var rpcReq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8080/api/rpc");
                 rpcReq.Method = "POST";
                 rpcReq.ContentType = "application/json";
                 rpcReq.Timeout = 5000;
+                rpcReq.Headers.Add("X-OpenTranslator-Token", sessionToken);
                 byte[] bodyBytes = Encoding.UTF8.GetBytes("{\"method\":\"ping\",\"params\":{}}");
                 using (var st = rpcReq.GetRequestStream())
                 {
@@ -627,7 +720,7 @@ namespace OpenTranslatorLauncher
 
                 if (string.IsNullOrEmpty(respJson) || !respJson.Contains("\"ok\":true"))
                 {
-                    throw new Exception("Resposta RPC inválida: " + respJson);
+                    throw new Exception("Invalid RPC response:" + respJson);
                 }
 
                 sw.Stop();
@@ -637,14 +730,14 @@ namespace OpenTranslatorLauncher
             catch (Exception ex)
             {
                 sw.Stop();
-                string cause = "Falha na chamada RPC: " + ex.Message;
-                SetError("rpc", "Falha de comunicação RPC", cause, ex.ToString());
+                string cause = "RPC call failed:" + ex.Message;
+                SetError("rpc", "RPC communication failed", cause, ex.ToString());
                 UpdateStep("rpc", "ERROR", cause, sw.ElapsedMilliseconds);
                 if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
                 return false;
             }
 
-            Log("=== Todos os 10 diagnósticos concluídos com SUCESSO REAL! ===");
+            Log("=== All 10 startup checks passed ===");
             return true;
         }
 
@@ -654,7 +747,7 @@ namespace OpenTranslatorLauncher
             LastErrorMessage = title;
             LastErrorCause = cause;
             LastErrorDetails = details;
-            Log(string.Format("  [FALHA] {0}: {1}", title, cause));
+            Log(string.Format("  [FAILED] {0}: {1}", title, cause));
         }
 
         private bool RunNodeProbe(string script, out string stdout, out string stderr)
@@ -669,6 +762,8 @@ namespace OpenTranslatorLauncher
                     Arguments = "-e \"" + script + "\"",
                     WorkingDirectory = Directory.Exists(ToolDir) ? ToolDir : BaseDir,
                     RedirectStandardOutput = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8,
                     RedirectStandardError = true,
                     UseShellExecute = false,
                     CreateNoWindow = true
@@ -697,6 +792,8 @@ namespace OpenTranslatorLauncher
                     FileName = exe,
                     Arguments = "-v",
                     RedirectStandardOutput = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8,
                     RedirectStandardError = true,
                     UseShellExecute = false,
                     CreateNoWindow = true
@@ -731,25 +828,6 @@ namespace OpenTranslatorLauncher
             }
             catch { }
             return false;
-        }
-
-        public void KillPortProcess(int port)
-        {
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "cmd.exe",
-                    Arguments = string.Format("/c for /f \"tokens=5\" %a in ('netstat -ano ^| findstr \":{0} \" ^| findstr \"LISTENING\"') do taskkill /F /PID %a", port),
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                };
-                using (var p = Process.Start(psi))
-                {
-                    p.WaitForExit(3000);
-                }
-            }
-            catch { }
         }
 
         public bool CheckHttpHealthy(int port, int timeoutMs)
@@ -790,6 +868,8 @@ namespace OpenTranslatorLauncher
                     Arguments = "server.js --no-browser",
                     WorkingDirectory = File.Exists(Path.Combine(BaseDir, "server.js")) ? BaseDir : ToolDir,
                     RedirectStandardOutput = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8,
                     RedirectStandardError = true,
                     UseShellExecute = false,
                     CreateNoWindow = true
@@ -816,25 +896,43 @@ namespace OpenTranslatorLauncher
             }
             catch (Exception ex)
             {
-                Log("Erro ao disparar processo node: " + ex.Message);
+                Log("Could not start the Node.js process:" + ex.Message);
             }
             return false;
         }
 
-        public void StopServer()
+        public bool StopServer()
         {
-            if (ActiveServerProcess != null && !ActiveServerProcess.HasExited)
+            if (ActiveServerProcess == null) return true;
+            try
             {
-                try
+                if (ActiveServerProcess.HasExited) { ActiveServerProcess = null; return true; }
+                string token = FetchSessionToken();
+                if (string.IsNullOrEmpty(token)) throw new Exception("Token de encerramento indisponivel.");
+                var req = (HttpWebRequest)WebRequest.Create(string.Format("http://127.0.0.1:{0}/api/shutdown", ServerPort));
+                req.Method = "POST";
+                req.Timeout = 5000;
+                req.ContentLength = 0;
+                req.Headers.Add("X-OpenTranslator-Token", token);
+                using (var response = (HttpWebResponse)req.GetResponse())
                 {
-                    ActiveServerProcess.Kill();
-                    ActiveServerProcess.WaitForExit(2000);
+                    if (response.StatusCode != HttpStatusCode.OK) throw new Exception("Encerramento recusado.");
                 }
-                catch { }
+                if (!ActiveServerProcess.WaitForExit(35000))
+                {
+                    Log("Shutdown is still in progress. The backend was preserved to finish restoration.");
+                    return false;
+                }
+                bool clean = ActiveServerProcess.ExitCode == 0;
                 ActiveServerProcess = null;
+                if (!clean) Log("Backend encerrou com pendencias. Consulte o log e os backups preservados.");
+                return true;
             }
-            KillPortProcess(8080);
-            KillPortProcess(16005);
+            catch (Exception ex)
+            {
+                Log("Could not complete shutdown:" + ex.Message);
+                return false;
+            }
         }
 
         public string GetRecentLogSnippet()
@@ -852,10 +950,10 @@ namespace OpenTranslatorLauncher
 
         public void AutoFix()
         {
-            Log("=== Executando Rotina de Auto-Correção ===");
+            Log("=== Running recovery checks ===");
             try
             {
-                StopServer();
+                if (!StopServer()) return;
                 Thread.Sleep(500);
 
                 string dataDir = Path.Combine(ToolDir, "data");
@@ -877,11 +975,11 @@ namespace OpenTranslatorLauncher
                     catch { }
                 }
 
-                Log("Rotina de auto-correção finalizada.");
+                Log("Recovery checks completed.");
             }
             catch (Exception ex)
             {
-                Log("Exceção na auto-correção: " + ex.Message);
+                Log("Recovery error:" + ex.Message);
             }
         }
     }
@@ -919,6 +1017,7 @@ namespace OpenTranslatorLauncher
         private Button btnOpenBrowser;
         private Button btnViewLogs;
         private Button btnRestart;
+        private bool diagnosisRunning;
         private Button btnExitApp;
 
         private Panel logPanel;
@@ -996,7 +1095,7 @@ namespace OpenTranslatorLauncher
             };
             lblSubtitle = new Label
             {
-                Text = "Sistema de Inicialização, Autodiagnóstico e Recuperação",
+                Text = "Startup, diagnostics, and recovery",
                 Font = new Font("Segoe UI", 9f, FontStyle.Regular),
                 ForeColor = Color.FromArgb(156, 163, 175),
                 Location = new Point(22, 42),
@@ -1004,7 +1103,7 @@ namespace OpenTranslatorLauncher
             };
             lblBadge = new Label
             {
-                Text = "DIAGNOSTICANDO",
+                Text = "CHECKING",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 BackColor = Color.FromArgb(30, 58, 138),
                 ForeColor = Color.FromArgb(147, 197, 253),
@@ -1026,7 +1125,7 @@ namespace OpenTranslatorLauncher
             progressBar = new ProgressBar { Location = new Point(10, 10), Size = new Size(680, 8), Style = ProgressBarStyle.Continuous, Maximum = 10, Value = 0 };
             lblStepStatus = new Label
             {
-                Text = "Iniciando verificações pré-voo...",
+                Text = "Starting preflight checks...",
                 Font = new Font("Segoe UI", 10f, FontStyle.Regular),
                 ForeColor = Color.FromArgb(209, 213, 219),
                 Location = new Point(10, 25),
@@ -1052,7 +1151,7 @@ namespace OpenTranslatorLauncher
                 startY += 26;
             }
 
-            var btnDiagLog = CreateButton("Ver Logs Detalhados", new Point(15, startY + 10), new Size(180, 32), Color.FromArgb(39, 41, 46));
+            var btnDiagLog = CreateButton("View detailed logs", new Point(15, startY + 10), new Size(180, 32), Color.FromArgb(39, 41, 46));
             btnDiagLog.Click += (s, e) => ShowLogsView();
             diagListPanel.Controls.Add(btnDiagLog);
 
@@ -1060,7 +1159,7 @@ namespace OpenTranslatorLauncher
             recoveryPanel = new Panel { Dock = DockStyle.Fill, Visible = false };
             var lblRecHead = new Label
             {
-                Text = "OPENTRANSLATOR NÃO FOI INICIADO",
+                Text = "OPENTRANSLATOR DID NOT START",
                 Font = new Font("Segoe UI", 14f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(239, 68, 68),
                 Location = new Point(10, 5),
@@ -1068,7 +1167,7 @@ namespace OpenTranslatorLauncher
             };
             lblErrorTitle = new Label
             {
-                Text = "Problema Detectado",
+                Text = "Issue detected",
                 Font = new Font("Segoe UI", 11f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(243, 244, 246),
                 Location = new Point(12, 36),
@@ -1076,7 +1175,7 @@ namespace OpenTranslatorLauncher
             };
             lblErrorCause = new Label
             {
-                Text = "Causa do erro...",
+                Text = "Error cause...",
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                 ForeColor = Color.FromArgb(252, 165, 165),
                 Location = new Point(12, 60),
@@ -1094,11 +1193,11 @@ namespace OpenTranslatorLauncher
                 Size = new Size(680, 180)
             };
 
-            btnAutoFix = CreateButton("Tentar Corrigir Automaticamente", new Point(12, 295), new Size(230, 36), Color.FromArgb(16, 185, 129));
+            btnAutoFix = CreateButton("Run recovery checks", new Point(12, 295), new Size(230, 36), Color.FromArgb(16, 185, 129));
             btnAutoFix.Click += (s, e) =>
             {
                 btnAutoFix.Enabled = false;
-                btnAutoFix.Text = "Corrigindo...";
+                btnAutoFix.Text = "Checking recovery...";
                 ThreadPool.QueueUserWorkItem(_ =>
                 {
                     engine.AutoFix();
@@ -1106,28 +1205,28 @@ namespace OpenTranslatorLauncher
                     this.BeginInvoke(new Action(() =>
                     {
                         btnAutoFix.Enabled = true;
-                        btnAutoFix.Text = "Tentar Corrigir Automaticamente";
+                        btnAutoFix.Text = "Run recovery checks";
                         StartDiagnosis(true);
                     }));
                 });
             };
 
-            btnSafeStart = CreateButton("Modo de Recuperação", new Point(250, 295), new Size(180, 36), Color.FromArgb(245, 158, 11));
+            btnSafeStart = CreateButton("Recovery mode", new Point(250, 295), new Size(180, 36), Color.FromArgb(245, 158, 11));
             btnSafeStart.Click += (s, e) =>
             {
                 isSafeMode = true;
                 StartDiagnosis(false);
             };
 
-            btnCopyReport = CreateButton("Copiar Relatório", new Point(440, 295), new Size(130, 36), Color.FromArgb(39, 41, 46));
+            btnCopyReport = CreateButton("Copy report", new Point(440, 295), new Size(130, 36), Color.FromArgb(39, 41, 46));
             btnCopyReport.Click += (s, e) =>
             {
                 string report = GenerateDiagnosticReport();
                 Clipboard.SetText(report);
-                MessageBox.Show("Relatório copiado para a área de transferência!", "Diagnóstico", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Report copied to clipboard.", "Diagnostics", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
 
-            btnToggleLogsFromError = CreateButton("Ver Logs", new Point(580, 295), new Size(110, 36), Color.FromArgb(39, 41, 46));
+            btnToggleLogsFromError = CreateButton("View logs", new Point(580, 295), new Size(110, 36), Color.FromArgb(39, 41, 46));
             btnToggleLogsFromError.Click += (s, e) => ShowLogsView();
 
             recoveryPanel.Controls.Add(lblRecHead);
@@ -1143,7 +1242,7 @@ namespace OpenTranslatorLauncher
             runningPanel = new Panel { Dock = DockStyle.Fill, Visible = false };
             lblRunningTitle = new Label
             {
-                Text = "OpenTranslator em Execução",
+                Text = "OpenTranslator is running",
                 Font = new Font("Segoe UI", 14f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(16, 185, 129),
                 Location = new Point(10, 10),
@@ -1151,32 +1250,27 @@ namespace OpenTranslatorLauncher
             };
             lblRunningInfo = new Label
             {
-                Text = "Servidor ativo em http://localhost:8080\nDual Hook ativo na porta 16005\nInterface web operacional.",
+                Text = "Server active at http://localhost:8080\nDual Hook active on port 16005\nWeb interface is ready.",
                 Font = new Font("Segoe UI", 10f),
                 ForeColor = Color.FromArgb(209, 213, 219),
                 Location = new Point(12, 45),
                 Size = new Size(680, 80)
             };
 
-            btnOpenBrowser = CreateButton("Abrir Interface Web", new Point(12, 130), new Size(200, 40), Color.FromArgb(14, 165, 233));
+            btnOpenBrowser = CreateButton("Open web interface", new Point(12, 130), new Size(200, 40), Color.FromArgb(14, 165, 233));
             btnOpenBrowser.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
-            btnOpenBrowser.Click += (s, e) => OpenWebInterface();
+            btnOpenBrowser.Click += (s, e) => ReopenInterface();
 
-            btnViewLogs = CreateButton("Ver Diagnóstico / Logs", new Point(220, 130), new Size(180, 40), Color.FromArgb(39, 41, 46));
+            btnViewLogs = CreateButton("View diagnostics / logs", new Point(220, 130), new Size(180, 40), Color.FromArgb(39, 41, 46));
             btnViewLogs.Click += (s, e) => ShowLogsView();
 
-            btnRestart = CreateButton("Reiniciar", new Point(410, 130), new Size(120, 40), Color.FromArgb(39, 41, 46));
-            btnRestart.Click += (s, e) =>
-            {
-                engine.StopServer();
-                StartDiagnosis(true);
-            };
+            btnRestart = CreateButton("Restart", new Point(410, 130), new Size(120, 40), Color.FromArgb(39, 41, 46));
+            btnRestart.Click += (s, e) => RestartServer();
 
-            btnExitApp = CreateButton("Encerrar OpenTranslator", new Point(540, 130), new Size(150, 40), Color.FromArgb(185, 28, 28));
+            btnExitApp = CreateButton("Exit OpenTranslator", new Point(540, 130), new Size(150, 40), Color.FromArgb(185, 28, 28));
             btnExitApp.Click += (s, e) =>
             {
-                engine.StopServer();
-                Application.Exit();
+                if (engine.StopServer()) Application.Exit();
             };
 
             runningPanel.Controls.Add(lblRunningTitle);
@@ -1199,7 +1293,7 @@ namespace OpenTranslatorLauncher
                 Dock = DockStyle.Fill
             };
             var logBottomBar = new Panel { Dock = DockStyle.Bottom, Height = 45, Padding = new Padding(0, 5, 0, 0) };
-            btnBackFromLog = CreateButton("Voltar ao Painel", new Point(0, 5), new Size(150, 32), Color.FromArgb(39, 41, 46));
+            btnBackFromLog = CreateButton("Back to panel", new Point(0, 5), new Size(150, 32), Color.FromArgb(39, 41, 46));
             btnBackFromLog.Click += (s, e) =>
             {
                 logPanel.Visible = false;
@@ -1207,11 +1301,11 @@ namespace OpenTranslatorLauncher
                 else if (runningPanel.Tag != null && (bool)runningPanel.Tag) runningPanel.Visible = true;
                 else diagListPanel.Visible = true;
             };
-            var btnCopyAllLogs = CreateButton("Copiar Todos os Logs", new Point(160, 5), new Size(180, 32), Color.FromArgb(39, 41, 46));
+            var btnCopyAllLogs = CreateButton("Copy all logs", new Point(160, 5), new Size(180, 32), Color.FromArgb(39, 41, 46));
             btnCopyAllLogs.Click += (s, e) =>
             {
                 Clipboard.SetText(engine.LogBuffer.ToString());
-                MessageBox.Show("Logs copiados para a área de transferência!", "Logs", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Logs copied to clipboard.", "Logs", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             logBottomBar.Controls.Add(btnBackFromLog);
             logBottomBar.Controls.Add(btnCopyAllLogs);
@@ -1225,12 +1319,12 @@ namespace OpenTranslatorLauncher
 
             this.FormClosing += (s, e) =>
             {
+                if (!engine.StopServer()) { e.Cancel = true; return; }
                 if (trayIcon != null)
                 {
                     trayIcon.Visible = false;
                     trayIcon.Dispose();
                 }
-                engine.StopServer();
             };
 
             this.Load += (s, e) =>
@@ -1245,10 +1339,10 @@ namespace OpenTranslatorLauncher
             try
             {
                 trayMenu = new ContextMenuStrip();
-                trayMenu.Items.Add("Abrir Interface", null, (s, e) => OpenWebInterface());
-                trayMenu.Items.Add("Exibir Painel", null, (s, e) => { this.Show(); this.WindowState = FormWindowState.Normal; this.BringToFront(); });
+                trayMenu.Items.Add("Open interface", null, (s, e) => ReopenInterface());
+                trayMenu.Items.Add("Show panel", null, (s, e) => { this.Show(); this.WindowState = FormWindowState.Normal; this.BringToFront(); });
                 trayMenu.Items.Add(new ToolStripSeparator());
-                trayMenu.Items.Add("Encerrar OpenTranslator", null, (s, e) => { engine.StopServer(); Application.Exit(); });
+                trayMenu.Items.Add("Exit OpenTranslator", null, (s, e) => { if (engine.StopServer()) Application.Exit(); });
 
                 trayIcon = new NotifyIcon
                 {
@@ -1325,14 +1419,34 @@ namespace OpenTranslatorLauncher
             }
         }
 
+        internal void RestartServer()
+        {
+            Show();
+            WindowState = FormWindowState.Normal;
+            Activate();
+            if (diagnosisRunning) return;
+            if (engine.StopServer())
+            {
+                webInterfaceOpened = false;
+                StartDiagnosis(true);
+            }
+            else
+            {
+                ShowLogsView();
+                MessageBox.Show(this, "The backend has not finished shutting down. Check the diagnostic log before restarting.", "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
         private void StartDiagnosis(bool startBackend)
         {
+            if (diagnosisRunning) return;
+            diagnosisRunning = true;
             diagListPanel.Visible = true;
             recoveryPanel.Visible = false;
             runningPanel.Visible = false;
             logPanel.Visible = false;
             progressBar.Value = 0;
-            lblBadge.Text = "DIAGNOSTICANDO";
+            lblBadge.Text = "CHECKING";
             lblBadge.BackColor = Color.FromArgb(30, 58, 138);
             lblBadge.ForeColor = Color.FromArgb(147, 197, 253);
 
@@ -1350,12 +1464,20 @@ namespace OpenTranslatorLauncher
             {
                 bool ok = engine.RunAllChecks(startBackend, null, (step, title, cause, details) =>
                 {
-                    this.BeginInvoke(new Action(() => ShowFailureUI(step, title, cause, details)));
+                    this.BeginInvoke(new Action(() =>
+                    {
+                        diagnosisRunning = false;
+                        ShowFailureUI(step, title, cause, details);
+                    }));
                 });
 
                 if (ok)
                 {
-                    this.BeginInvoke(new Action(() => ShowSuccessUI()));
+                    this.BeginInvoke(new Action(() =>
+                    {
+                        diagnosisRunning = false;
+                        ShowSuccessUI();
+                    }));
                 }
             });
         }
@@ -1367,7 +1489,7 @@ namespace OpenTranslatorLauncher
             logPanel.Visible = false;
             recoveryPanel.Visible = true;
 
-            lblBadge.Text = "FALHA";
+            lblBadge.Text = "FAILED";
             lblBadge.BackColor = Color.FromArgb(153, 27, 27);
             lblBadge.ForeColor = Color.FromArgb(254, 202, 202);
 
@@ -1384,18 +1506,82 @@ namespace OpenTranslatorLauncher
             runningPanel.Visible = true;
             runningPanel.Tag = true;
 
-            lblBadge.Text = "OPERACIONAL";
+            lblBadge.Text = "RUNNING";
             lblBadge.BackColor = Color.FromArgb(6, 78, 59);
             lblBadge.ForeColor = Color.FromArgb(167, 243, 208);
 
-            lblRunningInfo.Text = string.Format("Servidor ativo na porta {0} (PID: {1})\nDual Hook WebSocket ativo na porta 16005\nInterface web e chamadas RPC validadas com sucesso.",
+            lblRunningInfo.Text = string.Format("Server active on port {0} (PID: {1})\nDual Hook WebSocket active on port 16005\nWeb interface and RPC checks passed.",
                 engine.ServerPort, engine.ServerPid);
 
+            OpenWebInterface();
+            WatchBackendLifetime();
+            if (webInterfaceOpened && !isDebugMode && trayIcon != null && trayIcon.Visible)
+            {
+                // Keep diagnostics available in the tray, with only the app window visible.
+                this.Hide();
+            }
+        }
+
+        private Process watchedBackend;
+        private void WatchBackendLifetime()
+        {
+            var backend = engine.ActiveServerProcess;
+            if (backend == null || object.ReferenceEquals(backend, watchedBackend)) return;
+            watchedBackend = backend;
+            EventHandler finished = (sender, args) =>
+            {
+                if (this.IsDisposed || !this.IsHandleCreated) return;
+                this.BeginInvoke(new Action(() =>
+                {
+                    if (this.IsDisposed || !object.ReferenceEquals(engine.ActiveServerProcess, backend)) return;
+                    if (backend.ExitCode == 0) { this.Close(); return; }
+                    this.Show();
+                    this.WindowState = FormWindowState.Normal;
+                    ShowFailureUI("backend", "The application exited with pending issues",
+                        "Check the logs before opening it again.", engine.GetRecentLogSnippet());
+                }));
+            };
+            backend.Exited += finished;
+            if (backend.HasExited) finished(backend, EventArgs.Empty);
+        }
+
+        private bool webInterfaceOpened;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindow(string className, string windowName);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindowAsync(IntPtr window, int command);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr window);
+
+        internal static IntPtr FindInterfaceWindow()
+        {
+            return FindWindow("Chrome_WidgetWin_1", "OpenTranslator");
+        }
+
+        internal void ReopenInterface()
+        {
+            if (diagnosisRunning) return;
+            webInterfaceOpened = false;
             OpenWebInterface();
         }
 
         private void OpenWebInterface()
         {
+            if (webInterfaceOpened) return;
+            var existingWindow = FindInterfaceWindow();
+            if (existingWindow != IntPtr.Zero)
+            {
+                if (IsIconic(existingWindow)) ShowWindowAsync(existingWindow, 9);
+                SetForegroundWindow(existingWindow);
+                webInterfaceOpened = true;
+                return;
+            }
             string url = "http://localhost:" + engine.ServerPort;
             try
             {
@@ -1420,38 +1606,33 @@ namespace OpenTranslatorLauncher
                         string profileDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenTranslatorProfile");
                         if (!Directory.Exists(profileDir)) Directory.CreateDirectory(profileDir);
 
-                        // Clear any orphaned lockfile if no browser window is running
-                        string lockFile = Path.Combine(profileDir, "lockfile");
-                        if (File.Exists(lockFile))
-                        {
-                            try { File.Delete(lockFile); } catch { }
-                        }
-
                         string debugArg = isDebugMode ? " --remote-debugging-port=9222" : "";
+                        string graphicsArg = isSafeMode ? " --disable-gpu" : "";
                         var psi = new ProcessStartInfo
                         {
                             FileName = browserApp,
-                            Arguments = "--app=" + url + debugArg + " --user-data-dir=\"" + profileDir + "\" --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --window-size=1200,800",
+                            Arguments = "--app=" + url + debugArg + graphicsArg + " --user-data-dir=\"" + profileDir + "\" --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --window-size=1200,800",
                             UseShellExecute = false
                         };
                         var proc = Process.Start(psi);
                         if (proc != null)
                         {
-                            Thread.Sleep(800);
-                            if (!proc.HasExited)
-                            {
-                                return;
-                            }
+                            // Chromium may exit after handing the request to its existing process.
+                            // A successful start must not also launch a default-browser tab.
+                            webInterfaceOpened = true;
+                            proc.Dispose();
+                            return;
                         }
                     }
                     catch { }
                 }
 
                 Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                webInterfaceOpened = true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Acesse manualmente no seu navegador:\n" + url + "\n\nErro ao abrir automaticamente: " + ex.Message,
+                MessageBox.Show("Open this address in your browser:\n" + url + "\n\nCould not open the interface automatically:" + ex.Message,
                     "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
@@ -1459,13 +1640,13 @@ namespace OpenTranslatorLauncher
         private string GenerateDiagnosticReport()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("# RELATÓRIO DE AUTODIAGNÓSTICO RIGOROSO - OPENTRANSLATOR");
-            sb.AppendLine("Data: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-            sb.AppendLine("Sistema Operacional: " + Environment.OSVersion.VersionString);
-            sb.AppendLine("Diretório Base: " + engine.BaseDir);
-            sb.AppendLine("Node.js: " + (engine.NodeExe ?? "Não detectado"));
+            sb.AppendLine("# OPENTRANSLATOR STARTUP DIAGNOSTIC REPORT");
+            sb.AppendLine("Date: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            sb.AppendLine("Operating system:" + Environment.OSVersion.VersionString);
+            sb.AppendLine("Base directory:" + engine.BaseDir);
+            sb.AppendLine("Node.js: " + (engine.NodeExe ?? "Not detected"));
             sb.AppendLine();
-            sb.AppendLine("## Status dos Componentes");
+            sb.AppendLine("## Component status");
             foreach (var st in engine.Steps)
             {
                 sb.AppendLine(string.Format("- [{0}] {1}: {2} ({3} ms)", st.Status, st.Title, st.Details, st.DurationMs));
@@ -1473,17 +1654,17 @@ namespace OpenTranslatorLauncher
             sb.AppendLine();
             if (engine.LastErrorStep != null)
             {
-                sb.AppendLine("## Falha Registrada");
-                sb.AppendLine("Etapa: " + engine.LastErrorStep);
-                sb.AppendLine("Título: " + engine.LastErrorMessage);
-                sb.AppendLine("Causa: " + engine.LastErrorCause);
-                sb.AppendLine("Detalhes:");
+                sb.AppendLine("## Recorded failure");
+                sb.AppendLine("Step: " + engine.LastErrorStep);
+                sb.AppendLine("Title:" + engine.LastErrorMessage);
+                sb.AppendLine("Cause: " + engine.LastErrorCause);
+                sb.AppendLine("Details:");
                 sb.AppendLine("```");
                 sb.AppendLine(engine.LastErrorDetails);
                 sb.AppendLine("```");
                 sb.AppendLine();
             }
-            sb.AppendLine("## Logs de Execução");
+            sb.AppendLine("## Runtime logs");
             sb.AppendLine("```");
             sb.AppendLine(engine.LogBuffer.ToString());
             sb.AppendLine("```");

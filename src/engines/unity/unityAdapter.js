@@ -11,10 +11,14 @@
 
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
+const { randomUUID } = require("crypto");
 const { execFileSync } = require("child_process");
 const BaseEngineAdapter = require("../../core/baseEngineAdapter");
 const CodeProtector = require("../../core/codeProtector");
 const BackupManager = require("../../core/backupManager");
+const { rollbackResult } = require('../rollbackResult.js');
+const { PartialReport } = require('../../core/partialApply');
 
 class UnityAdapter extends BaseEngineAdapter {
   constructor() {
@@ -43,6 +47,8 @@ class UnityAdapter extends BaseEngineAdapter {
 
   getPythonBin() {
     const { resolvePythonBinary } = require("../../utils/pythonResolver");
+    const bundled = path.resolve(__dirname, '../../../resources/renpy/python/python.exe');
+    if (fs.existsSync(bundled)) return bundled;
     return resolvePythonBinary();
   }
 
@@ -133,25 +139,32 @@ class UnityAdapter extends BaseEngineAdapter {
 
     try {
       let rawTexts = [];
+      let assetBridgeError = null;
+      let diagnostics = null;
       try {
         const stdout = execFileSync(
           pyBin,
-          [this.bridgeScript, "--game-dir", root, "--mode", "extract"],
+          [this.bridgeScript, "--game-dir", root, "--mode", "extract", "--source-language", options.sl || 'auto'],
           { maxBuffer: 100 * 1024 * 1024, cwd: root }
         ).toString("utf-8");
 
         const bridgeResult = JSON.parse(stdout);
+        if (bridgeResult.success !== true || !Array.isArray(bridgeResult.texts)) {
+          throw new Error(bridgeResult.error || 'Unity asset bridge returned invalid extraction data.');
+        }
         rawTexts = bridgeResult.texts || [];
+        diagnostics = bridgeResult.diagnostics || null;
       } catch (assetErr) {
-        // Asset bridge failed or found no serialized assets
+        assetBridgeError = assetErr;
+        // Keep the failure unless the managed-assembly fallback actually succeeds.
       }
 
       // If no serialized TextAssets found and engine is Mono, extract managed assembly literals
-      if (rawTexts.length === 0 && !isIl2cpp) {
+      if (!isIl2cpp && !assetBridgeError && options.includeManagedLiterals !== false) {
         const managedAsm = this._findManagedAssembly(root);
         if (managedAsm && fs.existsSync(managedAsm)) {
           const cecilScript = path.resolve(__dirname, "cecil_bridge.ps1");
-          const tempOut = path.join(root, ".opent_managed_extract.json");
+          const tempOut = path.join(os.tmpdir(), `opent-managed-${randomUUID()}.json`);
           try {
             execFileSync("powershell.exe", [
               "-ExecutionPolicy", "Bypass",
@@ -166,16 +179,33 @@ class UnityAdapter extends BaseEngineAdapter {
               fs.unlinkSync(tempOut);
               if (cecilRes.success && Array.isArray(cecilRes.texts)) {
                 const relFile = path.relative(root, managedAsm).replace(/\\/g, "/");
-                rawTexts = cecilRes.texts.map(t => ({
+                rawTexts.push(...cecilRes.texts.map(t => ({
                   ...t,
                   file: relFile
-                }));
+                })));
               }
             }
           } catch (cecilErr) {
+            diagnostics = { ...diagnostics, managedTextError: cecilErr.message };
             if (fs.existsSync(tempOut)) fs.unlinkSync(tempOut);
           }
         }
+      }
+
+      if (!rawTexts.length) {
+        let error = 'The Unity extractor found no supported text. The game may store dialogue in bundles, compiled resources or runtime UI.';
+        let status = 'STATIC_TEXT_NOT_EXPOSED';
+        if (assetBridgeError) {
+          status = 'UNITY_ASSET_BRIDGE_FAILED';
+          error = 'Could not read Unity resources: ' + assetBridgeError.message;
+        } else if (diagnostics?.unityPyAvailable === false) {
+          status = 'UNITYPY_REQUIRED';
+          error = 'UnityPy is unavailable to the selected Python runtime. Unity serialized assets could not be scanned.';
+        } else if (diagnostics?.failedAssets?.length) {
+          status = 'UNITY_ASSET_READ_FAILED';
+          error = `No supported text found and ${diagnostics.failedAssets.length} serialized asset files could not be read.`;
+        }
+        return { success: false, status, error, diagnostics, isIl2cpp, texts: [], count: 0, universeComplete: false };
       }
 
       const protectedTexts = [];
@@ -184,7 +214,7 @@ class UnityAdapter extends BaseEngineAdapter {
         const { protectedText, tokens } = this.codeProtector.protect(textToProtect, "unity");
         protectedTexts.push({
           ...t,
-          clean: protectedText,
+          clean: textToProtect,
           protectedText,
           tokens: tokens || [],
           engine: "unity"
@@ -195,7 +225,9 @@ class UnityAdapter extends BaseEngineAdapter {
         success: true,
         isIl2cpp,
         texts: protectedTexts,
-        count: protectedTexts.length
+        count: protectedTexts.length,
+        diagnostics,
+        universeComplete: false
       };
     } catch (err) {
       return {
@@ -216,8 +248,9 @@ class UnityAdapter extends BaseEngineAdapter {
    * Aplicação segura e reversível de traduções para jogos Unity.
    */
   async apply(gameDir, texts, translations, options = {}) {
-    const root = this.resolveUnityRoot(gameDir);
+const root = this.resolveUnityRoot(gameDir);
     const isIl2cpp = this.isIl2cpp(root);
+    const accApply = new PartialReport();
 
     // 1. Identifica arquivos que serão modificados para backup prévio
     const filesToBackupSet = new Set();
@@ -258,12 +291,13 @@ class UnityAdapter extends BaseEngineAdapter {
     // 2. Cria backup seguro com manifesto SHA-256
     const filesToBackup = Array.from(filesToBackupSet);
     if (options.skipBackup !== true && filesToBackup.length > 0) {
-      this.backupManager.createSessionBackup(root, filesToBackup, {
+      const backup = this.backupManager.createSessionBackup(root, filesToBackup, {
         sessionId: options.sessionId,
         transactionId: options.transactionId,
         backupId: options.backupId,
         engine: "unity"
       });
+      if (!backup.success) return { success: false, count: 0, modifiedFiles: [], error: backup.error };
     }
 
     // 3. Separa itens de Managed Assembly (Cecil) e Assets (UnityPy)
@@ -276,20 +310,24 @@ class UnityAdapter extends BaseEngineAdapter {
     if (managedItems.length > 0) {
       const managedAsm = this._findManagedAssembly(root);
       if (managedAsm && fs.existsSync(managedAsm)) {
-        const payloadFile = path.join(root, ".opentranslator_cecil_payload.json");
+          const payloadFile = path.join(os.tmpdir(), `opentranslator-managed-${randomUUID()}.json`);
         try {
-          fs.writeFileSync(payloadFile, JSON.stringify({ items: managedItems }, null, 2), "utf-8");
+          fs.writeFileSync(payloadFile, JSON.stringify({ items: managedItems }, null, 2), { encoding: "utf-8", flag: "wx" });
           const cecilScript = path.resolve(__dirname, "cecil_bridge.ps1");
-          execFileSync("powershell.exe", [
+          const result = execFileSync("powershell.exe", [
             "-ExecutionPolicy", "Bypass",
             "-File", cecilScript,
             "-AssemblyPath", managedAsm,
             "-Mode", "inject",
             "-PayloadFile", payloadFile
-          ], { maxBuffer: 100 * 1024 * 1024, cwd: root });
+          ], { maxBuffer: 100 * 1024 * 1024, cwd: root, windowsHide: true });
+          const written = JSON.parse(result.toString('utf8').replace(/^\uFEFF/, ''));
+          if (!written.success || written.patchedCount !== managedItems.length) {
+            throw new Error('Unity managed writer did not verify every requested text.');
+          }
 
           modifiedFiles.push(managedAsm);
-          totalInjected += managedItems.length;
+          totalInjected += written.patchedCount;
         } finally {
           if (fs.existsSync(payloadFile)) {
             try { fs.unlinkSync(payloadFile); } catch (_) {}
@@ -300,9 +338,9 @@ class UnityAdapter extends BaseEngineAdapter {
 
     // Injeta Assets normais
     if (assetItems.length > 0) {
-      const payloadFile = path.join(root, "opentranslator_unity_payload.json");
+      const payloadFile = path.join(os.tmpdir(), `opentranslator-unity-${randomUUID()}.json`);
       try {
-        fs.writeFileSync(payloadFile, JSON.stringify({ items: assetItems }, null, 2), "utf-8");
+        fs.writeFileSync(payloadFile, JSON.stringify({ items: assetItems }, null, 2), { encoding: "utf-8", flag: "wx" });
         const pyBin = this.getPythonBin();
         const stdout = execFileSync(
           pyBin,
@@ -311,45 +349,48 @@ class UnityAdapter extends BaseEngineAdapter {
         ).toString("utf-8");
 
         const res = JSON.parse(stdout);
+        if (!res.success || !Number.isInteger(res.count) || res.count <= 0) {
+          return { success: false, count: 0, modifiedFiles, error: res.error || 'Unity did not apply any asset translations.' };
+        }
         if (res.modifiedFiles) {
           modifiedFiles.push(...res.modifiedFiles);
         }
-        totalInjected += (res.count || assetItems.length);
+        totalInjected += res.count;
       } finally {
+        // FASE 9 / PASSO 57 — este `try` foi reconstituido. O conversor casou
+        // apenas a cauda `catch (_) {}` da linha e derrubou o `try {` junto,
+        // dejando `} catch` solto. Reparo manual, e por isso o lote SEMPRE
+        // passa por `node --check` antes de ser considerado bom.
         if (fs.existsSync(payloadFile)) {
-          try { fs.unlinkSync(payloadFile); } catch (_) {}
+          try {
+            fs.unlinkSync(payloadFile);
+          } catch (e) {
+            // FASE 9 / PASSO 57 — o payload nao saiu. Ele e um arquivo
+            // temporario injected no jogo; deixar ele para tras e acumulo de
+            // lixo dentro do build, e em alguns casos e lido pelo loader.
+            accApply.fail(payloadFile, e);
+          }
         }
       }
     }
 
-    return {
-      success: true,
+    return accApply.report({
       modifiedFiles: modifiedFiles.length > 0 ? modifiedFiles : filesToBackup,
       count: totalInjected,
       message: `Tradução Unity aplicada com sucesso (${totalInjected} textos).`
-    };
+});
   }
 
   async rollback(gameDir, options = {}) {
     const root = this.resolveUnityRoot(gameDir);
     const res = this.backupManager.restoreSessionBackup(root, options);
-    const backupBase = path.join(root, ".opent_unity_backup");
-    try {
-      if (fs.existsSync(backupBase)) {
-        fs.rmSync(backupBase, { recursive: true, force: true });
-      }
-    } catch (_) {}
-    if (!res || !res.success) {
-      const oldRes = this.backupManager.restoreOldestBackup(root);
-      return {
-        success: oldRes.success,
-        restoredFiles: oldRes.restoredFiles || [root]
-      };
-    }
-    return {
-      success: true,
-      restoredFiles: res.restoredFiles || [root]
-    };
+    return rollbackResult(res, this.id || this.engineId || "unknown", {
+      // FASE 7 — success:true era literal, mesmo sem saber se algum arquivo
+      // foi restaurado. Um rollback que "deu certo" sem tocar em nada é pior
+      // do que um que falhou: o usuário acredita que o jogo voltou ao original
+      // quando talvez nem tenha sido tocado.
+      source: "sessionBackup",
+    });
   }
 }
 

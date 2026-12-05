@@ -12,20 +12,7 @@ class EngineDetector {
    * Lê a arquitetura PE (32-bit ou 64-bit) de um arquivo executável.
    */
   static getExeArch(exePath) {
-    if (!exePath || !fs.existsSync(exePath)) return 32;
-    try {
-      const fd = fs.openSync(exePath, "r");
-      const buf = Buffer.alloc(4);
-      fs.readSync(fd, buf, 0, 4, 0x3c);
-      const peOffset = buf.readUInt32LE(0);
-      const machineBuf = Buffer.alloc(2);
-      fs.readSync(fd, machineBuf, 0, 2, peOffset + 4);
-      fs.closeSync(fd);
-      const machine = machineBuf.readUInt16LE(0);
-      if (machine === 0x8664) return 64; // AMD64 / x64
-      if (machine === 0x014c) return 32; // i386 / x86
-    } catch (e) {}
-    return 32;
+    return require("./executableInfo").executableBits(exePath);
   }
 
   /**
@@ -67,7 +54,7 @@ class EngineDetector {
       return {
         engine: "unknown",
         engineVersion: "unknown",
-        architecture: "x86",
+        architecture: "unknown",
         confidence: 0,
         evidence: ["Caminho alvo não existe no sistema de arquivos"],
         warnings: ["Jogo não encontrado no disco"],
@@ -80,7 +67,7 @@ class EngineDetector {
       gameDir = targetPath;
       // Tenta localizar um .exe principal
       const files = fs.readdirSync(gameDir);
-      const exes = files.filter(f => f.toLowerCase().endsWith(".exe"));
+      const exes = files.filter(f => /\.exe$/i.test(f) && !/^(unins|uninstall|crash|updat|setup|redist)/i.test(f)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
       if (exes.length > 0) {
         exePath = path.join(gameDir, exes[0]);
       }
@@ -89,7 +76,8 @@ class EngineDetector {
       gameDir = path.dirname(targetPath);
     }
 
-    const arch = exePath ? EngineDetector.getExeArch(exePath) : 64;
+    const executable = require("./executableInfo").readExecutableInfo(exePath);
+    const architecture = executable ? executable.architecture : "unknown";
     const evidence = [];
     const warnings = [];
 
@@ -149,19 +137,21 @@ class EngineDetector {
 
     if (hasGameDir && (hasRpy || hasRenpyDir || hasTlDir || hasRenpyExe)) {
       evidence.push("Arquitetura oficial Ren'Py detectada (game/, scripts .rpy/.rpyc/.rpa ou tl/)");
-      let version = "8.x";
-      let pyVer = "Python 3";
+      let version = "unknown";
+      let pyVer = "unknown";
+      const libDir = path.join(effectiveGameDir, "lib");
+      const runtimeNames = fs.existsSync(libDir) ? fs.readdirSync(libDir) : [];
 
-      if (fs.existsSync(path.join(effectiveGameDir, "lib", "py3-windows-x86_64")) || fs.existsSync(path.join(effectiveGameDir, "lib", "python3.12")) || fs.existsSync(path.join(effectiveGameDir, "lib", "python3.9"))) {
+      if (runtimeNames.some(name => /^py3-windows-|^python3\.\d+/i.test(name))) {
         version = "8.x";
-        pyVer = "Python 3 (64-bit)";
+        pyVer = "Python 3";
         evidence.push(`Runtime moderno Ren'Py 8 detectado (${pyVer})`);
       } else if (fs.existsSync(path.join(effectiveGameDir, "lib", "windows-i686")) || fs.existsSync(path.join(effectiveGameDir, "lib", "python2.7"))) {
         version = "7.x/6.x";
         pyVer = "Python 2.7";
         evidence.push(`Runtime clássico Ren'Py 7 detectado (${pyVer})`);
       } else {
-        evidence.push("Arquivos Ren'Py detectados sem runtime lib explícito (usando adapter compatível universal)");
+        evidence.push("Arquivos Ren'Py detectados; versão do runtime não identificada");
       }
 
       return {
@@ -170,7 +160,7 @@ class EngineDetector {
         engineVersion: version,
         supportStatus: "SUPPORTED",
         detectedSubdir,
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.98,
         evidence,
         warnings,
@@ -191,27 +181,49 @@ class EngineDetector {
     // 2. DETECÇÃO RPG MAKER MV / MZ (NW.js / HTML5)
     // -------------------------------------------------------------
     const wwwDir = path.join(gameDir, "www");
-    const hasWwwData = fs.existsSync(path.join(wwwDir, "data", "System.json")) || fs.existsSync(path.join(wwwDir, "data"));
-    const hasRootData = fs.existsSync(path.join(gameDir, "data", "System.json"));
-    const hasRmmzCore = fs.existsSync(path.join(gameDir, "js", "rmmz_core.js")) || fs.existsSync(path.join(wwwDir, "js", "rmmz_core.js"));
-    const hasRpgCore = fs.existsSync(path.join(gameDir, "js", "rpg_core.js")) || fs.existsSync(path.join(wwwDir, "js", "rpg_core.js"));
+    const nwDir = path.join(gameDir, "package.nw");
+    const nwCore = ["rmmz_core.js", "rpg_core.js"].find(name =>
+      fs.existsSync(path.join(nwDir, "js", name)));
+    const contentRoot = nwCore ? nwDir : gameDir;
+    const hasWwwData = fs.existsSync(path.join(wwwDir, "data", "System.json"));
+    const hasRootData = fs.existsSync(path.join(contentRoot, "data", "System.json"));
+    const hasRmmzCore = fs.existsSync(path.join(contentRoot, "js", "rmmz_core.js")) || fs.existsSync(path.join(wwwDir, "js", "rmmz_core.js"));
+    const hasRpgCore = fs.existsSync(path.join(contentRoot, "js", "rpg_core.js")) || fs.existsSync(path.join(wwwDir, "js", "rpg_core.js"));
 
     if (hasWwwData || hasRootData || hasRmmzCore || hasRpgCore) {
       const isMz = hasRmmzCore || (!hasWwwData && hasRootData);
       const subType = isMz ? "RPG Maker MZ" : "RPG Maker MV";
-      evidence.push(`Estrutura de dados do ${subType} localizada (System.json / plugins.js)`);
+      if (hasWwwData || hasRootData) evidence.push(`System.json do ${subType} localizado`);
+      if (hasRmmzCore || hasRpgCore) evidence.push(`Script da engine ${subType} localizado${nwCore ? " em package.nw/js" : ""}`);
+      const packageRoot = path.basename(contentRoot).toLowerCase() === "package.nw" ? path.dirname(contentRoot) : contentRoot;
+      const protectedArchive = !hasWwwData && !hasRootData
+        && fs.existsSync(path.join(packageRoot, "game.dcp"))
+        && fs.existsSync(path.join(contentRoot, "js", "DCP_AssetProtection.bin"));
+      if (protectedArchive) warnings.push("game.dcp e DCP_AssetProtection.bin presentes. Nenhum System.json editável encontrado.");
 
+      let engineVersion = "unknown";
+      const coreName = isMz ? "rmmz_core.js" : "rpg_core.js";
+      for (const base of [contentRoot, wwwDir]) {
+        try {
+          const text = fs.readFileSync(path.join(base, "js", coreName), "utf8");
+          const versionMatch = text.match(/RPGMAKER_VERSION\s*=\s*["']([0-9]+(?:\.[0-9]+){1,3})["']/);
+          if (versionMatch) { engineVersion = `${isMz ? "MZ" : "MV"} ${versionMatch[1]}`; break; }
+        } catch (_) {}
+      }
+      if (!hasRmmzCore && !hasRpgCore) warnings.push("Núcleo ausente: família MV/MZ inferida pela estrutura; versão não confirmada");
       return {
         engine: isMz ? "mz" : "mv",
-        engineVersion: isMz ? "MZ 1.x" : "MV 1.x",
-        architecture: `x${arch}`,
+        ...(nwCore ? { detectedSubdir: nwDir } : {}),
+        ...(protectedArchive ? { protectedArchive: "game.dcp" } : {}),
+        engineVersion,
+        architecture,
         confidence: 0.98,
         evidence,
         warnings,
         capabilities: {
-          staticFiles: true,
+          staticFiles: !protectedArchive,
           nativeLocalization: false,
-          archives: false,
+          archives: protectedArchive,
           runtimeHook: true,
           dom: true,
           frameworkState: false,
@@ -224,6 +236,13 @@ class EngineDetector {
     // -------------------------------------------------------------
     // 3. DETECÇÃO ELECTRON / CHROMIUM PURO (SEM RPG MAKER)
     // -------------------------------------------------------------
+    const embeddedCocosRoot = path.join(gameDir, 'resources', 'app', 'game');
+    if (fs.existsSync(path.join(embeddedCocosRoot, 'assets', 'resources')) &&
+        fs.readdirSync(embeddedCocosRoot).some(name=>/^cocos2d-js-min(?:\.[\w-]+)?\.js$/.test(name))) {
+      evidence.push('Cocos Creator web build inside Electron resources/app/game');
+      return {engine:'cocos_creator',engineVersion:'Cocos Creator web build',architecture,confidence:0.99,evidence,warnings,
+        capabilities:{staticFiles:true,nativeLocalization:true,archives:false,runtimeHook:false,dom:true,frameworkState:true,ocr:true,backupSupported:true}};
+    }
     const hasAsar = fs.existsSync(path.join(gameDir, "resources", "app.asar")) || fs.existsSync(path.join(gameDir, "app.asar"));
     const hasElectronSigs = rootFilesLower.some(f => f === "resources.pak" || f === "v8_context_snapshot.bin" || f === "license.electron.txt");
     const hasChromeSigs = rootFilesLower.some(f => f === "chrome_100_percent.pak" || f === "icudtl.dat");
@@ -235,7 +254,7 @@ class EngineDetector {
       return {
         engine: "electron",
         engineVersion: "Chromium / Electron",
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.95,
         evidence,
         warnings,
@@ -295,7 +314,7 @@ class EngineDetector {
       return {
         engine: "rgss",
         engineVersion: ver,
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.95,
         evidence,
         warnings,
@@ -330,6 +349,7 @@ class EngineDetector {
 
       // Extração determinística de versão a partir dos headers binários da engine
       let exactUnityVersion = null;
+      let serializedUnityVersion = null;
       if (dataFolderPath) {
         const ggm = path.join(dataFolderPath, "globalgamemanagers");
         const ggmAssets = path.join(dataFolderPath, "globalgamemanagers.assets");
@@ -342,18 +362,22 @@ class EngineDetector {
             fs.closeSync(fd);
             const str = buf.toString("latin1");
             const match = str.match(/([25]\.\d+\.\d+[a-z]\d+|20\d{2}\.\d+\.\d+[a-z]\d+|6000\.\d+\.\d+[a-z]\d+)/);
-            if (match) exactUnityVersion = match[1];
+            if (match) serializedUnityVersion = match[1];
           } catch (e) {}
         }
       }
 
-      if (!exactUnityVersion && rootFilesLower.includes("unityplayer.dll")) {
+      if (rootFilesLower.includes("unityplayer.dll")) {
         try {
           const upPath = path.join(gameDir, rootFiles.find(f => f.toLowerCase() === "unityplayer.dll"));
-          const buf = fs.readFileSync(upPath);
-          const match = buf.toString("utf8").match(/([25]\.\d+\.\d+[a-z]\d+|20\d{2}\.\d+\.\d+[a-z]\d+|6000\.\d+\.\d+[a-z]\d+)/);
+          const versionInfo = require('./executableInfo').readExecutableVersion(upPath);
+          const match = (versionInfo?.productVersion || '').match(/\b(\d{1,4}\.\d+\.\d+[abfp]\d+)\b/);
           if (match) exactUnityVersion = match[1];
         } catch (e) {}
+      }
+      if (serializedUnityVersion) evidence.push(`Serialized asset version field: ${serializedUnityVersion}; not used as proof of player version`);
+      if (exactUnityVersion && serializedUnityVersion && exactUnityVersion !== serializedUnityVersion) {
+        warnings.push(`Unity player version ${exactUnityVersion} differs from serialized asset field ${serializedUnityVersion}`);
       }
 
       const hasStreamingAssets = dataFolderPath && fs.existsSync(path.join(dataFolderPath, "StreamingAssets"));
@@ -369,7 +393,7 @@ class EngineDetector {
           engineVersion: exactUnityVersion ? `Unity IL2CPP ${exactUnityVersion}` : "Unity IL2CPP",
           exactVersion: exactUnityVersion || null,
           unityType: "IL2CPP",
-          architecture: `x${arch}`,
+          architecture,
           confidence: 0.96,
           evidence,
           warnings: ["IL2CPP compila C# para C++ nativo. Localização via TextAssets/AssetBundles ou hook nativo."],
@@ -392,7 +416,7 @@ class EngineDetector {
           engineVersion: exactUnityVersion ? `Unity Mono ${exactUnityVersion}` : "Unity Mono",
           exactVersion: exactUnityVersion || null,
           unityType: "Mono",
-          architecture: `x${arch}`,
+          architecture,
           confidence: 0.98,
           evidence,
           warnings: [],
@@ -414,7 +438,7 @@ class EngineDetector {
         engineVersion: exactUnityVersion ? `Unity Genérico ${exactUnityVersion}` : "Unity Genérico",
         exactVersion: exactUnityVersion || null,
         unityType: "Generic",
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.88,
         evidence,
         warnings,
@@ -431,7 +455,7 @@ class EngineDetector {
       return {
         engine: "wolf",
         engineVersion: "Wolf RPG",
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.95,
         evidence,
         warnings,
@@ -455,7 +479,7 @@ class EngineDetector {
       return {
         engine: "tyrano",
         engineVersion: "TyranoScript",
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.92,
         evidence,
         warnings,
@@ -479,7 +503,7 @@ class EngineDetector {
       return {
         engine: isZ ? "krkrz" : "krkr",
         engineVersion: isZ ? "Kirikiri Z" : "Kirikiri 2",
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.90,
         evidence,
         warnings,
@@ -511,16 +535,26 @@ class EngineDetector {
     // -------------------------------------------------------------
     // 8A. DETECÇÃO GODOT ENGINE
     // -------------------------------------------------------------
-    const hasGodot = rootFilesLower.includes("project.godot") ||
+    const { findEmbeddedPck, findStandalonePck } = require('../engines/godot/embeddedPck');
+    const embeddedGodot = fs.readdirSync(gameDir, { withFileTypes: true })
+      .filter(entry => entry.isFile() && /\.exe$/i.test(entry.name))
+      .map(entry => findEmbeddedPck(path.join(gameDir, entry.name))).find(Boolean);
+    const standaloneGodot = fs.readdirSync(gameDir, { withFileTypes: true })
+      .filter(entry => entry.isFile() && /\.pck$/i.test(entry.name))
+      .map(entry => findStandalonePck(path.join(gameDir, entry.name))).find(Boolean);
+    const pack = embeddedGodot || standaloneGodot;
+    const hasGodot = pack || rootFilesLower.includes("project.godot") ||
                      rootFilesLower.some(f => f.endsWith(".pck")) ||
                      rootFilesLower.some(f => f.includes("godot"));
     if (hasGodot) {
-      evidence.push("Estrutura da Godot Engine identificada (project.godot / .pck)");
+      evidence.push(pack ? `${embeddedGodot ? 'Embedded' : 'Standalone'} Godot PCK v${pack.version} header` :
+        "Estrutura da Godot Engine identificada (project.godot / .pck)");
+      if (standaloneGodot?.encryptedDirectory) warnings.push('Godot PCK directory is encrypted.');
       return {
         engine: "godot",
-        engineVersion: "Godot 3.x/4.x",
-        architecture: `x${arch}`,
-        confidence: 0.95,
+        engineVersion: pack ? `Godot ${pack.godotVersion}` : "Godot 3.x/4.x",
+        architecture,
+        confidence: pack || rootFilesLower.includes("project.godot") ? 0.95 : 0.55,
         evidence,
         warnings,
         capabilities: {
@@ -548,7 +582,7 @@ class EngineDetector {
       return {
         engine: "unreal",
         engineVersion: "Unreal Engine 4/5",
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.94,
         evidence,
         warnings,
@@ -577,7 +611,7 @@ class EngineDetector {
       return {
         engine: "gamemaker",
         engineVersion: "GameMaker Studio",
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.95,
         evidence,
         warnings,
@@ -594,7 +628,7 @@ class EngineDetector {
       return {
         engine: "construct",
         engineVersion: "Construct 3/2",
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.95,
         evidence,
         warnings,
@@ -611,7 +645,7 @@ class EngineDetector {
       return {
         engine: "defold",
         engineVersion: "Defold",
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.95,
         evidence,
         warnings,
@@ -626,11 +660,15 @@ class EngineDetector {
     const hasCocos2dx = rootFilesLower.includes("cocos2d.dll") || rootFilesLower.some(f => f.includes("libcocos2d"));
     if (hasCocosCreator || hasCocos2dx) {
       const isCreator = hasCocosCreator;
+      const pixelProject = !isCreator && fs.existsSync(path.join(gameDir,'Resources/data/project.json')) &&
+        fs.existsSync(path.join(gameDir,'Resources/data/info.json'));
       evidence.push(`Estrutura do Cocos identificada (${isCreator ? "Cocos Creator" : "Cocos2d-x"})`);
+      if(pixelProject)evidence.push('Pixel Game Maker MV resource project and metadata found');
       return {
         engine: isCreator ? "cocos_creator" : "cocos2dx",
-        engineVersion: isCreator ? "Cocos Creator 2/3" : "Cocos2d-x",
-        architecture: `x${arch}`,
+        engineVersion: isCreator ? "Cocos Creator 2/3" : pixelProject ? "Pixel Game Maker MV (resource package)" : "Cocos2d-x",
+        resourceFormat: pixelProject ? 'pixelgamemaker' : undefined,
+        architecture,
         confidence: 0.93,
         evidence,
         warnings,
@@ -647,7 +685,7 @@ class EngineDetector {
       return {
         engine: "gdevelop",
         engineVersion: "GDevelop 5",
-        architecture: `x${arch}`,
+        architecture,
         confidence: 0.92,
         evidence,
         warnings,
@@ -664,7 +702,7 @@ class EngineDetector {
     return {
       engine: "generic",
       engineVersion: "Desconhecida",
-      architecture: `x${arch}`,
+      architecture,
       confidence: 0.20,
       evidence,
       warnings,

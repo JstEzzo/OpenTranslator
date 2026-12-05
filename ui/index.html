@@ -1,16 +1,14 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
         <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OpenTranslator</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="icon" type="image/png" href="OpenTranslator.png">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="shortcut icon" type="image/png" href="OpenTranslator.png">
     <link rel="apple-touch-icon" href="OpenTranslator.png">
+    <link rel="stylesheet" href="styles/image-translation.css">
     <style>
                 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
         html, body { height: 100%; background: #121316; color: #f1f3f5; font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11'; }
@@ -39,7 +37,9 @@
     </style>
 </head>
 <body>
-<div id="root"><div class="spinner"></div><span>Carregando OpenTranslator...</span></div>
-<script src="app.js"></script>
+<div id="root"><div class="spinner"></div><span>Loading OpenTranslator...</span></div>
+<script src="xssGuard.js"></script>
+<script src="imageTranslation.js"></script>
+<script src="app.js?v=20261110-page-lifecycle"></script>
 </body>
 </html>

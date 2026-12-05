@@ -2,7 +2,7 @@
   "lang": "en",
   "sl": "auto",
   "tl": "pt",
-  "engine": "multi",
+  "engine": "local_marian",
   "wordWrapLimit": 50,
   "llmProvider": "openai",
   "llmApiKey": "",
@@ -15,5 +15,9 @@
     "accent": "#3b8ef0",
     "bgImage": "",
     "glassOpacity": 45
-  }
+  },
+  "uiFontSize": 16,
+  "librarySort": "title",
+  "showGamePaths": false,
+  "reduceMotion": false
 }

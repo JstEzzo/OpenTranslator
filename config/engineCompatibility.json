@@ -1,0 +1,358 @@
+{
+  "reviewedAt": "2026-11-06",
+  "notice": "Code review and research; not a certification of every engine version or game.",
+  "profiles": [
+    {
+      "id": "generic",
+      "name": "Generic files",
+      "versions": "Coverage depends on the file format",
+      "coverage": "Recognized structured text",
+      "cheats": "Not implemented",
+      "commonIssue": "Proprietary engine logic is not detected automatically.",
+      "missing": [
+        "Add a parser for each required format",
+        "Verify round trips and exclude code and machine configuration"
+      ],
+      "sources": [],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "choicescript",
+      "name": "ChoiceScript",
+      "versions": "No dedicated parser implemented",
+      "coverage": "Scene text must preserve commands",
+      "cheats": "Not implemented",
+      "commonIssue": "Commands and indentation control choices and flow.",
+      "missing": [
+        "Implement a scene parser that preserves commands and variables",
+        "Test choices after translation"
+      ],
+      "sources": [
+        "https://www.choiceofgames.com/make-your-own-games/choicescript-intro/"
+      ],
+      "status": "INCOMPLETE"
+    },
+    {
+      "id": "cocos",
+      "name": "Cocos Creator / Cocos2d-x",
+      "versions": "Separate Creator 2/3 and Cocos2d-x profiles",
+      "coverage": "Compiled language maps, script UI labels, typed serialized labels and cgList cutscene dialogue arrays in supported Creator builds",
+      "cheats": "Not implemented",
+      "commonIssue": "Creator versions, custom loaders and .jsc/native resources need separate parsers.",
+      "missing": [
+        "Validate versions and resource references",
+        "Do not claim encrypted script coverage without verified extraction"
+      ],
+      "sources": [
+        "https://docs.cocos.com/creator/3.8/manual/en/editor/publish/native-options"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "construct",
+      "name": "Construct",
+      "versions": "Versions 2 and 3; projects and exports differ",
+      "coverage": "Updates recognized loaded localization JSON tables in place, including nested string contexts",
+      "cheats": "Not implemented",
+      "commonIssue": "Compiled exports and game loading logic outside recognized localization tables remain format-specific.",
+      "missing": [
+        "Validate real Construct 2/3 exports and runtime locale/plural loading",
+        "Cover text stored in proprietary exported event data"
+      ],
+      "sources": [
+        "https://www.construct.net/en/make-games/manuals/construct-3/plugin-reference/internationalization"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "defold",
+      "name": "Defold",
+      "versions": "Loose files and compiled exports differ",
+      "coverage": "Accessible localization JSON/Lua",
+      "cheats": "Not implemented",
+      "commonIssue": "Fonts need the required glyphs; compiled data needs specific handling.",
+      "missing": [
+        "Support compiled files and collections",
+        "Validate placeholders and fonts in runtime"
+      ],
+      "sources": [
+        "https://defold.com/examples/gui/localization/",
+        "https://forum.defold.com/t/how-does-one-use-non-latin-characters-in-text-solved/70987"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "electron",
+      "name": "Electron / HTML5",
+      "versions": "Application version and configuration matter",
+      "coverage": "Accessible files and runtime bridge",
+      "cheats": "Depends on the game bridge; no universal editor",
+      "commonIssue": "Context isolation and missing Node integration prevent older hooks.",
+      "missing": [
+        "Test ASAR, preload, and DOM without disabling global isolation",
+        "Validate current versions as well as legacy versions"
+      ],
+      "sources": [
+        "https://www.electronjs.org/docs/latest/tutorial/context-isolation"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "gamemaker",
+      "name": "GameMaker",
+      "versions": "Studio and recent versions need compatible tools",
+      "coverage": "External text; data.win needs specific integration",
+      "cheats": "No universal editor implemented",
+      "commonIssue": "Bytecode and YYC are not interchangeable formats.",
+      "missing": [
+        "Integrate and verify a data.win tool for each supported version",
+        "Test format round trips and YYC runtime"
+      ],
+      "sources": [
+        "https://github.com/UnderminersTeam/UndertaleModTool/issues",
+        "https://underminersteam.github.io/usage/getting-started/"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "gdevelop",
+      "name": "GDevelop",
+      "versions": "Project and export structures vary",
+      "coverage": "Global and scene TextObject fields in game.json and data.json, direct text and content.text layouts",
+      "cheats": "Not implemented",
+      "commonIssue": "Texts in events and extensions may be outside scene objects.",
+      "missing": [
+        "Cover text expressions in events and extensions",
+        "Support JavaScript exports without project JSON",
+        "Validate a real GDevelop game"
+      ],
+      "sources": [
+        "https://forum.gdevelop.io/t/translate-extension/72249"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "godot",
+      "name": "Godot",
+      "versions": "Versions 3 and 4; import formats vary",
+      "coverage": "Resource bridge, CSV/PO, and recognized localization tables and JSON dictionaries in unencrypted PCK v2 through v4",
+      "cheats": "No generic cheats implemented",
+      "commonIssue": "Translations must be loaded or registered; fonts and locale affect display.",
+      "missing": [
+        "Test PCK and imported resources by version",
+        "Verify PO/plural loading and font fallback"
+      ],
+      "sources": [
+        "https://docs.godotengine.org/en/stable/tutorials/i18n/internationalizing_games.html"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "krkr",
+      "name": "Kirikiri 2 / Z",
+      "versions": "Separate Kirikiri 2, Z, x86, and x64 profiles",
+      "coverage": "Native hook selection; dedicated parser incomplete",
+      "cheats": "Requires a compatible hook; not verified in this review",
+      "commonIssue": "UTF-8/Shift-JIS and script variants need correct decoding.",
+      "missing": [
+        "Implement KAG/TJS and XP3 parsing by variant",
+        "Test fonts and variables in a real game"
+      ],
+      "sources": [
+        "https://wamsoft.github.io/krkrz_dev/en/guide/CommandLine/"
+      ],
+      "status": "INCOMPLETE"
+    },
+    {
+      "id": "agtk",
+      "name": "Pixel Game Maker MV",
+      "versions": "No verified version matrix",
+      "coverage": "Specific hook; incomplete integration",
+      "cheats": "Not verified",
+      "commonIssue": "The name MV does not mean the RPG Maker MV pipeline is compatible.",
+      "missing": [
+        "Implement a dedicated data and runtime adapter",
+        "Validate component version and architecture"
+      ],
+      "sources": [],
+      "status": "INCOMPLETE"
+    },
+    {
+      "id": "renpy",
+      "name": "Ren’Py",
+      "versions": "6/7 use Python 2; 8 uses Python 3",
+      "coverage": "Scripts and translation layer",
+      "cheats": "Variables require the RenPy bridge; RPG Maker commands do not apply",
+      "commonIssue": "Updates may change identifiers, compilation, GUI, and Python APIs.",
+      "missing": [
+        "Validate RPYC/RPA extraction by version",
+        "Test interpolation, tags, fonts, and variable persistence"
+      ],
+      "sources": [
+        "https://www.renpy.org/doc/html/translation.html",
+        "https://www.renpy.org/doc/html/incompatible.html"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "bakin",
+      "name": "RPG Developer Bakin",
+      "versions": "No dedicated adapter implemented",
+      "coverage": "MTool reference; no verified dedicated coverage",
+      "cheats": "Not implemented",
+      "commonIssue": "A feature listed by MTool is not evidence of OpenTranslator support.",
+      "missing": [
+        "Implement a dedicated detector and resource parser",
+        "Validate translation loading, fonts, and save/load"
+      ],
+      "sources": [
+        "https://mtool.app/"
+      ],
+      "status": "INCOMPLETE"
+    },
+    {
+      "id": "rpgmaker",
+      "name": "RPG Maker MV / MZ",
+      "versions": "MV and MZ; runtime and plugin versions differ",
+      "coverage": "JSON data and JavaScript runtime bridge",
+      "cheats": "Gold, variables, HP/MP, and inventory depend on the active bridge",
+      "commonIssue": "Plugins, escape codes, and NW.js versions can change runtime behavior.",
+      "missing": [
+        "Test MV/MZ versions and plugin combinations separately",
+        "Validate escape codes, fonts, save/load, and gameplay cheats"
+      ],
+      "sources": [
+        "https://rpgmakerofficial.com/product/MZ_help-en/01_10_01.html",
+        "https://www.caspergaming.com/cgmz/"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "rgss",
+      "name": "RPG Maker XP / VX / VX Ace",
+      "versions": "Separate RGSS1, RGSS2, and RGSS3",
+      "coverage": "Ruby Marshal bridge and RGSS archives",
+      "cheats": "Native hooks depend on architecture; separate from the MV/MZ overlay",
+      "commonIssue": "RTP, DLLs, and encoding must match the game engine.",
+      "missing": [
+        "Validate Marshal and archives by generation",
+        "Check RTP and fonts without replacing arbitrary DLLs"
+      ],
+      "sources": [
+        "https://rpgmakerofficial.com/support/rtp/"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "smile",
+      "name": "SMILE GAME BUILDER",
+      "versions": "No dedicated adapter implemented",
+      "coverage": "No verified dedicated coverage",
+      "cheats": "Not implemented",
+      "commonIssue": "A feature listed by MTool is not evidence of OpenTranslator support.",
+      "missing": [
+        "Implement a dedicated detector and parser",
+        "Validate resources, translations, and saves"
+      ],
+      "sources": [
+        "https://mtool.app/"
+      ],
+      "status": "INCOMPLETE"
+    },
+    {
+      "id": "srpg",
+      "name": "SRPG Studio",
+      "versions": "No verified version matrix",
+      "coverage": "Specific native hook; no complete dedicated pipeline",
+      "cheats": "Not verified",
+      "commonIssue": "Engine detection does not prove translation or attribute editing.",
+      "missing": [
+        "Add a dedicated adapter and authorized fixtures",
+        "Validate fonts, save/load, and hooks by architecture"
+      ],
+      "sources": [],
+      "status": "INCOMPLETE"
+    },
+    {
+      "id": "tyrano",
+      "name": "TyranoBuilder / TyranoScript",
+      "versions": "Identify the engine version and export type",
+      "coverage": "Detection available; dedicated flow incomplete",
+      "cheats": "Not verified",
+      "commonIssue": "Scenario tags and fonts must not be treated as plain text.",
+      "missing": [
+        "Implement a scenario parser that preserves tags",
+        "Test exports and multilingual display"
+      ],
+      "sources": [
+        "https://tyranobuilder.com/faq/"
+      ],
+      "status": "INCOMPLETE"
+    },
+    {
+      "id": "unity",
+      "name": "Unity",
+      "versions": "Mono and IL2CPP are different profiles",
+      "coverage": "Resources and loader-dependent XUnity integration",
+      "cheats": "No verified universal attribute editor",
+      "commonIssue": "IL2CPP, TMP, and fonts require a compatible loader/plugin combination.",
+      "missing": [
+        "Check BepInEx/IL2CPP and architecture before installation",
+        "Test TMP, rich text, and text created after scene loading"
+      ],
+      "sources": [
+        "https://github.com/bbepis/XUnity.AutoTranslator/blob/master/README.md",
+        "https://github.com/bbepis/XUnity.AutoTranslator/issues/856"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "unreal",
+      "name": "Unreal Engine",
+      "versions": "LocRes 0–3; Pak/IoStore are separate formats",
+      "coverage": "LocRes with preserved hashes; packages need external tooling",
+      "cheats": "No universal gameplay cheats",
+      "commonIssue": "Loaded locale, hashes, and package priority affect translations.",
+      "missing": [
+        "Test IoStore and newer package versions",
+        "Validate fonts, text in images, and strings outside LocRes"
+      ],
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/localization-overview?application_version=4.27"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "vnmaker",
+      "name": "Visual Novel Maker",
+      "versions": "No dedicated adapter implemented",
+      "coverage": "No verified dedicated coverage",
+      "cheats": "Not implemented",
+      "commonIssue": "No dedicated integration; do not confuse with RenPy or Tyrano.",
+      "missing": [
+        "Map formats and versions",
+        "Create extraction/application fixtures and runtime tests"
+      ],
+      "sources": [
+        "https://mtool.app/"
+      ],
+      "status": "INCOMPLETE"
+    },
+    {
+      "id": "wolf",
+      "name": "Wolf RPG Editor",
+      "versions": "Versions 1, 2, and 3 need separate profiles",
+      "coverage": "Python bridge and archive tools",
+      "cheats": "Automatic hook disabled without a reliable version signature",
+      "commonIssue": "Legacy encodings and different archive formats can corrupt text.",
+      "missing": [
+        "Detect the actual archive version and encoding",
+        "Test repacking and fonts without selecting DLLs by executable size"
+      ],
+      "sources": [
+        "https://dreamsavior.net/translator-ver-5-10-31-automatic-character-encoding-for-wolf-rpg-engine/"
+      ],
+      "status": "PARTIAL"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+'use strict';
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
+const { runSuite } = require('../index');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ot-runner-isolation-'));
+const probe = path.join(root, 'probe.cjs');
+const product = path.resolve(__dirname, '../..');
+fs.writeFileSync(probe, `const path=require('path'),fs=require('fs');
+const product=${JSON.stringify(product)};
+const state=global.DATA_DIR;
+const inside=state && (path.relative(product,state)==='' || (!path.relative(product,state).startsWith('..') && !path.isAbsolute(path.relative(product,state))));
+if(!state || inside || global.ROOT!==product || !fs.existsSync(state)){
+ console.error('Suite runtime state is not isolated');console.log('pass=0 fail=1');process.exitCode=1;
+}else{console.log('STATE '+state);console.log('pass=1 fail=0');}`);
+const relative = path.relative(product, probe);
+const first = runSuite({ file: relative });
+assert.strictEqual(first.fail, 0, 'A suite must receive isolated state before importing product modules: ' + first.output);
+const second = runSuite({ file: relative });
+assert.strictEqual(second.fail, 0);
+const state = output => output.match(/^STATE (.+)$/m)?.[1];
+assert(state(first.output));
+assert.notStrictEqual(state(first.output), state(second.output), 'Each suite execution owns a distinct state directory');
+console.log('pass=2 fail=0');

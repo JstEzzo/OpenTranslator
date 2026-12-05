@@ -9,8 +9,12 @@ const path = require("path");
 const BaseEngineAdapter = require("../../core/baseEngineAdapter");
 const CodeProtector = require("../../core/codeProtector");
 const BackupManager = require("../../core/backupManager");
-const { extractGameTexts } = require("../../extractor");
-const { patchGameData, backupGameData, restoreOldestBackup } = require("../../gameEngine");
+const { extractGameTexts } = require('../../extractors/extractor');
+const { patchGameData, backupGameData, restoreOldestBackup } = require('../../core/gameEngine');
+const { PartialReport } = require('../../core/partialApply');
+const TextWrap = require('./installTextWrap');
+const NativeTextData = require('./nativeTextData');
+const PluginTextData = require('./pluginTextData');
 
 class RpgMakerAdapter extends BaseEngineAdapter {
   constructor() {
@@ -35,11 +39,18 @@ class RpgMakerAdapter extends BaseEngineAdapter {
   async extract(gameDir, options = {}) {
     const dataDir = path.join(gameDir, "Data");
     let isRuby = false;
+    // FASE 9 / PASSO 59 — escopo do METODO: o `catch` do `if` e o `return`
+    // do fim do metodo precisam da MESMA instancia.
+    const accApply = new PartialReport();
     if (fs.existsSync(dataDir)) {
       try {
         const dFiles = fs.readdirSync(dataDir).map(f => f.toLowerCase());
         isRuby = dFiles.some(f => f.endsWith(".rvdata2") || f.endsWith(".rvdata") || f.endsWith(".rxdata"));
-      } catch (e) {}
+      } catch (e) {
+        // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
+        // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+        accApply.fail(gameDir, e);
+      }
     }
 
     if (isRuby) {
@@ -57,14 +68,42 @@ class RpgMakerAdapter extends BaseEngineAdapter {
           engine: "rgss"
         });
       }
-      return {
-        success: true,
+      return accApply.report({
         texts: allTexts,
         count: allTexts.length
-      };
+});
     }
 
-    const rawTexts = extractGameTexts(gameDir);
+    const nativeData = NativeTextData.extract(gameDir);
+    const rawTexts = nativeData ? [...nativeData.texts,...PluginTextData.extract(gameDir)] : extractGameTexts(gameDir);
+    if (nativeData && options.reuseAppliedSource && options.tl) {
+      const session = this.backupManager.listSessions(gameDir).filter(item => item.engine === 'rpgmaker').at(-1);
+      if (session) {
+        const base = path.join(gameDir, this.backupManager.backupDirName, 'sessions', session.sessionId);
+        const metadata = JSON.parse(fs.readFileSync(path.join(base, 'metadata.json'), 'utf8'));
+        const originalRoot = path.join(base, 'original');
+        const originalData = NativeTextData.dataDirectory(originalRoot);
+        const relevant = metadata.files.filter(file => originalData &&
+          path.dirname(path.join(originalRoot, file.relPath)) === originalData);
+        if (relevant.length && relevant.every(file =>
+          this.backupManager.getFileHash(path.join(originalRoot, file.relPath)) === file.sha256)) {
+          const originals = new Map(NativeTextData.extract(originalRoot).texts.map(text => [text.id, text]));
+          const memory = require('../../core/translationMemory');
+          const gameId = options.gameId || require('crypto').createHash('sha256').update(path.resolve(gameDir)).digest('hex');
+          for (let i = 0; i < rawTexts.length; i++) {
+            const current = rawTexts[i];
+            const original = originals.get(current.id);
+            if (!original || current.original === original.original) continue;
+            if (original.sourceLines && original.sourceLines.length !== current.sourceLines?.length) continue;
+            const known = memory.lookup(original.clean, { gameId, langSource: options.sl || 'auto', langTarget: options.tl });
+            if (typeof known === 'string' && NativeTextData.normalize(known) === NativeTextData.normalize(current.original)) {
+              rawTexts[i] = { ...original, currentOriginal: current.original,
+                currentSourceLines: current.sourceLines, appliedTranslation: current.clean };
+            }
+          }
+        }
+      }
+    }
     const allTexts = [];
 
     for (const t of rawTexts) {
@@ -77,11 +116,12 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       });
     }
 
-    return {
-      success: true,
+    return accApply.report({
       texts: allTexts,
-      count: allTexts.length
-    };
+      count: allTexts.length,
+      ...(nativeData ? {preservedNames:nativeData.preservedNames,coverageScope:nativeData.coverageScope,
+        pluginInventory:nativeData.pluginInventory,universeComplete:false} : {})
+});
   }
 
   async validate(gameDir, texts, translations) {
@@ -124,6 +164,10 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       };
     }
 
+    const wrapRoot = fs.existsSync(path.join(gameDir, 'www', 'js', 'plugins.js')) ? path.join(gameDir, 'www') : gameDir;
+    const enableWrap = options.wrapDialogue === true || (options.wrapDialogue !== false && options.skipBackup !== true);
+    const wrapPlan = enableWrap ? TextWrap.plan(wrapRoot) : null;
+
     // Garante criação de backup transacional dos dados e plugins para a sessão
     if (options.skipBackup !== true) {
       const filesToBackup = [];
@@ -135,7 +179,8 @@ class RpgMakerAdapter extends BaseEngineAdapter {
         try {
           const dFiles = fs.readdirSync(targetDataDir);
           for (const f of dFiles) {
-            filesToBackup.push(path.join(targetDataDir, f));
+            const file = path.join(targetDataDir, f);
+            if (fs.statSync(file).isFile()) filesToBackup.push(file);
           }
         } catch (e) {}
       }
@@ -148,12 +193,15 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       const cheatScript = path.join(wwwDir, "CheatOverlay.js");
       if (fs.existsSync(cheatScript)) filesToBackup.push(cheatScript);
 
-      this.backupManager.createSessionBackup(gameDir, filesToBackup, {
+      if (wrapPlan && !wrapPlan.created) filesToBackup.push(wrapPlan.file);
+      const backup = this.backupManager.createSessionBackup(gameDir, filesToBackup, {
         sessionId: options.sessionId,
         transactionId: options.transactionId,
         backupId: options.backupId,
-        engine: "rpgmaker"
+        engine: "rpgmaker",
+        createdFiles: wrapPlan && wrapPlan.created ? [path.relative(gameDir, wrapPlan.file)] : []
       });
+      if (!backup.success) return { success:false, error:backup.error || 'Could not create a verified game backup', count:0, modifiedFiles:[] };
     }
 
     // Restaura códigos protegidos antes de passar para o patchGameData nativo
@@ -170,10 +218,20 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       }
     }
 
-    const patchedCount = patchGameData(gameDir, texts, restoredMap);
+    const native = texts.some(text=>text.nativeKind);
+    if(native && texts.some(text=>!text.nativeKind)) throw new Error('Mixed database translation formats are not supported');
+    const pluginPlan = native ? PluginTextData.prepare(gameDir,texts,restoredMap) : null;
+    const nativeResult = native ? NativeTextData.apply(gameDir,texts.filter(text=>text.nativeKind!=='pluginParameter'),restoredMap) : null;
+    const pluginResult = PluginTextData.commit(pluginPlan);
+    const patchedCount = nativeResult ? nativeResult.count + pluginResult.count : patchGameData(gameDir, texts, restoredMap);
+    let textWrap = null;
+    try { if (wrapPlan) textWrap = TextWrap.install(wrapRoot); }
+    catch (error) { return { success:false, error:error.message, count:patchedCount, modifiedFiles:[path.join(wrapRoot, 'data')] }; }
     return {
       success: true,
-      modifiedFiles: [path.join(gameDir, "data")],
+      modifiedFiles: [...(nativeResult?.modifiedFiles || [path.join(gameDir, "data")]), ...pluginResult.modifiedFiles, ...(textWrap?.files || [])],
+      fileHashes: nativeResult?.fileHashes,
+      textWrap,
       count: patchedCount
     };
   }
@@ -181,51 +239,24 @@ class RpgMakerAdapter extends BaseEngineAdapter {
   async rollback(gameDir, options = {}) {
     const res = this.backupManager.restoreSessionBackup(gameDir, options);
 
-    // Limpa eventuais resíduos da sessão de teste
-    try {
-      const actualDataDir = fs.existsSync(path.join(gameDir, "www", "data"))
-        ? path.join(gameDir, "www", "data")
-        : (fs.existsSync(path.join(gameDir, "data")) ? path.join(gameDir, "data") : null);
-      if (actualDataDir) {
-        const wwwDir = path.dirname(actualDataDir);
-        // Remove pastas de backup temporárias data_bak_* criadas pelo patchGameData durante a sessão
-        try {
-          const parentEntries = fs.readdirSync(wwwDir);
-          for (const pe of parentEntries) {
-            if (pe.startsWith("data_bak_")) {
-              const bakDirPath = path.join(wwwDir, pe);
-              try { fs.rmSync(bakDirPath, { recursive: true, force: true }); } catch (err) {}
-            }
-          }
-        } catch (e) {}
-
-        const cheatScript = path.join(wwwDir, "CheatOverlay.js");
-        const relCheat = path.relative(gameDir, cheatScript).replace(/\\/g, "/");
-        const wasRestored = res && Array.isArray(res.restoredFiles) && res.restoredFiles.includes(relCheat);
-        if (!wasRestored && fs.existsSync(cheatScript)) {
-          try { fs.unlinkSync(cheatScript); } catch (e) {}
-        }
-        const cheatLog = path.join(gameDir, "cheat_overlay.log");
-        if (fs.existsSync(cheatLog)) {
-          try { fs.unlinkSync(cheatLog); } catch (e) {}
-        }
-        const pluginsBakDir = path.join(actualDataDir, "js_plugins_bak");
-        if (fs.existsSync(pluginsBakDir)) {
-          try { fs.rmSync(pluginsBakDir, { recursive: true, force: true }); } catch (e) {}
-        }
-        const pluginsJsBak = path.join(actualDataDir, "plugins.js_bak");
-        if (fs.existsSync(pluginsJsBak)) {
-          try { fs.unlinkSync(pluginsJsBak); } catch (e) {}
-        }
-      }
-    } catch (e) {}
-
-    return {
-      success: res.success !== false,
-      restoredFiles: [gameDir],
-      details: res
-    };
+    // BackupManager restores only verified files and removes session-owned additions.
+    // FASE 7 / PASSO 33 — dois defeitos na mesma linha:
+    //
+    //   success: res.success !== false,      // undefined !== false => TRUE
+    //   restoredFiles: [gameDir],            // diretório como "arquivo"
+    //
+    // `res.success !== false` trata AUSÊNCIA de informação como sucesso: se
+    // o BackupManager não disse nada (`undefined`), a comparação dava `true`
+    // e o rollback era reportado como concluído sem ter confirmado nada. É a
+    // mesma classe do `{ok:true, ...res}`: o valor padrão do sucesso morando
+    // no lado errado da comparação.
+    return rollbackResult(res, this.id || this.engineId || "rpgmaker", {
+      details: res,
+      cleanupPerformed: res?.success === true,
+    });
   }
 }
+
+const { rollbackResult } = require('../rollbackResult');
 
 module.exports = RpgMakerAdapter;
