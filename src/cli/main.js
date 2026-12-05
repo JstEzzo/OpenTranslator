@@ -3,8 +3,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
-const { spawnSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
 const { setTimeout: delay } = require('node:timers/promises');
 const { inspect, runningProcesses } = require('./inspection');
@@ -32,7 +30,7 @@ const commands = {
 const diagnosis = {
   FAILED_EXTRACTION: ['extraction', 'engine adapter and resource parser'],
   NO_DISPLAY_TEXT_FOUND: ['extraction', 'source inventory and display-text classifier'],
-  LOCAL_PROVIDER_UNAVAILABLE: ['provider', 'local model, Python and native dependencies'],
+  OFFLINE_TRANSLATION_DISABLED: ['provider', 'offline translation was removed; use --provider google'],
   INCOMPLETE_RATE_LIMITED: ['provider', 'persisted job and selected provider limits'],
   TRANSLATION_SOURCE_ALREADY_MODIFIED: ['source', 'original backup and selected game folder'],
   FAILED_QA: ['validation', 'translation quality and placeholder integrity'],
@@ -48,7 +46,7 @@ function help() {
       '  ' + command + ' ' + [...flags, ...shared].map(flag =>
         '[' + '--' + flag + (options[flag] === 'string' ? ' VALUE' : '') + ']').join(' ')),
     'Exit codes: 0 success, 2 usage, 3 partial or unverified, 4 failed, 130 cancelled.',
-    'Translation defaults: local_marian, offline, strict, source auto, target pt-BR.',
+    'Translation defaults: google, strict, source auto, target pt-BR. Offline translation was disabled.',
     '--runtime-check requires runtime evidence and keeps it unverified until observed.',
     'Report output uses Markdown for .md and JSON otherwise.'
   ].join('\n');
@@ -64,88 +62,6 @@ function gamePath(value, required = true) {
   const game = fs.realpathSync(value);
   if (!fs.statSync(game).isDirectory()) throw usage('--game must point to a directory.');
   return game;
-}
-
-function probeLocalRuntime(config) {
-  const script = [
-    'import json, os, sys',
-    'config = json.load(sys.stdin)',
-    'handles = []',
-    'for directory in config["dllDirectories"]:',
-    '    os.environ["PATH"] = directory + os.pathsep + os.environ.get("PATH", "")',
-    '    if os.name == "nt": handles.append(os.add_dll_directory(directory))',
-    'import ctranslate2',
-    'from transformers import MarianTokenizer',
-    'cpu = "int8" in ctranslate2.get_supported_compute_types("cpu")',
-    'cuda = False',
-    'if config["device"] == "cuda":',
-    '    try:',
-    '        cuda = ctranslate2.get_cuda_device_count() > 0 and "int8_float16" in ctranslate2.get_supported_compute_types("cuda")',
-    '    except RuntimeError:',
-    '        pass',
-    'print(json.dumps({"cpu": cpu, "cuda": cuda}))'
-  ].join('\n');
-  const environment = { ...process.env, HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1' };
-  for (const variable of ['OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS']) {
-    environment[variable] ||= '1';
-  }
-  const child = spawnSync(config.python, ['-c', script], {
-    input: JSON.stringify({ device: config.device || 'cpu', dllDirectories: config.dllDirectories }),
-    env: environment,
-    windowsHide: true, timeout: 45000, encoding: 'utf8'
-  });
-  if (child.status !== 0) return { checked: true, cpu: false, cuda: false,
-    reason: child.error?.code || 'PYTHON_DEPENDENCY_PROBE_FAILED' };
-  return { checked: true, ...JSON.parse(child.stdout.trim().split(/\r?\n/).at(-1)) };
-}
-
-function localConfig(file, source = 'auto', probe = false) {
-  const configPath = file ? path.resolve(file) : path.join(ROOT, 'data', 'local-translation.json');
-  if (!fs.existsSync(configPath)) return { configPath, ready: false, reason: 'LOCAL_CONFIGURATION_MISSING' };
-  const config = JSON.parse(fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
-  const previous = JSON.stringify(config);
-  function relocate(value) {
-    if (typeof value !== 'string') return value;
-    const absolute = path.resolve(path.dirname(configPath), value);
-    if (fs.existsSync(absolute)) return absolute;
-    const parent = path.dirname(ROOT);
-    const relative = path.relative(parent, absolute);
-    if (path.isAbsolute(relative) || relative.startsWith('..')) return absolute;
-    const [folder, ...suffix] = relative.split(path.sep);
-    const archived = path.join(parent, 'Arquivo', 'Auditorias', folder, ...suffix);
-    return fs.existsSync(archived) ? archived : absolute;
-  }
-  for (const model of Object.values(config.models || {})) {
-    model.source = relocate(model.source);
-    model.converted = relocate(model.converted);
-  }
-  for (const key of ['cacheDirectory', 'languageDetectionDirectory', 'python']) config[key] = relocate(config[key]);
-  config.dllDirectories = (config.dllDirectories || []).map(relocate);
-  if (config.device === 'cuda' && (!config.dllDirectories.length ||
-      !config.dllDirectories.every(dir => fs.existsSync(dir)))) {
-    config.device = 'cpu';
-    config.dllDirectories = [];
-  }
-  const models = Object.entries(config.models || {}).map(([language, model]) => ({
-    language,
-    ready: typeof model.source === 'string' && typeof model.converted === 'string' &&
-      fs.existsSync(path.join(model.source, 'source.spm')) &&
-      fs.existsSync(path.join(model.converted, 'model.bin'))
-  }));
-  const pythonReady = Boolean(config.python && fs.existsSync(config.python));
-  const runtime = probe && pythonReady ? probeLocalRuntime(config) : { checked: false };
-  if (runtime.checked && config.device === 'cuda' && !runtime.cuda && runtime.cpu) {
-    config.device = 'cpu';
-    config.dllDirectories = [];
-  }
-  const nativeReady = config.device !== 'cuda' || (config.dllDirectories || []).every(dir => fs.existsSync(dir));
-  const language = source.toLowerCase().split(/[-_]/)[0];
-  const candidates = language === 'auto' ? models : models.filter(model => model.language === language);
-  return { configPath, pythonReady, nativeReady, models, device: config.device || 'cpu',
-    ready: pythonReady && nativeReady && candidates.some(model => model.ready) &&
-      (!runtime.checked || (config.device === 'cuda' ? runtime.cuda : runtime.cpu)),
-    runtime,
-    resolvedConfig: previous === JSON.stringify(config) ? undefined : config };
 }
 
 function reportFor(jobId, game) {
@@ -201,31 +117,18 @@ async function translate(game, args) {
     if (service.getJob(args.resume).job?.gameDir !== game) throw usage('Job does not match --game.');
     started = service.resumeTranslationJob(args.resume);
   } else {
-    const provider = args.provider || 'local_marian';
-    if (!['local_marian', 'google', 'gtx', 'deepl', 'llm', 'bing', 'papago'].includes(provider)) {
+    const Offline = require('../translation/offlineDisabled');
+    const provider = args.provider || Offline.DEFAULT_ENGINE;
+    if (args.offline || args['local-config'] || Offline.isOfflineEngine(provider)) {
+      return { ok: false, status: Offline.CODE, error: Offline.MESSAGE };
+    }
+    if (!['google', 'gtx', 'deepl', 'llm', 'bing', 'papago'].includes(provider)) {
       throw usage('Unknown or unsupported CLI provider.');
     }
-    if (args.offline && provider !== 'local_marian') throw usage('--offline requires local_marian.');
     const sl = args.source || 'auto';
-    const { resolvedConfig, ...readiness } = provider === 'local_marian'
-      ? localConfig(args['local-config'], sl) : {};
-    if (provider === 'local_marian' && !readiness.ready) {
-      return { ok: false, status: 'LOCAL_PROVIDER_UNAVAILABLE', provider: readiness };
-    }
-    let configPath = readiness.configPath;
-    if (resolvedConfig) {
-      const serialized = JSON.stringify(resolvedConfig);
-      const id = crypto.hash('sha256', serialized);
-      configPath = path.join(global.DATA_DIR, 'local-jobs', 'resolved-' + id + '.json');
-      fs.mkdirSync(path.dirname(configPath), { recursive: true });
-      try { fs.writeFileSync(configPath, serialized, { flag: 'wx' }); }
-      catch (error) {
-        if (error.code !== 'EEXIST' || fs.readFileSync(configPath, 'utf8') !== serialized) throw error;
-      }
-    }
     started = await service.startTranslationJob(game, { sl, tl: args.target || 'pt-BR', provider,
-      offline: provider === 'local_marian', allowNetworkFallback: false, allowProviderFallback: false,
-      allowPartial: args['allow-partial'] === true, localTranslationConfig: configPath,
+      allowNetworkFallback: false, allowProviderFallback: false,
+      allowPartial: args['allow-partial'] === true,
       glossaryPath: args.glossary ? fs.realpathSync(args.glossary) : undefined,
       runtimeRequired: args['runtime-check'] === true });
   }
@@ -263,8 +166,10 @@ async function dispatch(command, args) {
     return { ...detected, gameEngine: detected.engine, game };
   }
   if (command === 'doctor') {
-    const { resolvedConfig, ...provider } = localConfig(args['local-config'], args.source || 'auto', args.diagnostics);
-    return { ok: provider.ready, node: process.version, platform: process.platform, architecture: process.arch,
+    const Offline = require('../translation/offlineDisabled');
+    const engine = require('../services/cache').loadCfg().engine || Offline.DEFAULT_ENGINE;
+    const provider = { engine, offline: 'DISABLED', note: Offline.MESSAGE };
+    return { ok: true, node: process.version, platform: process.platform, architecture: process.arch,
       provider, ...(game ? { game: await require('../core/gameService').analyzeGame(game),
         ...(args.diagnostics ? { inventory: inspect(game), processes: runningProcesses(game) } : {}) } : {}) };
   }

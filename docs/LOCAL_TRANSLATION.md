@@ -1,45 +1,14 @@
-# Local Portuguese translation
+# Offline translation (disabled)
 
-OpenTranslator offers `Local translation · Offline` as an optional translation provider. Game text stays on the computer. This provider currently supports English and Japanese source text and Portuguese output; the installed English model supports Brazilian Portuguese, while the Japanese model produces general Portuguese. Machine translation still requires review.
+Offline translation with local Marian models was removed from OpenTranslator on 2026-12-05 at the owner's request. Game text is translated by the online service chosen in Settings (Google by default). Saved settings that still choose the old offline provider are read as Google. The CLI options `--offline`, `--local-config` and `--provider local_marian` answer `OFFLINE_TRANSLATION_DISABLED`, and `data/local-translation.json` is no longer read.
 
-## Installation and configuration
-
-Install Python, CTranslate2, Transformers, SentencePiece and the chosen Marian models separately. Convert the models using the official CTranslate2 converter. Model weights and Python dependencies are not included in the portable application. CUDA is optional and requires compatible NVIDIA runtime libraries; CPU inference is supported.
-
-Create `data/local-translation.json` on the destination computer. All paths must refer to that computer. Do not commit this file or translation caches.
-
-```json
-{
-  "python": "C:/Python/python.exe",
-  "device": "cpu",
-  "threads": 6,
-  "cacheDirectory": "C:/OpenTranslator/data/local-translation-cache",
-  "models": {
-    "en": {
-      "source": "C:/Models/english-portuguese-tokenizer",
-      "converted": "C:/Models/english-portuguese-ctranslate2",
-      "revision": "EXACT_MODEL_REVISION",
-      "prefix": ">>pob<< "
-    }
-  }
-}
-```
-
-Optional `dllDirectories` lists process-local CUDA library directories. Optional `languageDetectionDirectory` points to an installed `langid` package for preserving existing Portuguese text. Add a `ja` model with the same fields and the language prefix required by its model card. Use only a prefix actually supported by the selected model.
-
-Select the local provider in Settings. Missing configuration or models produces an error; it does not silently send text to an online provider. Local caches contain game text and must be treated as private data. They are keyed by model revision, language and source text. Unsupported languages, oversized inputs and invalid output remain pending.
+Text sent to an online service leaves the computer. Google can block a connection that sends too much (HTTP 429 or a CAPTCHA page); the job then pauses and can be resumed later, and translations already received stay in the cache.
 
 ## RPG Maker MV/MZ dialogue
 
 The structured extractor joins consecutive dialogue commands into one message for translation. Application preserves the original command count, positions and event logic. A backed-up plugin measures rendered words and wraps dialogue within the message window. It applies only to the standard message window; custom plugin windows, image text and dynamically generated dialogue require separate verification.
 
-Internal language markers such as `>>pob<<` are encoder metadata. They must never appear in translated game files. Quality checks reject leaked markers, repeated model output and damaged placeholders before application. A translated file count is not proof that an entire game is translated or playable.
-
-## Model sources and licenses
-
-- [Helsinki-NLP English–Portuguese model](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-pt): CC BY 4.0; preserve attribution when distributing weights.
-- [Helsinki-NLP Japanese–Portuguese model](https://huggingface.co/Helsinki-NLP/opus-mt-ja-pt): Apache 2.0; follow the model license when distributing weights.
-- [CTranslate2 installation](https://opennmt.net/CTranslate2/installation.html) and [Transformers conversion](https://opennmt.net/CTranslate2/guides/transformers).
+Quality checks reject leaked markers, repeated model output and damaged placeholders before application. A translated file count is not proof that an entire game is translated or playable.
 
 ## Experimental Unity native table worker
 
@@ -53,7 +22,6 @@ OpenTranslator detects a Cocos web build under `resources/app/game` before treat
 
 When the build declares the supported signature/XOR resource encoding through its local downloader configuration, resources are decoded for translation and saved with the same encoding. Other encodings and serialization layouts require additional adapters. Text baked into pictures is outside this extraction. Backups are verified before the application writes files. Localization-map translations populate existing language columns so the translated text is active even if an older language preference is selected.
 
-Chinese labels can use a local Chinese-to-English model followed by the local English-to-Portuguese model. Add a `zh` entry to `data/local-translation.json` with tokenizer/model paths, pinned revision, an empty prefix if required by the model, and `"outputLanguage": "en"`. Both stages run locally; their caches are separated by target language. Missing Chinese models and unresolved pivot output remain explicit errors or pending entries; Japanese is not used as a replacement for explicitly Chinese input.
 
 Cutscene JsonAssets with the explicit `cgList[].chips[].words[].str` schema are also extracted. A four-string language array uses its English entry as the translation source, falling back to Chinese when the English entry contains only punctuation. Application checks every original language slot and updates all four slots together. Animation paths, speaker identifiers, voice files and other metadata are preserved. This schema is separate from UI labels: complete UI-label coverage does not prove that story scenes have been translated.
 
