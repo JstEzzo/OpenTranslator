@@ -17,6 +17,7 @@ $game = 'D:\Jogos\Projeto 日本語'
 
 - A tradução grava na pasta indicada. O modo padrão recusa pendências bloqueantes. Use --allow-partial somente quando quiser aceitar aplicação parcial.
 - O provedor padrão é o Google. A tradução offline (modelos Marian locais) foi desativada em 2026-12-05: --offline, --local-config e --provider local_marian respondem OFFLINE_TRANSLATION_DISABLED. Se o Google bloquear, o trabalho pausa; retome depois com --resume.
+- `--provider multi` reveza Google, Bing e Papago (Revezamento na tela de Configurações): os três traduzem partes do jogo ao mesmo tempo; um serviço que bloqueia sai da roda até a pausa dele acabar e os textos dele vão para os outros. Se todos bloquearem, o trabalho espera e continua sozinho; só para depois de 60 minutos com todos bloqueados, e então pode ser retomado com --resume. Bloqueios nunca são contornados.
 - --glossary aceita um JSON de regras do jogo, como `[{"term":"New Game","translation":"Novo jogo"}]`. O glossário específico tem precedência sobre o glossário do projeto e a memória para correspondências exatas. As regras de integridade continuam ativas.
 - Ctrl+C solicita cancelamento. Para retomar antes da aplicação, passe --resume ID_DO_JOB com a mesma pasta. As opções salvas são reutilizadas. Após começar a escrever, examine backups e o relatório antes de qualquer nova tentativa.
 - Para restaurar explicitamente, use rollback --game PASTA --store STORE --session SESSION_ID, usando a sessão mostrada em backups.

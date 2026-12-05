@@ -325,38 +325,53 @@ async function translateBingSingleRaw(text, sl, tl) {
   }
 }
 
-async function translateBingBatch(texts, sl, tl) {
+// Bing batch: one request per unique text, a few at a time. Texts with
+// protected codes are sent with their placeholders, like Google and Papago.
+// An unchanged answer is not a translation; a block stops the batch and leaves
+// the rest pending.
+async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, options = {}) {
   const results = new Map();
-  if (texts.length === 0) return results;
-  const dedup = new Map();
-  for (const t of texts) {
-    if (!dedup.has(t.clean)) dedup.set(t.clean, []);
-    dedup.get(t.clean).push(t);
-  }
-  const unique = [...dedup.entries()];
-
-  global.log("info", `Traduzindo ${unique.length} textos únicos usando Bing...`);
+  results.unchangedIds = [];
+  const breaker = GlobalCircuitBreaker.getInstance();
+  const blocked = () => (engineBans["bing"] && engineBans["bing"] > Date.now()) ||
+    !breaker.canExecute("bing", { reserveProbe: false }).allowed;
+  if (!options.rotationPart) global.log("info", `Traduzindo ${unique.length} textos únicos usando Bing...`);
   let completed = 0;
-  const CONCURRENCY_LIMIT = 5;
-
-  await limitConcurrency(
-    CONCURRENCY_LIMIT,
-    unique,
-    async ([clean, related]) => {
-      try {
-        const tr = await translateBingSingle(clean, sl, tl);
-        for (const t of related) results.set(t.id, tr);
-      } catch (e) {
-        for (const t of related) results.set(t.id, clean);
-      }
-      completed++;
-      if (completed % 20 === 0 || completed === unique.length) {
-        const pct = ((completed / unique.length) * 100).toFixed(1);
-        global.log("info", `Progresso Bing: ${completed}/${unique.length} (${pct}%)`);
-      }
+  await limitConcurrency(3, unique, async ([clean, related]) => {
+    if (results.rateLimited) return;
+    if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled = true; return; }
+    if (blocked()) { results.rateLimited = true; return; }
+    const translated = await translateBingSingle(clean, sl, tl);
+    if (blocked()) { results.rateLimited = true; return; }
+    if (typeof translated !== "string" || !translated.trim()) return;
+    if (translated.trim() === clean.trim()) { results.unchangedIds.push(...related.map(row => row.id)); return; }
+    for (const row of related) results.set(row.id, translated);
+    onBatchTranslated?.([[clean, translated]]);
+    completed++;
+    if (!options.rotationPart && (completed % 20 === 0 || completed === unique.length)) {
+      global.log("info", `Progresso Bing: ${completed}/${unique.length} (${((completed / unique.length) * 100).toFixed(1)}%)`);
     }
-  );
+  });
+  if (results.cancelled) throw Object.assign(new Error("Translation cancelled during shutdown"), { code: "TRANSLATION_CANCELLED" });
+  if (results.rateLimited) {
+    results.rateLimitError = "Bing bloqueou as requisições";
+    results.cooldownUntil = engineBans["bing"] ? new Date(engineBans["bing"]).toISOString() : undefined;
+  }
   return results;
+}
+
+// "multi": Google, Bing and Papago take turns; see providerRotation.js.
+async function translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated, options = {}) {
+  return require("./providerRotation").translateRotating(texts,
+    (rows, provider) => translateBatchUnchecked(rows, sl, tl, provider, glossary, onBatchTranslated,
+      { ...options, allowProviderFallback: false, rotationPart: true }),
+    {
+      providers: options.rotationProviders,
+      maxWaitMs: options.rotationMaxWaitMs,
+      breaker: GlobalCircuitBreaker.getInstance(),
+      isCancelled: () => require("../core/shutdownCoordinator").isShuttingDown(),
+      log: (level, message) => global.log && global.log(level, message),
+    });
 }
 
 async function translateLlm(text, sl, tl, config) {
@@ -646,7 +661,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
   if (!engine || engine === "auto") engine = "multi";
   if (require('./offlineDisabled').isOfflineEngine(engine)) throw require('./offlineDisabled').error();
   options = { ...options, allowProviderFallback: options.allowProviderFallback === true || engine === "multi" };
-  if (engine === "bing") return translateBingBatch(texts, sl, tl);
+  if (engine === "multi") return translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated, options);
   const results = new Map();
   if (texts.length === 0) return results;
 
@@ -686,6 +701,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
   }
   const unique = [...dedup.entries()];
 
+  if (engine === "bing") return translateBingUnique(unique, texts, sl, tl, onBatchTranslated, options);
   if (engine === "llm") {
     const actualCfg = loadCfg();
     return translateLlmBatchUnique(unique, sl, tl, actualCfg);
@@ -748,7 +764,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
         }
       } finally {
         attempted += batch.length;
-        if (global.log && (Date.now() - lastProgress >= 5000 || attempted === unique.length)) {
+        if (global.log && !options.rotationPart && (Date.now() - lastProgress >= 5000 || attempted === unique.length)) {
           lastProgress = Date.now();
           global.log('info', `[Papago] ${attempted}/${unique.length} unique items attempted; ${results.size}/${texts.length} changed responses. Unchanged or failed responses remain pending.`);
         }
@@ -760,7 +776,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     results.pendingTranslations = texts.filter(row => !results.has(row.id)).map(row => ({
       id: row.id, reason: results.rateLimited ? 'PROVIDER_UNAVAILABLE' : 'NO_VALID_PROVIDER_RESPONSE'
     }));
-    if (global.log) {
+    if (global.log && !options.rotationPart) {
       global.log(results.pendingTranslations.length ? "warn" : "info",
         "[Papago] " + results.size + "/" + texts.length + " changed responses received; " +
         results.pendingTranslations.length + " pending; " + processed + "/" + unique.length + " unique items processed." +
@@ -788,7 +804,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
   const batches = batchPlan.batches;
   if (batchPlan.oversized.length) results.pendingTranslations = batchPlan.oversized.flatMap(([, related]) => related.map(t => ({id:t.id,reason:'INPUT_EXCEEDS_BATCH_LIMIT'})));
 
-  global.log(
+  if (!options.rotationPart) global.log(
     "info",
     `Dividido em ${unique.length} textos únicos em ${batches.length} lotes para tradução.`
   );
@@ -963,7 +979,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
       completedUniqueTexts += batch.length;
       completedBatchesCount++;
       const pct = ((completedUniqueTexts / unique.length) * 100).toFixed(1);
-      if (completedBatchesCount % 20 === 0 || completedUniqueTexts === unique.length) {
+      if (!options.rotationPart && (completedBatchesCount % 20 === 0 || completedUniqueTexts === unique.length)) {
         global.log(
           "info",
           `Lote ${completedBatchesCount} (${batch.length} textos) traduzido com sucesso. Progresso: ${completedUniqueTexts}/${unique.length} (${pct}%)`
@@ -1081,7 +1097,9 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     }
   }
   const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-  if (results.rateLimited) {
+  if (options.rotationPart) {
+    // The rotation reports progress for the whole job.
+  } else if (results.rateLimited) {
     global.log(
       "warn",
       `Lote interrompido por Rate Limit: ${results.size}/${texts.length} textos processados em ${elapsed}s.`
@@ -1513,7 +1531,7 @@ module.exports = {
   translateBatch,
   translateSingle,
   translateGoogleMobileSingle,
-  translateBingBatch,
+  translateBingBatch: (texts, sl, tl) => translateBatch(texts, sl, tl, "bing", [], null, {}),
   translateBingSingle,
   translatePapagoSingle,
   translateMyMemoryOne,
