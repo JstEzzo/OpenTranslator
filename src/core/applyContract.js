@@ -273,43 +273,40 @@ function startApplyContract(gameDir, texts, opts = {}) {
  * @param {string} rel   caminho relativo, com `/` ou `\\`
  * @returns {boolean} true somente se o destino físico está dentro da raiz
  */
+function realOrNearest(target) {
+  // Resolve o caminho físico. Se ele ainda não existe (uma escrita nova, ou a
+  // própria raiz do backup antes de ser criada), resolve o ancestral mais
+  // próximo que existe e remonta o resto. Raiz e alvo PRECISAM passar pela
+  // mesma resolução: um lado lexical (`C:\Users\RUNNER~1`, unidade `subst`)
+  // contra o outro físico (`C:\Users\runneradmin`) rejeitaria caminhos válidos.
+  const real = p => (fs.realpathSync.native ? fs.realpathSync.native(p) : fs.realpathSync(p));
+  const rest = [];
+  let dir = target;
+  while (true) {
+    try { return path.resolve(real(dir), ...rest); }
+    catch (_) {
+      const parent = path.dirname(dir);
+      if (parent === dir) return target;
+      rest.unshift(path.basename(dir));
+      dir = parent;
+    }
+  }
+}
+
 function resolveInsideRoot(root, rel) {
   try {
     const rootAbs = path.resolve(root);
-    // `realpathSync` na raiz resolve um junction/symlink NA RAIZ, para que a
-    // comparacao apples-to-apples.
-    let rootReal;
-    try { rootReal = fs.realpathSync.native ? fs.realpathSync.native(rootAbs) : fs.realpathSync(rootAbs); }
-    catch (_) { rootReal = rootAbs; }
     const alvo = path.resolve(rootAbs, String(rel).replace(/\\/g, '/'));
     // Precisa ser descendant — `startsWith` sem separador aceitaria
     // `/jogos-evil` para root `/jogo`.
     if (alvo === rootAbs) return false;
     if (!alvo.startsWith(rootAbs + path.sep)) return false;
-    // Se o alvo JA existe (inclusive um symlink/junction), resolvemos o
-    // caminho completo. `path.resolve` e puramente lexical e NAO segue
-    // junction: resolver so o pai deixaria `link` passar, porque
-    // `rootReal/link` continua "dentro" na string.
-    try {
-      const full = fs.realpathSync.native ? fs.realpathSync.native(alvo) : fs.realpathSync(alvo);
-      return full !== rootReal && full.startsWith(rootReal + path.sep);
-    } catch (_) { /* ainda não existe: sobe ao ancestral */ }
-    // O arquivo pode não existir ainda (é uma escrita nova), então resolvemos o
-    // ancestral mais próximo que exista, remontando o caminho de baixo pra cima.
-    const rest = [path.basename(alvo)];
-    let dir = path.dirname(alvo);
-    while (true) {
-      try {
-        const dirReal = fs.realpathSync.native ? fs.realpathSync.native(dir) : fs.realpathSync(dir);
-        const finalReal = path.resolve(dirReal, ...rest);
-        return finalReal !== rootReal && finalReal.startsWith(rootReal + path.sep);
-      } catch (_) {
-        const parent = path.dirname(dir);
-        if (parent === dir) return false;
-        rest.unshift(path.basename(dir));
-        dir = parent;
-      }
-    }
+    // `path.resolve` e puramente lexical e NAO segue junction/symlink: se o
+    // alvo (ou um ancestral dele) existe, comparamos o destino físico, para
+    // que `jogo/link` apontando para fora seja recusado.
+    const rootReal = realOrNearest(rootAbs);
+    const finalReal = realOrNearest(alvo);
+    return finalReal !== rootReal && finalReal.startsWith(rootReal + path.sep);
   } catch (_) {
     return false;
   }
