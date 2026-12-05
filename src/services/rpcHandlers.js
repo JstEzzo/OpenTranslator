@@ -23,6 +23,19 @@ const fs = require("fs");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 
+function resolveSaveDirectory(game) {
+  const exe=game.constArgs?.gameExe;
+  if(!exe)return null;
+  const dir=path.dirname(exe);
+  const candidates=[path.join(dir,'save'),path.join(dir,'www','save'),path.join(dir,'Save')];
+  if(['renpy','python'].includes(game.constArgs?.engine)) {
+    const resolved=require('../discovery/renpyAppDataResolver').resolveGameAppDataDir(
+      dir,game.libConf?.title || path.basename(dir),{engine:'renpy'});
+    if(resolved.success&&resolved.appDataDir)candidates.unshift(resolved.appDataDir);
+  }
+  return candidates.find(candidate=>{try{return fs.statSync(candidate).isDirectory();}catch{return false;}})||null;
+}
+
 function sanitizePath(rawPath) {
   if (!rawPath || typeof rawPath !== "string") return null;
   const cleaned = rawPath.replace(/\0/g, "").trim();
@@ -384,10 +397,17 @@ const handlers = {
     let gameDir = resolvedExePath;
     if (stat.isDirectory()) {
       gameDir = resolvedExePath;
+      const candidates = require('../core/imageTranslationService').gameCandidates(gameDir);
+      if (candidates.length > 1) return { status: 'SELECTION_REQUIRED', candidates };
+      if (candidates.length === 1) {
+        resolvedExe = candidates[0].exePath;
+        gameDir = candidates[0].gameDir;
+      } else {
       const files = fs.readdirSync(gameDir);
       const exes = files.filter(f => /\.exe$/i.test(f) && !/^(unins|uninstall|crash|updat|setup|redist)/i.test(f)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
       if (!exes.length) return { ok: false, error: "Nenhum executável de jogo encontrado nesta pasta." };
       resolvedExe = path.join(gameDir, exes[0]);
+      }
     } else {
       gameDir = path.dirname(resolvedExePath);
     }
@@ -404,8 +424,47 @@ const handlers = {
         engine: detection.engine || "unknown"
       }
     };
-    handlers.saveGame({ key, data: gameData });
+    if (!handlers.saveGame({ key, data: gameData })) return { ok: false, error: 'Não foi possível gravar na biblioteca.' };
     return { ok: true, key, data: gameData, detection };
+  },
+  imageTranslation({ action, input, gameKey, id, regions, boxes, orientations, previewHash, evidencePath }) {
+    const images = require('../core/imageTranslationService');
+    const queueInput = () => {
+      const selected = gameKey ? resolveGameDir({ gameKey }) : sanitizePath(input);
+      if (!selected) throw new Error('Selecione uma imagem, pasta ou jogo.');
+      return selected;
+    };
+    switch (action) {
+      case 'startQueue': {
+        const target = queueInput();
+        if (images.queueStatus(target)?.phase === 'RUNNING') return images.queueStatus(target);
+        const operation = images.runQueue(target, Boolean(gameKey));
+        require('../core/shutdownCoordinator').trackOperation(operation).catch(error => global.log?.('error', error.message));
+        return images.queueStatus(target);
+      }
+      case 'queueStatus': return images.queueStatus(queueInput());
+      case 'cancelQueue': return images.cancelQueue(queueInput());
+      case 'importTrace': {
+        if (!gameKey) throw new Error('Selecione o jogo correspondente ao rastro.');
+        return images.importTrace(queueInput(), sanitizePath(evidencePath));
+      }
+      case 'importPrevious': return images.importPrevious(id, sanitizePath(evidencePath));
+      case 'previous': return images.previousImage(id);
+      case 'mask': case 'difference': case 'clean': return images.diagnostic(id, action);
+      case 'list': {
+        const dir = gameKey ? resolveGameDir({ gameKey }) : sanitizePath(input);
+        if (!dir) throw new Error('Selecione uma imagem, pasta ou jogo.');
+        return images.list(dir, Boolean(gameKey));
+      }
+      case 'analyze': return images.analyze(id);
+      case 'recognizeRegions': return images.analyze(id, { force: true, boxes, orientations });
+      case 'preview': return images.preview(id, regions);
+      case 'original': return images.image(id, false);
+      case 'export': return images.image(id, true);
+      case 'apply': return images.apply(id, false, previewHash);
+      case 'restore': return images.apply(id, true);
+      default: throw new Error('Operação de imagem desconhecida.');
+    }
   },
   delGame({ key }) {
     try {
@@ -566,31 +625,8 @@ const handlers = {
     const eInfo = ENGINES_DEF[eng];
 
     if (isRenpy) {
-      global.log("info", "Iniciando pipeline canônico nativo do Ren'Py...");
-      const TranslationPipeline = require("../core/translationPipeline");
-      const pipeline = new TranslationPipeline();
-      const cfg = handlers.loadCfg();
-      const pipeRes = await pipeline.run(gameDir, { ...cfg, lang: "pt_BR" });
-      if (pipeRes && pipeRes.success === false) {
-        const errorMsg = pipeRes.error || (pipeRes.details && pipeRes.details.length > 0 ? pipeRes.details.join('; ') : "Falha na tradução prévia do jogo.");
-        const stackInfo = pipeRes.stack ? `\nStack trace: ${pipeRes.stack}` : '';
-        global.log("error", `Falha no pipeline do Ren'Py: ${errorMsg}${stackInfo}`);
-        return { ok: false, error: errorMsg, details: pipeRes.details, stack: pipeRes.stack };
-      }
+      global.log("info", "Launching Ren'Py with the translation files already installed. Translation is a separate action.");
     } else if (eInfo && eInfo.js) {
-      global.log("info", "Iniciando pipeline canônico universal para RPG Maker / JS...");
-      const cfg = handlers.loadCfg();
-      const pipeRes = await gameService.pipeline.run(gameDir, {
-        ...cfg,
-        lang: cfg.lang || "pt_BR"
-      });
-      if (pipeRes && pipeRes.success === false) {
-        const errorMsg = pipeRes.error || (pipeRes.details && pipeRes.details.length > 0 ? pipeRes.details.join('; ') : "Falha na tradução dos arquivos de dados.");
-        const stackInfo = pipeRes.stack ? `\nStack trace: ${pipeRes.stack}` : '';
-        global.log("error", `Falha no pipeline do RPG Maker: ${errorMsg}${stackInfo}`);
-        return { ok: false, error: errorMsg, details: pipeRes.details, stack: pipeRes.stack, certificate: pipeRes.certificate, status: pipeRes.status };
-      }
-
       // Preserve the post-translation state before modifying the runtime overlay.
       bakDir = backupGameData(gameDir);
       if (!bakDir) return { ok: false, error: 'Backup do overlay nao confirmado; jogo preservado' };
@@ -807,19 +843,7 @@ const handlers = {
     if (!g) return [];
     const exe = g.constArgs?.gameExe || "";
     if (!exe || !fs.existsSync(exe)) return [];
-    const gameDir = path.dirname(exe);
-    const candidates = [
-      path.join(gameDir, "save"),
-      path.join(gameDir, "www", "save"),
-      path.join(gameDir, "Save"),
-    ];
-    let sd = null;
-    for (const c of candidates) {
-      if (fs.existsSync(c)) {
-        sd = c;
-        break;
-      }
-    }
+    const sd = resolveSaveDirectory(g);
     if (!sd) return [];
     try {
       return fs
@@ -842,19 +866,7 @@ const handlers = {
     if (!g) return false;
     const exe = g.constArgs?.gameExe || "";
     if (!exe) return false;
-    const gameDir = path.dirname(exe);
-    const candidates = [
-      path.join(gameDir, "save"),
-      path.join(gameDir, "www", "save"),
-      path.join(gameDir, "Save"),
-    ];
-    let sd = null;
-    for (const c of candidates) {
-      if (fs.existsSync(c)) {
-        sd = c;
-        break;
-      }
-    }
+    const sd = resolveSaveDirectory(g);
     if (!sd) return false;
     const safeFileName = path.basename(file || "");
     if (!safeFileName) return false;
@@ -872,19 +884,7 @@ const handlers = {
     if (!g) return false;
     const exe = g.constArgs?.gameExe || "";
     if (!exe) return false;
-    const gameDir = path.dirname(exe);
-    const candidates = [
-      path.join(gameDir, "save"),
-      path.join(gameDir, "www", "save"),
-      path.join(gameDir, "Save"),
-    ];
-    let sd = null;
-    for (const c of candidates) {
-      if (fs.existsSync(c)) {
-        sd = c;
-        break;
-      }
-    }
+    const sd = resolveSaveDirectory(g);
     if (!sd) return false;
     const safeFileName = path.basename(file || "");
     if (!safeFileName) return false;
@@ -905,19 +905,7 @@ const handlers = {
     if (!g) return false;
     const exe = g.constArgs?.gameExe || "";
     if (!exe) return false;
-    const gameDir = path.dirname(exe);
-    const candidates = [
-      path.join(gameDir, "save"),
-      path.join(gameDir, "www", "save"),
-      path.join(gameDir, "Save"),
-    ];
-    let sd = null;
-    for (const c of candidates) {
-      if (fs.existsSync(c)) {
-        sd = c;
-        break;
-      }
-    }
+    const sd = resolveSaveDirectory(g);
     if (!sd) return false;
     spawn("explorer.exe", [sd], { detached: true, stdio: "ignore", shell: false });
     return true;
@@ -993,12 +981,19 @@ const handlers = {
           + 'voltará a ser usada na próxima tradução.',
     };
   },
+  async listRecoveryBackups(params = {}) {
+    return gameService.listRecoveryBackups(resolveGameDir(params));
+  },
   async rollbackGame(params = {}) {
     const gp = resolveGameDir(params);
+    const options = params.options || params;
+    if (options.backupStore !== undefined || options.sessionId !== undefined) {
+      return gameService.rollback(gp, options);
+    }
     if (gp) {
       try {
         const res = await gameService.rollback(gp, params.options || params);
-        if (res && res.ok) return res;
+        if (res && (res.ok || res.status === 'GAME_BUSY')) return res;
       } catch (e) {}
     }
     return handlers.restoreOriginalData(params);
@@ -1645,7 +1640,7 @@ const handlers = {
     const cfg = handlers.loadCfg();
 
     global.log("info", "[RPC] Executando pipeline canônico universal para " + gameKey);
-    const runResult = await gameService.pipeline.run(gameDir, {
+    const runResult = await gameService.applyTranslation(gameDir, {
       ...cfg,
       lang: cfg.lang || "pt_BR"
     });
@@ -1994,8 +1989,10 @@ const handlers = {
   getJobStatus({ jobId }) {
     return gameService.getJob(jobId);
   },
-  listTranslationJobs() {
-    return gameService.listJobs();
+  listTranslationJobs(params = {}) {
+    const gameDir = params.gameKey ? resolveGameDir(params) : null;
+    if (params.gameKey && !gameDir) return { ok: false, error: 'Game directory is unavailable.' };
+    return gameService.listJobs(gameDir);
   },
   runSelfTest() {
     return gameService.selfTest();
@@ -2030,6 +2027,7 @@ const handlers = {
   async runtimeStartSession(params = {}) {
     const RuntimeSession = require("../core/runtimeSessionManager");
     const session = new RuntimeSession({
+      sessionId: params.sessionId,
       gameId: params.gameId || (params.gameDir ? path.basename(params.gameDir) : "game"),
       gameDir: params.gameDir,
       stagingDir: params.stagingDir,
@@ -2038,8 +2036,10 @@ const handlers = {
       runtime: params.runtime,
       strategy: params.strategy
     });
-    session.prepare();
+    const prepared=session.prepare();
+    if(!prepared?.success)return {ok:false,error:prepared?.error||'Runtime preparation failed'};
     const res = session.launch(params.args || []);
+    if(!res?.success||!res.pid)return {ok:false,error:res?.error||'Runtime process did not start'};
     return { ok: true, sessionId: session.sessionId, pid: res.pid, executableHash: session.executableHash };
   },
 
@@ -2333,10 +2333,7 @@ const handlers = {
   },
 
   resumeTranslationJob(params = {}) {
-    const jobPersistence = require("../core/jobPersistence");
-    const job = jobPersistence.loadJob(params.jobId);
-    if (!job) return { ok: false, error: "Tarefa não encontrada ou já concluída" };
-    return { ok: true, job };
+    return gameService.resumeTranslationJob(params.jobId);
   },
 
   async detectUntranslated(params = {}) {

@@ -1,0 +1,383 @@
+{
+  "requested": 501,
+  "exclusions": {
+    "PUNCTUATION": 129,
+    "PROTECTED_TOKENS": 286,
+    "NUMBER": 40
+  },
+  "pendingByReason": {
+    "REPEATED_TRANSLATION": 35,
+    "NO_OUTPUT_OR_REJECTION_RECORD": 8,
+    "MODEL_OUTPUT_REQUIRES_REVIEW": 3
+  },
+  "pending": [
+    {
+      "anchor": "b18b466c734434d1",
+      "file": "Map013.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "4a02b21b4f749b3f",
+      "file": "Map013.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "9c21d6a497f231a9",
+      "file": "Map026.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "b05451621acc2f3d",
+      "file": "Map038.json",
+      "kind": "messageBlock",
+      "reason": "NO_OUTPUT_OR_REJECTION_RECORD",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "0ca685c1a5916013",
+      "file": "Map044.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "85f25d36befa94b9",
+      "file": "Map045.json",
+      "kind": "messageBlock",
+      "reason": "MODEL_OUTPUT_REQUIRES_REVIEW",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "f7740d1966d3ce29",
+      "file": "Map064.json",
+      "kind": "messageBlock",
+      "reason": "NO_OUTPUT_OR_REJECTION_RECORD",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "68ed8a4bc565e64f",
+      "file": "Map069.json",
+      "kind": "messageBlock",
+      "reason": "NO_OUTPUT_OR_REJECTION_RECORD",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "24674232d2b95c09",
+      "file": "Map083.json",
+      "kind": "messageBlock",
+      "reason": "MODEL_OUTPUT_REQUIRES_REVIEW",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "9277fba82c02c0ad",
+      "file": "Map085.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "9be0bf8c52873067",
+      "file": "Map093.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "cfd08243d7835981",
+      "file": "Map095.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "fe4d13e969806b2c",
+      "file": "Map095.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "587308549fd88909",
+      "file": "Map096.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "7b1a82c8cbb2553f",
+      "file": "Map097.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "cf1a50018f597029",
+      "file": "Map098.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "840a7199a37ea425",
+      "file": "Map098.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "5cd2c789fa81e6d6",
+      "file": "Map100.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "4c609a2aae44558f",
+      "file": "Map101.json",
+      "kind": "messageBlock",
+      "reason": "MODEL_OUTPUT_REQUIRES_REVIEW",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "087deb79a483b629",
+      "file": "Map103.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "59b0c97f015884c9",
+      "file": "Map103.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "1e72e056b40fa102",
+      "file": "Map104.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "df3e8e72c7d7e7df",
+      "file": "Map110.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "fc0252508ed2c839",
+      "file": "Map132.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "1d9d282d2561202e",
+      "file": "Map140.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "34e7f060ccb457a7",
+      "file": "Map142.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "4cec68fba9b5bf22",
+      "file": "Map146.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "19648b44bcc54e71",
+      "file": "Map153.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "670e34a2c85176ca",
+      "file": "Map158.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "f2e4226f170379bd",
+      "file": "Map166.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "d6c162fdcdf282f8",
+      "file": "Map176.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "368ef73179da019b",
+      "file": "Map179.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "9ad320531bb87713",
+      "file": "Map183.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "92f161ec687cd02c",
+      "file": "Map188.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "686da86addce70bf",
+      "file": "Map189.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "bf87647c57eca44b",
+      "file": "Map189.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "35e5ac1d3fb27e49",
+      "file": "Map192.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "c74995397a00c6d2",
+      "file": "Map192.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "987fb265c171fe92",
+      "file": "Map192.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "f062ae2bf9776e9e",
+      "file": "Map192.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "58a2b976c7d32b15",
+      "file": "Map195.json",
+      "kind": "messageBlock",
+      "reason": "REPEATED_TRANSLATION",
+      "workerOutput": true,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "9697416696ce3c78",
+      "file": "System.json",
+      "kind": "field",
+      "reason": "NO_OUTPUT_OR_REJECTION_RECORD",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "8f14981d6beef0a2",
+      "file": "System.json",
+      "kind": "field",
+      "reason": "NO_OUTPUT_OR_REJECTION_RECORD",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "ac4b118fce7cc70d",
+      "file": "System.json",
+      "kind": "field",
+      "reason": "NO_OUTPUT_OR_REJECTION_RECORD",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "f24e2c72ea1bf373",
+      "file": "System.json",
+      "kind": "field",
+      "reason": "NO_OUTPUT_OR_REJECTION_RECORD",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    },
+    {
+      "anchor": "1096d52bc90dd8b7",
+      "file": "System.json",
+      "kind": "field",
+      "reason": "NO_OUTPUT_OR_REJECTION_RECORD",
+      "workerOutput": false,
+      "disk": "SOURCE_UNCHANGED_AT_KEY"
+    }
+  ]
+}

@@ -28,6 +28,9 @@ class CodeProtector {
     ];
 
     const enginePatterns = {
+      pixelgamemaker: [
+        { type: "PGMMV_CONTROL", regex: /\\[A-Za-z]+(?:\[[^\]\r\n]*\])?/g }
+      ],
       renpy: [
         { type: "RENPY_TAG", regex: /\{[a-zA-Z0-9_#=,.:;% -]+\}|\{\/[a-zA-Z0-9_#=,.:;% -]+\}/g },
         { type: "RENPY_VAR", regex: /\[[a-zA-Z0-9_.]+\]/g },

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>OpenTranslator MZ Fixture</title></head>
+<body style="margin:0;background:#121827">
+<script src="js/libs/pixi.js"></script>
+<script src="js/rmmz_core.js"></script>
+<script>
+// NW.js 0.48.4 embeds Node 14.12; this context uses the legacy built-in specifiers.
+const fs = require('fs');
+const path = require('path');
+const output = process.env.OPENT_FIXTURE_EVIDENCE;
+const stage = process.env.OPENT_FIXTURE_STAGE;
+try {
+  const load = file => JSON.parse(fs.readFileSync(path.join('data', file), 'utf8'));
+  const system = load('System.json');
+  const items = load('Items.json');
+  const map = load('Map001.json');
+  const dialogue = map.events[1].pages[0].list.filter(command => command.code === 401)
+    .flatMap(command => command.parameters[0].split('\n'));
+  const observed = [system.gameTitle, system.terms.commands[0], system.terms.commands[1],
+    system.terms.commands[2], system.terms.messages.alwaysDash, items[1].name, items[1].description, ...dialogue];
+  const bitmap = new Bitmap(880, 470);
+  bitmap.fillAll('#121827');
+  bitmap.fontSize = 24;
+  bitmap.fontFace = 'Arial';
+  const groups = [[0, 'MENU'], [4, 'OPTIONS'], [5, 'ITEM'], [7, 'EVENT DIALOGUE']];
+  let y = 16;
+  for (const [index, value] of observed.entries()) {
+    const heading = groups.find(group => group[0] === index);
+    if (heading) {
+      bitmap.textColor = '#91caff';
+      bitmap.drawText(heading[1], 24, y, 820, 25);
+      y += 27;
+    }
+    bitmap.textColor = '#ffffff';
+    bitmap.drawText(value, 44, y, 810, 32);
+    y += 35;
+  }
+  document.body.appendChild(bitmap.canvas);
+  const loadedMs = Date.now() - Number(process.env.OPENT_FIXTURE_LAUNCHED_AT);
+  function save(visual, method) {
+    const image = stage + '.png';
+    fs.writeFileSync(path.join(output, image), Buffer.from(visual.split(',')[1], 'base64'));
+    fs.writeFileSync(path.join(output, stage + '.runtime.json'), JSON.stringify({
+      engine: Utils.RPGMAKER_NAME, version: Utils.RPGMAKER_VERSION, observed, image, captureMethod: method,
+      visibleDialogueLines: dialogue.length, resourcesLoaded: ['System.json', 'Items.json', 'Map001.json'],
+      hasFont: document.fonts.check('24px Arial'), textFits: y <= bitmap.height &&
+        observed.every(text => bitmap.measureTextWidth(text) <= 810),
+      bootAndLoadMs: loadedMs, rendererRssBytes: typeof process.memoryUsage === 'function' ? process.memoryUsage().rss : null,
+      arch: process.arch, nw: process.versions.nw, chromium: process.versions.chromium, node: process.versions.node
+    }, null, 2));
+    nw.App.quit();
+  }
+  let finished = false;
+  const finish = (visual, method) => {
+    if (finished) return;
+    finished = true;
+    try {
+      save(visual, method);
+    } catch (error) {
+      fs.writeFileSync(path.join(output, stage + '.runtime-error.txt'), String(error.stack));
+      nw.App.quit();
+    }
+  };
+  setTimeout(() => finish(bitmap.canvas.toDataURL('image/png'), 'MZ_BITMAP'), 1800);
+  setTimeout(() => {
+    nw.Window.get().capturePage(data => {
+      if (typeof data === 'string' && data.startsWith('data:image/png;')) finish(data, 'NW_WINDOW');
+    }, { format: 'png', datatype: 'datauri' });
+  }, 100);
+} catch (error) {
+  fs.writeFileSync(path.join(output, stage + '.runtime-error.txt'), String(error.stack));
+  nw.App.quit();
+}
+</script>
+</body>
+</html>

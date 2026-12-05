@@ -53,6 +53,28 @@ if (!global.SESSION_TOKEN) {
 
 /** Limite de payload RPC: 8 MB. Acima disso, 413. */
 const MAX_RPC_BODY_BYTES = 8 * 1024 * 1024;
+const PAGE_LEASE_MS = 120000;
+const PAGE_RELOAD_GRACE_MS = 3500;
+const activePages = new Map();
+const closedPages = new Map();
+let pageShutdownTimer;
+
+function trackPageShutdown() {
+  clearTimeout(pageShutdownTimer);
+  const now = Date.now();
+  let lastExpiry = now;
+  for (const [id, expiry] of activePages) {
+    if (expiry <= now) activePages.delete(id);
+    else lastExpiry = Math.max(lastExpiry, expiry);
+  }
+  for (const [id, expiry] of closedPages) {
+    if (expiry <= now) closedPages.delete(id);
+  }
+  pageShutdownTimer = setTimeout(() => {
+    terminateAllProcessesAndExit('Last OpenTranslator page closed');
+  }, lastExpiry - now + PAGE_RELOAD_GRACE_MS);
+  pageShutdownTimer.unref();
+}
 
 function logInternal(level, msg) {
   if (typeof global.log === 'function') {
@@ -75,6 +97,10 @@ function terminateAllProcessesAndExit(reason) {
 // registrado em server.js. Aqui nao ha mais listener concorrente (C8).
 
 const server = http.createServer((req, res) => {
+  // UI scripts are local files. Block injected inline/eval code and framing
+  // without restricting the existing inline styles or local game hooks.
+  res.setHeader('Content-Security-Policy', "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  res.setHeader('X-Frame-Options', 'DENY');
   if (require('../core/shutdownCoordinator').isShuttingDown()) {
     res.writeHead(503, { 'Content-Type': 'application/json', Connection: 'close' });
     res.end(JSON.stringify({ ok: false, error: 'Aplicacao encerrando' }));
@@ -89,6 +115,8 @@ const server = http.createServer((req, res) => {
     return;
   }
   const pathname = parsedUrl.pathname;
+  const pageId = parsedUrl.searchParams.get('page');
+  const hasPageId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(pageId || '');
 
   // ------------------------------------------------------------------ //
   // C6 — Preflight. Responde 204 somente para origem loopback.
@@ -125,6 +153,10 @@ const server = http.createServer((req, res) => {
     }
     global.lastClientHeartbeat = Date.now();
     global.hasHadClient = true;
+    if (pathname === '/api/ping' && hasPageId && !closedPages.has(pageId)) {
+      activePages.set(pageId, Date.now() + PAGE_LEASE_MS);
+      trackPageShutdown();
+    }
     const headers = {
       'Content-Type': 'application/json',
       'Cache-Control': 'no-store',
@@ -169,6 +201,14 @@ const server = http.createServer((req, res) => {
       terminateAllProcessesAndExit('Encerramento explicito pelo launcher');
       return;
     }
+    if (hasPageId) {
+      if (activePages.delete(pageId)) {
+        closedPages.set(pageId, Date.now() + PAGE_LEASE_MS);
+        trackPageShutdown();
+      }
+      return;
+    }
+    if (pageShutdownTimer) return;
     // Tolerancia para nao fechar ao dar F5: se um heartbeat chegar em ate
     // 2500ms, o encerramento e cancelado.
     const shutdownRequestedAt = Date.now();

@@ -143,16 +143,15 @@ async function applyTransaction(args) {
   } = args;
 
   const startedAt = Date.now();
-  const tx = { id: null, backupDir: null, files: [] };
+  const tx = { id: null, backupDir: null, files: [], originalHashes: Object.create(null) };
 
   // ------------------------------------------------------------------
   // 1. BACKUP verificado ANTES de escrever.
   // ------------------------------------------------------------------
   if (!skipBackup) {
     const backupRoot = args.backupDir
-      || path.join(gameDir, '.ot_tx_backup');
+      || path.join(gameDir, '.ot_tx_backup', crypto.randomUUID());
     try {
-      if (!fs.existsSync(backupRoot)) fs.mkdirSync(backupRoot, { recursive: true });
       // Backup dos arquivos que o adapter vai tocar.
       // Sem lista explícita de arquivos, não há como saber o que copiar:
       // nesse caso o backup é declarado INCOMPLETO, não "feito".
@@ -175,8 +174,20 @@ async function applyTransaction(args) {
         };
       }
 
-      tx.files = filesToBackup.slice();
-      const originalHashes = Object.create(null);
+      const { resolveInsideRoot } = require('./applyContract');
+      if (!args.backupDir && !resolveInsideRoot(gameDir, path.relative(gameDir, backupRoot))) {
+        throw new Error('Backup directory escapes the game.');
+      }
+      tx.files = filesToBackup.map(file => {
+        if (typeof file !== 'string' || !file || path.posix.isAbsolute(file) ||
+            /^[A-Za-z]:/.test(file) || file.split(/[\\/]/).includes('..') ||
+            !resolveInsideRoot(gameDir, file) || !resolveInsideRoot(backupRoot, file)) {
+          throw new Error('Invalid path in the transaction backup plan.');
+        }
+        return file.replace(/\\/g, '/');
+      });
+      if (!fs.existsSync(backupRoot)) fs.mkdirSync(backupRoot, { recursive: true });
+      const originalHashes = tx.originalHashes;
       for (const rel of tx.files) {
         const src = path.join(gameDir, rel);
         const dst = path.join(backupRoot, rel);
@@ -256,7 +267,7 @@ async function applyTransaction(args) {
   try {
     applyResult = await adapter.apply(gameDir, texts, translations, options);
   } catch (e) {
-    const rb = await rollback(gameDir, options, tx, adapter);
+    const rb = await recoverTransaction(gameDir, options, tx, adapter, journal);
     return {
       status: rb.clean ? STATUS.FAILED_ROLLED_BACK : STATUS.FAILED_ROLLBACK_UNCONFIRMED,
       committed: false,
@@ -274,8 +285,7 @@ async function applyTransaction(args) {
   if (!applyResult || applyResult.success !== true) {
     const detail = (applyResult && (applyResult.error || applyResult.reason))
       || 'adapter não confirmou sucesso';
-    const rb = await rollback(gameDir, options, tx, adapter);
-    try { journal.setRolledBack(tx.id); } catch (e) { /* journal é secundário aqui */ }
+    const rb = await recoverTransaction(gameDir, options, tx, adapter, journal);
     return {
       status: rb.clean ? STATUS.FAILED_ROLLED_BACK : STATUS.FAILED_ROLLBACK_UNCONFIRMED,
       committed: false,
@@ -313,8 +323,7 @@ async function applyTransaction(args) {
   }
 
   if (!vres.verified) {
-    const rb = await rollback(gameDir, options, tx, adapter);
-    try { journal.setRolledBack(tx.id); } catch (e) { /* ignore */ }
+    const rb = await recoverTransaction(gameDir, options, tx, adapter, journal);
     return {
       status: rb.clean ? STATUS.FAILED_ROLLED_BACK : STATUS.FAILED_ROLLBACK_UNCONFIRMED,
       committed: false,
@@ -383,6 +392,27 @@ async function applyTransaction(args) {
  * possivelmente parcial com o jogo intacto. Divergencia de nome de campo
  * entre escritor e leitor e um falso negativo silencioso.
  */
+async function recoverTransaction(gameDir, options, tx, adapter, journal) {
+  const result = await rollback(gameDir, options, tx, adapter);
+  if (!result.clean) return result;
+  const { resolveInsideRoot } = require('./applyContract');
+  const mismatches = tx.files.filter(relative => {
+    const target = path.join(gameDir, relative);
+    if (!resolveInsideRoot(gameDir, relative)) return true;
+    const expected = tx.originalHashes[relative];
+    if (expected) return hashFile(target) !== expected;
+    return fs.existsSync(target);
+  });
+  if (mismatches.length) return { ...result, ok: false, clean: false,
+    detail: 'Restored files do not match the transaction snapshot.', mismatches };
+  try {
+    journal.setRolledBack(tx.id);
+  } catch (error) {
+    return { ...result, journalWarning: error.message };
+  }
+  return result;
+}
+
 async function rollback(gameDir, options, tx, adapter) {
   const done = (extra) => ({ attempted: true, ok: true, clean: true, ...extra });
   const unconfirmed = (extra) => ({
@@ -407,12 +437,14 @@ async function rollback(gameDir, options, tx, adapter) {
   }
   // 2. Sem adapter: restaura do backup que nos mesmos fizemos, por hash.
   if (tx.backupDir) {
+    const { resolveInsideRoot } = require('./applyContract');
     const results = { restored: 0, failed: [] };
     for (const rel of tx.files) {
       const src = path.join(tx.backupDir, rel);
       const dst = path.join(gameDir, rel);
       try {
-        if (!fs.existsSync(src)) { results.failed.push(rel); continue; }
+        if (!resolveInsideRoot(tx.backupDir, rel) || !resolveInsideRoot(gameDir, rel) ||
+            !fs.existsSync(src)) { results.failed.push(rel); continue; }
         fs.mkdirSync(path.dirname(dst), { recursive: true });
         fs.copyFileSync(src, dst);
         // Confere por hash: restaurar nao e o mesmo que restaurar o certo.

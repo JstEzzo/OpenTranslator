@@ -1,0 +1,12 @@
+#tb-im { overflow: auto; padding: 20px; }
+.image-tools, .image-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.image-tools input[type=text] { flex: 1; min-width: 240px; }
+.image-frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.image-frames:has(#imagePreviousFigure:not([hidden])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.image-frame { position: relative; overflow: auto; max-height: 48vh; border: 1px solid #60636c; background: #1a1b20; }
+.image-outline { position: absolute; outline: 2px solid #45d5ff; pointer-events: none; }
+.image-frame img { display: block; max-width: none; }
+.image-region { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.image-region input { min-width: 130px; }
+.image-region input[type=checkbox] { min-width: auto; }
+.image-list { min-width: min(100%, 340px); max-width: 100%; }

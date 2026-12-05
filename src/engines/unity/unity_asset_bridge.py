@@ -4,6 +4,7 @@ import json
 import csv
 import io
 import argparse
+import re
 
 # Force UTF-8 on Windows stdout/stderr
 if sys.platform == "win32":
@@ -60,6 +61,8 @@ def extract_from_game(game_dir, source_language="auto"):
     visited_ids = set()
     asset_files = []
     failed_assets = []
+    ui_reader = None
+    unsupported_bundles = []
 
     # 1. Resolve Data directory
     data_dir = None
@@ -72,20 +75,41 @@ def extract_from_game(game_dir, source_language="auto"):
     # 2. Extract from UnityPy Serialized Assets
     if UNITYPY_AVAILABLE and data_dir and os.path.exists(data_dir):
         import unity_i2
-        asset_files = [f for f in os.listdir(data_dir) if f.endswith(".assets") and not f.startswith(".")]
+        import unity_utage
+        from unity_ui import UIReader
+        ui_reader = UIReader(game_dir)
+        for directory, folders, files in os.walk(data_dir, followlinks=False):
+            folders[:] = [folder for folder in folders if not folder.startswith(".")
+                          and not os.path.islink(os.path.join(directory, folder))
+                          and not getattr(os.path, "isjunction", lambda _: False)(os.path.join(directory, folder))]
+            for filename in files:
+                if filename.startswith("."):
+                    continue
+                full_path = os.path.join(directory, filename)
+                if filename.lower().endswith(('.bundle', '.unity3d')):
+                    unsupported_bundles.append(os.path.relpath(full_path, game_dir).replace("\\", "/"))
+                if not os.path.islink(full_path) and (
+                        filename.lower().endswith(".assets") or re.fullmatch(r"level\d+", filename, re.I)):
+                    asset_files.append(os.path.relpath(full_path, data_dir))
+        asset_files.sort()
         localized = []
+        ui_texts = []
         for asset in asset_files:
             filename = os.path.join(data_dir, asset)
             try:
                 env = UnityPy.load(filename)
             except Exception:
+                failed_assets.append(os.path.relpath(filename, game_dir).replace("\\", "/"))
                 continue
             try:
-                localized.extend(unity_i2.extract(env, os.path.relpath(filename, game_dir).replace("\\", "/"), source_language))
+                relative = os.path.relpath(filename, game_dir).replace("\\", "/")
+                ui_texts.extend(ui_reader.extract(filename, relative))
+                localized.extend(unity_i2.extract(env, relative, source_language))
+                localized.extend(unity_utage.extract(env, relative, source_language))
             except (ValueError, UnicodeError) as error:
-                return {"success": False, "error": f"Unsupported I2 localization table in {asset}: {error}"}
-        if localized:
-            return {"success": True, "texts": localized, "count": len(localized)}
+                return {"success": False, "error": f"Unsupported serialized localization table in {asset}: {error}"}
+        texts.extend(localized)
+        texts.extend(ui_texts)
         for af in asset_files:
             af_path = os.path.join(data_dir, af)
             rel_file = os.path.relpath(af_path, game_dir).replace("\\", "/")
@@ -263,6 +287,10 @@ def extract_from_game(game_dir, source_language="auto"):
         try:
             for ent in os.listdir(sp):
                 if ent.lower().endswith((".txt", ".csv", ".json", ".tsv")) and not ent.startswith("."):
+                    stem = os.path.splitext(ent)[0].casefold()
+                    if (re.match(r'^(readme|license|licence|changelog|changes|instructions)(?:[._ -]|$)', stem)
+                            or stem in ('はじめに', '変更履歴', '更新履歴', 'セーブデータの移動方法')):
+                        continue
                     if any(k in ent.lower() for k in ["unityservices", "buildinfo", "performance"]):
                         continue
                     full_p = os.path.join(sp, ent)
@@ -326,6 +354,10 @@ def extract_from_game(game_dir, source_language="auto"):
             "unityPyAvailable": UNITYPY_AVAILABLE,
             "serializedFilesScanned": len(asset_files),
             "failedAssets": failed_assets,
+            "unsupportedBundles": unsupported_bundles,
+            "unreadableUIObjects": ui_reader.failures if ui_reader else [],
+            "unhandledScriptTypes": sorted(ui_reader.unsupported_scripts) if ui_reader else [],
+            "typeTreeGeneratorError": ui_reader.generator_error if ui_reader else None,
             "hasStreamingAssets": bool(data_dir and os.path.isdir(os.path.join(data_dir, "StreamingAssets")))
         }
     }
@@ -348,81 +380,39 @@ def inject_into_game(game_dir, payload_file):
             items_by_file.setdefault(f, []).append(item)
 
     # 1. Inject into UnityPy .assets
+    families = [
+        {'unity_i2', 'unity_utage', 'unity_ui'},
+        {'csv_cell', 'json_field', 'text_line'},
+        {'autotranslator'}
+    ]
+    for relative, items in items_by_file.items():
+        resolved = os.path.abspath(os.path.join(game_dir, relative))
+        if (os.path.commonpath([os.path.abspath(game_dir), resolved]) != os.path.abspath(game_dir)
+                or os.path.normcase(os.path.realpath(resolved)) != os.path.normcase(resolved)
+                or not any({item.get('format') for item in items} <= family for family in families)):
+            return {'success': False, 'count': 0, 'modifiedFiles': [],
+                    'error': 'Unsupported Unity resource format or package path'}
     for rel_file, file_items in items_by_file.items():
         full_path = os.path.join(game_dir, rel_file)
         if not os.path.exists(full_path):
             continue
 
-        if UNITYPY_AVAILABLE and all(item.get("format") == "unity_i2" for item in file_items):
+        if UNITYPY_AVAILABLE and all(item.get("format") in ("unity_i2", "unity_utage", "unity_ui") for item in file_items):
             import unity_i2
-            injected_count += unity_i2.inject(full_path, file_items)
+            from unity_ui import UIReader
+            ui_items = [item for item in file_items if item.get("format") == "unity_ui"]
+            localized_items = [item for item in file_items if item.get("format") != "unity_ui"]
+            if ui_items:
+                injected_count += UIReader(game_dir).inject(full_path, ui_items)
+            if localized_items:
+                injected_count += unity_i2.inject(full_path, localized_items)
             modified_files.add(full_path)
             continue
 
-        if rel_file.endswith(".assets") and UNITYPY_AVAILABLE:
-            try:
-                env = UnityPy.load(full_path)
-                asset_modified = False
-
-                # Group by pathId
-                by_path_id = {}
-                for it in file_items:
-                    pid = it.get("pathId")
-                    if pid is not None:
-                        by_path_id.setdefault(pid, []).append(it)
-
-                for obj in env.objects:
-                    if obj.path_id in by_path_id:
-                        data = obj.read()
-                        raw = getattr(data, "m_Script", getattr(data, "script", b""))
-                        text = raw if isinstance(raw, str) else raw.decode("utf-8", errors="ignore")
-                        items = by_path_id[obj.path_id]
-                        fmt = items[0].get("format")
-
-                        if fmt == "csv_cell":
-                            first_line = text.split("\n", 1)[0]
-                            delimiter = "\t" if "\t" in first_line and "," not in first_line else ","
-                            rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
-                            for it in items:
-                                r_idx = it.get("rowIndex")
-                                c_idx = it.get("colIndex")
-                                trans = it.get("translation")
-                                if r_idx is not None and c_idx is not None and trans:
-                                    if r_idx < len(rows) and c_idx < len(rows[r_idx]):
-                                        rows[r_idx][c_idx] = trans
-                                        injected_count += 1
-                                        asset_modified = True
-                            out_io = io.StringIO()
-                            writer = csv.writer(out_io, delimiter=delimiter, lineterminator="\r\n")
-                            writer.writerows(rows)
-                            new_text = out_io.getvalue()
-                            data.m_Script = new_text.encode("utf-8") if isinstance(raw, bytes) else new_text
-                            data.save()
-
-                        elif fmt == "text_line":
-                            lines = text.split("\n")
-                            for it in items:
-                                l_idx = it.get("line")
-                                trans = it.get("translation")
-                                if l_idx is not None and trans and 1 <= l_idx <= len(lines):
-                                    orig = it.get("original")
-                                    if orig in lines[l_idx-1]:
-                                        lines[l_idx-1] = lines[l_idx-1].replace(orig, trans)
-                                    else:
-                                        lines[l_idx-1] = trans
-                                    injected_count += 1
-                                    asset_modified = True
-                            new_text = "\n".join(lines)
-                            data.m_Script = new_text.encode("utf-8") if isinstance(raw, bytes) else new_text
-                            data.save()
-
-                if asset_modified:
-                    out_bytes = env.file.save()
-                    with open(full_path, "wb") as out_fp:
-                        out_fp.write(out_bytes)
-                    modified_files.add(full_path)
-            except Exception as e:
-                pass
+        if all(item.get("format") in ("csv_cell", "json_field", "text_line") for item in file_items):
+            from unity_text_asset import inject_file
+            injected_count += inject_file(full_path, file_items)
+            modified_files.add(full_path)
 
         elif rel_file.endswith(".txt") and "AutoTranslator" in rel_file:
             # AutoTranslator dictionary
@@ -446,7 +436,7 @@ def inject_into_game(game_dir, payload_file):
                 pass
 
     return {
-        "success": True,
+        "success": injected_count == sum(len(items) for items in items_by_file.values()),
         "count": injected_count,
         "modifiedFiles": list(modified_files)
     }

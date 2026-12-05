@@ -30,4 +30,43 @@ updated,_=i2.parse(patched,0)
 assert [field[0] for field in updated[0][2]]==['こんにちは','Olá, viajante!']
 try:i2.parse(raw[:-2],0);raise AssertionError('Truncated I2 table accepted')
 except ValueError:pass
-print('pass=8 fail=0')
+sys.modules['unity_i2']=i2
+spec=importlib.util.spec_from_file_location('unity_utage',i2_file.with_name('unity_utage.py'))
+utage=importlib.util.module_from_spec(spec);spec.loader.exec_module(utage)
+def row(index,cells,comment=0):
+ return number(index)+number(len(cells))+b''.join(map(text,cells))+number(0)+number(comment)
+book=(number(0)+number(1)+number(3)+
+      row(0,['Command','Arg1','Text','English','Voice'])+
+      row(1,['Talk','avatar_key','おはよう','Good morning','voice/hello'])+
+      row(2,['Talk','avatar_key','内部','Hidden comment','voice/comment'],1)+
+      text('another-game-scene')+number(1)+number(0)*4)
+sheets=utage.parse(book,0)
+assert utage.dialogue_columns(sheets[0])=={2:'auto',3:'en'}
+item={'sheetIndex':0,'rowIndex':1,'colIndex':3,'context':'another-game-scene'}
+value,start,end=utage.fields(sheets,item)
+assert value=='Good morning'
+changed=utage.parse(book[:start]+text('Bom dia')+book[end:],0)
+assert [cell[0] for cell in changed[0][3][1][1]]==['Talk','avatar_key','おはよう','Bom dia','voice/hello']
+for invalid in [dict(item,colIndex=1),dict(item,rowIndex=2)]:
+ try:utage.fields(sheets,invalid);raise AssertionError('Technical or commented Utage field accepted')
+ except ValueError:pass
+spec=importlib.util.spec_from_file_location('unity_text_asset',i2_file.with_name('unity_text_asset.py'))
+text_asset=importlib.util.module_from_spec(spec);spec.loader.exec_module(text_asset)
+edit=text_asset.edit_text
+assert edit('{\n"dialogue":[{"text":"Hello"}],"code":"LoadScene"}', [{
+ 'format':'json_field','keyPath':'dialogue[0].text','original':'Hello','translation':'Olá'
+}]).count('LoadScene') == 1
+assert 'Olá' in edit('key,text\r\nintro,"Hello, traveler"\r\n', [{
+ 'format':'csv_cell','rowIndex':1,'colIndex':1,'original':'Hello, traveler','translation':'Olá, viajante'
+}])
+assert edit('  Hello \r\nUnchanged\n',[{
+ 'format':'text_line','line':1,'original':'Hello','translation':'Olá'
+}]) == '  Olá \r\nUnchanged\n'
+for content,item in [
+ ('Changed',{'format':'text_line','line':1,'original':'Hello','translation':'Olá'}),
+ ('key,text\nid,Changed',{'format':'csv_cell','rowIndex':1,'colIndex':1,'original':'Hello','translation':'Olá'}),
+ ('{"text":"Changed"}',{'format':'json_field','keyPath':'text','original':'Hello','translation':'Olá'}),
+]:
+ try:edit(content,[item]);raise AssertionError('Stale Unity text accepted')
+ except ValueError:pass
+print('pass=17 fail=0')

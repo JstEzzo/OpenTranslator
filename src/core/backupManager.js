@@ -14,9 +14,65 @@ const path = require("path");
 const crypto = require("crypto");
 const { PartialReport } = require('../core/partialApply');
 
+function unlinkedPath(root, relative) {
+  if (typeof relative !== 'string' || !relative || path.posix.isAbsolute(relative) ||
+      path.win32.isAbsolute(relative) || relative.includes(':')) throw new Error('Invalid backup path');
+  const parts = relative.split(/[\\/]/);
+  if (parts.some(part => !part || part === '.' || part === '..')) throw new Error('Invalid backup path segment');
+  let cursor = fs.realpathSync(root);
+  for (const part of parts) {
+    cursor = path.join(cursor, part);
+    let stat;
+    try { stat = fs.lstatSync(cursor); }
+    catch (error) {
+      if (error.code === 'ENOENT') continue;
+      throw error;
+    }
+    if (stat.isSymbolicLink()) throw new Error('Linked backup path is not supported: ' + relative);
+  }
+  return cursor;
+}
+
 class BackupManager {
   constructor(options = {}) {
     this.backupDirName = options.backupDirName || ".opent_backup";
+  }
+
+  listSessions(gameDir) {
+    const root = path.join(gameDir, this.backupDirName);
+    const sessions = path.join(root, 'sessions');
+    if (!fs.existsSync(sessions)) return [];
+    if (fs.lstatSync(root).isSymbolicLink() || fs.lstatSync(sessions).isSymbolicLink()) return [];
+    const normalized = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
+    const found = [];
+    for (const directory of fs.readdirSync(sessions, { withFileTypes: true })) {
+      if (!directory.isDirectory() || directory.isSymbolicLink()) continue;
+      const manifest = path.join(sessions, directory.name, 'metadata.json');
+      try {
+        const info = fs.lstatSync(manifest);
+        if (!info.isFile() || info.isSymbolicLink() || info.size > 4 * 1024 * 1024) continue;
+        const metadata = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+        if (metadata.sessionId !== directory.name || typeof metadata.gamePath !== 'string' ||
+            normalized(metadata.gamePath) !== normalized(gameDir) || !Array.isArray(metadata.files)) continue;
+        const files = metadata.files.map(file => file?.relPath);
+        const createdFiles = metadata.createdFiles || [];
+        if (!Array.isArray(createdFiles) || [...files, ...createdFiles].some(file =>
+          typeof file !== 'string' || !file || path.isAbsolute(file) || /(^|[\\/])\.\.([\\/]|$)/.test(file))) continue;
+        if (!files.length && !createdFiles.length) continue;
+        found.push({
+          sessionId: directory.name,
+          engine: typeof metadata.engine === 'string' ? metadata.engine : 'unknown',
+          createdAt: typeof metadata.createdAt === 'string' ? metadata.createdAt : '',
+          fileCount: files.length,
+          createdFileCount: createdFiles.length,
+          files: files.slice(0, 100),
+          createdFiles: createdFiles.slice(0, 100)
+        });
+      } catch (error) {
+        if (global.log) global.log('warn', `Backup session ${directory.name} could not be listed: ${error.message}`);
+      }
+    }
+    return found.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   /**
@@ -211,44 +267,40 @@ class BackupManager {
       const rootBackupDir = path.join(gameDir, this.backupDirName);
       const sessionBackupDir = path.join(rootBackupDir, "sessions", sessionId);
       const originalFilesDir = path.join(sessionBackupDir, "original");
+      unlinkedPath(gameDir, path.relative(gameDir, originalFilesDir));
       if (fs.existsSync(path.join(sessionBackupDir, 'metadata.json'))) throw new Error('Backup session already exists; restore or retain it before starting another write');
       const createdFiles = (sessionInfo.createdFiles || []).map(relative => {
-        if (typeof relative !== 'string' || !relative || path.isAbsolute(relative) || /(^|[\\/])\.\.([\\/]|$)/.test(relative)) throw new Error('Invalid created-file path');
-        if (fs.existsSync(path.resolve(gameDir, relative))) throw new Error('A planned new file already exists: ' + relative);
+        if (fs.existsSync(unlinkedPath(gameDir, relative))) throw new Error('A planned new file already exists: ' + relative);
         return relative.replace(/\\/g, '/');
       });
-
-      if (!fs.existsSync(originalFilesDir)) {
-        fs.mkdirSync(originalFilesDir, { recursive: true });
-      }
+      const paths = filesToBackup.map(srcPath => {
+        const relPath = path.relative(gameDir, srcPath).replace(/\\/g, "/");
+        const source = unlinkedPath(gameDir, relPath);
+        if (!fs.existsSync(source)) throw new Error('A requested backup source is missing: ' + relPath);
+        if (!fs.statSync(source).isFile()) throw new Error('Backup source must be a regular file');
+        return { source, relPath };
+      });
+      fs.mkdirSync(path.dirname(sessionBackupDir), { recursive: true });
+      fs.mkdirSync(sessionBackupDir);
+      fs.mkdirSync(originalFilesDir);
 
       const fileRecords = [];
-      let count = 0;
-
-      for (const srcPath of filesToBackup) {
-        if (!fs.existsSync(srcPath)) throw new Error('A requested backup source is missing: ' + srcPath);
-
-        const relPath = path.relative(gameDir, srcPath).replace(/\\/g, "/");
-        if (relPath === '..' || relPath.startsWith('../') || path.isAbsolute(relPath)) throw new Error('Backup source is outside the game directory');
+      for (const { source, relPath } of paths) {
         const destPath = path.join(originalFilesDir, relPath);
         const destDir = path.dirname(destPath);
-
-        if (fs.lstatSync(srcPath).isSymbolicLink() || !fs.statSync(srcPath).isFile()) throw new Error('Backup source must be a regular file');
         if (!fs.existsSync(destDir)) {
           fs.mkdirSync(destDir, { recursive: true });
         }
-
-        fs.copyFileSync(srcPath, destPath);
-
-        const sha256 = this.getFileHash(srcPath);
+        unlinkedPath(gameDir, path.relative(gameDir, destPath));
+        fs.copyFileSync(source, destPath, fs.constants.COPYFILE_EXCL);
+        const sha256 = this.getFileHash(source);
         if (!sha256 || this.getFileHash(destPath) !== sha256) throw new Error('Backup copy hash mismatch: ' + relPath);
-        const stat = fs.statSync(srcPath);
+        const stat = fs.statSync(source);
         fileRecords.push({
           relPath,
           sha256,
           size: stat.size
         });
-        count++;
       }
 
       const metadata = {
@@ -265,7 +317,9 @@ class BackupManager {
       };
 
       const metaPath = path.join(sessionBackupDir, "metadata.json");
-      fs.writeFileSync(metaPath, JSON.stringify(metadata, null, 2), "utf8");
+      const metadataTemp = metaPath + '.pending';
+      fs.writeFileSync(metadataTemp, JSON.stringify(metadata, null, 2), { encoding: 'utf8', flag: 'wx' });
+      fs.renameSync(metadataTemp, metaPath);
 
       return {
         success: true,
@@ -273,7 +327,7 @@ class BackupManager {
         sessionId,
         transactionId,
         sessionBackupDir,
-        count
+        count: fileRecords.length
       };
     } catch (e) {
       return {
@@ -298,6 +352,7 @@ class BackupManager {
     try {
       const rootBackupDir = path.join(gameDir, this.backupDirName);
       const sessionsDir = path.join(rootBackupDir, "sessions");
+      unlinkedPath(gameDir, path.relative(gameDir, sessionsDir));
       const hasIdentity = Boolean(sessionRef.sessionId || sessionRef.backupId || sessionRef.transactionId);
 
       let targetSessionDir = null;
@@ -367,6 +422,7 @@ class BackupManager {
       }
 
       const metaPath = path.join(targetSessionDir, "metadata.json");
+      unlinkedPath(gameDir, path.relative(gameDir, metaPath));
       const metadata = JSON.parse(fs.readFileSync(metaPath, "utf8"));
       const originalFilesDir = path.join(targetSessionDir, "original");
       if (!Array.isArray(metadata.files)) throw new Error('Invalid backup file manifest');
@@ -423,16 +479,27 @@ class BackupManager {
       const restoredFiles = [];
 
       for (const { rec, backupFilePath, targetFilePath } of plan) {
+        let staged;
+        let stageWritten = false;
         try {
           const targetDir = path.dirname(targetFilePath);
           if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true });
-          fs.copyFileSync(backupFilePath, targetFilePath);
+          staged = path.join(targetDir, '.opent-restore-' + crypto.randomUUID());
+          unlinkedPath(gameDir, path.relative(gameDir, staged));
+          fs.copyFileSync(backupFilePath, staged, fs.constants.COPYFILE_EXCL);
+          stageWritten = true;
+          if (this.getFileHash(staged) !== rec.sha256.toLowerCase()) throw new Error('Staged restore hash mismatch');
+          unlinkedPath(gameDir, rec.relPath);
+          fs.renameSync(staged, targetFilePath);
+          stageWritten = false;
           if (this.getFileHash(targetFilePath) !== rec.sha256.toLowerCase()) throw new Error('Restored file hash mismatch');
           restoredCount++;
           restoredFiles.push(rec.relPath);
           accApply.ok();
         } catch (error) {
           accApply.fail(rec.relPath, error);
+        } finally {
+          if (stageWritten) fs.unlinkSync(staged);
         }
       }
       if (accApply.failed) return accApply.report({ restoredCount, restoredFiles, isPerfectRestore: false, backupRetained: true });

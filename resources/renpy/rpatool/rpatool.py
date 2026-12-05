@@ -8,6 +8,8 @@ import codecs
 import pickle
 import errno
 import random
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from safe_archive import load_archive_index, archive_output
 try:
     import pickle5 as pickle
 except:
@@ -38,7 +40,7 @@ if sys.version_info[0] >= 3:
 
     def _unpickle(data):
         # Specify latin1 encoding to prevent raw byte values from causing an ASCII decode error.
-        return pickle.loads(data, encoding='latin1')
+        return load_archive_index(data)
 elif sys.version_info[0] == 2:
     def _unicode(text):
         if isinstance(text, unicode):
@@ -52,7 +54,7 @@ elif sys.version_info[0] == 2:
         return data
 
     def _unpickle(data):
-        return pickle.loads(data)
+        return load_archive_index(data)
 
 class RenPyArchive:
     file = None
@@ -220,7 +222,7 @@ class RenPyArchive:
                     chosen = self._deobfuscate(obfuscated_indexes, self.key)
                 indexes = chosen
         else:
-            indexes = pickle.loads(codecs.decode(self.handle.read(), 'zlib'))
+            indexes = load_archive_index(codecs.decode(self.handle.read(), 'zlib'))
 
         return indexes
 
@@ -532,10 +534,11 @@ if __name__ == "__main__":
                 contents = archive.read(filename)
 
                 # Create output directory for file if not present.
-                if not os.path.exists(os.path.dirname(os.path.join(output, outfile))):
-                    os.makedirs(os.path.dirname(os.path.join(output, outfile)))
+                destination = archive_output(output, outfile)
+                if not os.path.exists(os.path.dirname(destination)):
+                    os.makedirs(os.path.dirname(destination))
 
-                with open(os.path.join(output, outfile), 'wb') as file:
+                with open(destination, 'wb') as file:
                     file.write(contents)
             except Exception as e:
                 print('Could not extract file {0} from archive: {1}'.format(filename, e), file=sys.stderr)

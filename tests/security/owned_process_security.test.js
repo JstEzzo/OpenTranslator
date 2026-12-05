@@ -201,9 +201,8 @@ async function main() {
     assert(!/['"]\/IM['"]/.test(code),
       'nao pode passar /IM como argumento isolado');
 
-    // Toda invocacao de taskkill deve ser por PID.
+    // Any remaining taskkill call must be PID-only. Windows now uses a kernel handle.
     const invocations = code.match(/spawnSync\(\s*['"]taskkill['"][\s\S]{0,220}?\)/g) || [];
-    assert(invocations.length > 0, 'deve haver ao menos uma invocacao de taskkill');
     for (const inv of invocations) {
       assert(inv.includes("'/PID'") || inv.includes('"/PID"'),
         `taskkill deve usar /PID, encontrado: ${inv.slice(0, 160)}`);
@@ -288,6 +287,7 @@ async function main() {
     const r3 = new OwnedProcessRegistry();
     const a = spawnLiveNode();
     const b = spawnLiveNode();
+    const external = spawnLiveNode();
     await sleep(300);
     r3.register(a, { executable: process.execPath, sessionId: 'S1' });
     r3.register(b, { executable: process.execPath, sessionId: 'S2' });
@@ -295,8 +295,42 @@ async function main() {
     assert.strictEqual(rep.stoppedCount, 1);
     assert.strictEqual(r3.isOwned(a.pid), false, 'S1 deve estar parado');
     assert.strictEqual(r3.isOwned(b.pid), true, 'S2 deve continuar vivo');
+    assert.equal((await waitAlive(b.pid, 1)).alive, true);
+    assert.equal((await waitAlive(external.pid, 1)).alive, true);
+    assert.equal(r3.stopSession(null).reason, 'SESSION_REQUIRED');
     r3.shutdownAll('cleanup');
+    external.kill('SIGKILL');
     await sleep(300);
+  });
+
+  await test('Windows validates identity again on the termination handle and retains failures', async () => {
+    if (process.platform !== 'win32') return;
+    const child = spawnLiveNode();
+    const registry = new OwnedProcessRegistry();
+    const verify = registry.verifyPidIntegrity.bind(registry);
+    try {
+      registry.register(child, { executable: process.execPath, sessionId: 'race' });
+      assert.equal(verify(child.pid).safe, true);
+      registry.verifyPidIntegrity = pid => {
+        const result = verify(pid);
+        return { ...result, record: { ...result.record, startTime: String(BigInt(result.record.startTime) + 1n) } };
+      };
+      const mismatch = registry.stopSession('race');
+      assert.equal(mismatch.blocked[0].reason, 'PROCESS_IDENTITY_CHANGED');
+      assert.equal(verify(child.pid).safe, true);
+      registry.verifyPidIntegrity = pid => {
+        const result = verify(pid);
+        return { ...result, record: { ...result.record, startTime: 'invalid-ticks' } };
+      };
+      const failed = registry.stopSession('race');
+      assert.equal(failed.blocked[0].reason, 'KILL_FAILED');
+      assert(failed.blocked[0].error);
+      assert.equal(registry.isOwned(child.pid), true);
+      assert.equal(verify(child.pid).safe, true);
+    } finally {
+      registry.unregister(child.pid);
+      child.kill('SIGKILL');
+    }
   });
 
   await test('X3 registro NAO e serializado com handle childProcess', async () => {

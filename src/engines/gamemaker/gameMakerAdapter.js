@@ -253,7 +253,7 @@ class GameMakerAdapter extends BaseEngineAdapter {
         } catch (e) {
           // FASE 9 / PASSO 57 — a falha deixou de ser silenciosa.
           // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
-          accApply.fail(filePath, e);
+          accApply.fail(fullPath, e);
         }
       }
     }

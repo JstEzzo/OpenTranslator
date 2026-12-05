@@ -181,19 +181,29 @@ class EngineDetector {
     // 2. DETECÇÃO RPG MAKER MV / MZ (NW.js / HTML5)
     // -------------------------------------------------------------
     const wwwDir = path.join(gameDir, "www");
+    const nwDir = path.join(gameDir, "package.nw");
+    const nwCore = ["rmmz_core.js", "rpg_core.js"].find(name =>
+      fs.existsSync(path.join(nwDir, "js", name)));
+    const contentRoot = nwCore ? nwDir : gameDir;
     const hasWwwData = fs.existsSync(path.join(wwwDir, "data", "System.json"));
-    const hasRootData = fs.existsSync(path.join(gameDir, "data", "System.json"));
-    const hasRmmzCore = fs.existsSync(path.join(gameDir, "js", "rmmz_core.js")) || fs.existsSync(path.join(wwwDir, "js", "rmmz_core.js"));
-    const hasRpgCore = fs.existsSync(path.join(gameDir, "js", "rpg_core.js")) || fs.existsSync(path.join(wwwDir, "js", "rpg_core.js"));
+    const hasRootData = fs.existsSync(path.join(contentRoot, "data", "System.json"));
+    const hasRmmzCore = fs.existsSync(path.join(contentRoot, "js", "rmmz_core.js")) || fs.existsSync(path.join(wwwDir, "js", "rmmz_core.js"));
+    const hasRpgCore = fs.existsSync(path.join(contentRoot, "js", "rpg_core.js")) || fs.existsSync(path.join(wwwDir, "js", "rpg_core.js"));
 
     if (hasWwwData || hasRootData || hasRmmzCore || hasRpgCore) {
       const isMz = hasRmmzCore || (!hasWwwData && hasRootData);
       const subType = isMz ? "RPG Maker MZ" : "RPG Maker MV";
-      evidence.push(`Estrutura de dados do ${subType} localizada (System.json / plugins.js)`);
+      if (hasWwwData || hasRootData) evidence.push(`System.json do ${subType} localizado`);
+      if (hasRmmzCore || hasRpgCore) evidence.push(`Script da engine ${subType} localizado${nwCore ? " em package.nw/js" : ""}`);
+      const packageRoot = path.basename(contentRoot).toLowerCase() === "package.nw" ? path.dirname(contentRoot) : contentRoot;
+      const protectedArchive = !hasWwwData && !hasRootData
+        && fs.existsSync(path.join(packageRoot, "game.dcp"))
+        && fs.existsSync(path.join(contentRoot, "js", "DCP_AssetProtection.bin"));
+      if (protectedArchive) warnings.push("game.dcp e DCP_AssetProtection.bin presentes. Nenhum System.json editável encontrado.");
 
       let engineVersion = "unknown";
       const coreName = isMz ? "rmmz_core.js" : "rpg_core.js";
-      for (const base of [gameDir, wwwDir]) {
+      for (const base of [contentRoot, wwwDir]) {
         try {
           const text = fs.readFileSync(path.join(base, "js", coreName), "utf8");
           const versionMatch = text.match(/RPGMAKER_VERSION\s*=\s*["']([0-9]+(?:\.[0-9]+){1,3})["']/);
@@ -203,15 +213,17 @@ class EngineDetector {
       if (!hasRmmzCore && !hasRpgCore) warnings.push("Núcleo ausente: família MV/MZ inferida pela estrutura; versão não confirmada");
       return {
         engine: isMz ? "mz" : "mv",
+        ...(nwCore ? { detectedSubdir: nwDir } : {}),
+        ...(protectedArchive ? { protectedArchive: "game.dcp" } : {}),
         engineVersion,
         architecture,
         confidence: 0.98,
         evidence,
         warnings,
         capabilities: {
-          staticFiles: true,
+          staticFiles: !protectedArchive,
           nativeLocalization: false,
-          archives: false,
+          archives: protectedArchive,
           runtimeHook: true,
           dom: true,
           frameworkState: false,
@@ -523,21 +535,26 @@ class EngineDetector {
     // -------------------------------------------------------------
     // 8A. DETECÇÃO GODOT ENGINE
     // -------------------------------------------------------------
-    const { findEmbeddedPck } = require('../engines/godot/embeddedPck');
+    const { findEmbeddedPck, findStandalonePck } = require('../engines/godot/embeddedPck');
     const embeddedGodot = fs.readdirSync(gameDir, { withFileTypes: true })
       .filter(entry => entry.isFile() && /\.exe$/i.test(entry.name))
       .map(entry => findEmbeddedPck(path.join(gameDir, entry.name))).find(Boolean);
-    const hasGodot = embeddedGodot || rootFilesLower.includes("project.godot") ||
+    const standaloneGodot = fs.readdirSync(gameDir, { withFileTypes: true })
+      .filter(entry => entry.isFile() && /\.pck$/i.test(entry.name))
+      .map(entry => findStandalonePck(path.join(gameDir, entry.name))).find(Boolean);
+    const pack = embeddedGodot || standaloneGodot;
+    const hasGodot = pack || rootFilesLower.includes("project.godot") ||
                      rootFilesLower.some(f => f.endsWith(".pck")) ||
                      rootFilesLower.some(f => f.includes("godot"));
     if (hasGodot) {
-      evidence.push(embeddedGodot ? `Embedded Godot PCK v${embeddedGodot.version} validated` :
+      evidence.push(pack ? `${embeddedGodot ? 'Embedded' : 'Standalone'} Godot PCK v${pack.version} header` :
         "Estrutura da Godot Engine identificada (project.godot / .pck)");
+      if (standaloneGodot?.encryptedDirectory) warnings.push('Godot PCK directory is encrypted.');
       return {
         engine: "godot",
-        engineVersion: embeddedGodot ? `Godot ${embeddedGodot.godotVersion}` : "Godot 3.x/4.x",
+        engineVersion: pack ? `Godot ${pack.godotVersion}` : "Godot 3.x/4.x",
         architecture,
-        confidence: 0.95,
+        confidence: pack || rootFilesLower.includes("project.godot") ? 0.95 : 0.55,
         evidence,
         warnings,
         capabilities: {
@@ -643,10 +660,14 @@ class EngineDetector {
     const hasCocos2dx = rootFilesLower.includes("cocos2d.dll") || rootFilesLower.some(f => f.includes("libcocos2d"));
     if (hasCocosCreator || hasCocos2dx) {
       const isCreator = hasCocosCreator;
+      const pixelProject = !isCreator && fs.existsSync(path.join(gameDir,'Resources/data/project.json')) &&
+        fs.existsSync(path.join(gameDir,'Resources/data/info.json'));
       evidence.push(`Estrutura do Cocos identificada (${isCreator ? "Cocos Creator" : "Cocos2d-x"})`);
+      if(pixelProject)evidence.push('Pixel Game Maker MV resource project and metadata found');
       return {
         engine: isCreator ? "cocos_creator" : "cocos2dx",
-        engineVersion: isCreator ? "Cocos Creator 2/3" : "Cocos2d-x",
+        engineVersion: isCreator ? "Cocos Creator 2/3" : pixelProject ? "Pixel Game Maker MV (resource package)" : "Cocos2d-x",
+        resourceFormat: pixelProject ? 'pixelgamemaker' : undefined,
         architecture,
         confidence: 0.93,
         evidence,

@@ -30,5 +30,38 @@ let server,pass=0;
  cb.recordError('google:gtx',Classifier.classify(null,{statusCode:429,headers:{}}));
  const d2=cb._getProviderState('google:gtx').cooldownUntil-Date.now();assert(d2>d1*1.8);pass++;
  cb.reset('google:gtx');Gateway.googleLastStart=0;await Promise.all(Array.from({length:5},()=>ProviderHttp.get({url,providerKey:'google:gtx'})));assert.strictEqual(maxActive,1);pass++;
+ cb.reset('google:gtx');
+ const captchaHeaders={};
+ cb.recordError('google:gtx',Classifier.classify(null,{statusCode:302,headers:captchaHeaders,body:'CAPTCHA'}));
+ cb.recordError('google:gtx',Classifier.classify(null,{statusCode:302,headers:captchaHeaders,body:'CAPTCHA'}));
+ assert.strictEqual(cb.getProviderHealth('google:gtx').consecutive429,1);
+ const restarted=new CB({statePath,random:()=>0});
+ assert.strictEqual(restarted.canExecute('google:gtx',{reserveProbe:false}).allowed,false);pass++;
+ const nativeTimeout=global.setTimeout;
+ try{
+  let clock=1000000;const waits=[];
+  Date.now=()=>clock;
+  global.setTimeout=(callback,delay)=>{waits.push(delay);clock+=delay;queueMicrotask(callback);};
+  cb.reset();Gateway.googleLastStart=0;Gateway.googleSpacingMs=undefined;Gateway.googleMinIntervalMs=undefined;
+  await Gateway.executeRequest('google:gtx',async()=>({status:200}),{requestCharacters:600});
+  await Gateway.executeRequest('google:mobile',async()=>({status:200}),{requestCharacters:1800});
+  await Gateway.executeRequest('google:gtx',async()=>({status:200}));
+  assert.deepStrictEqual(waits,[3000,9000]);pass++;
+  cb.recordError('google:gtx',Classifier.classify(null,{statusCode:429,headers:{}}));
+  let started=false;const before=waits.length;
+  await assert.rejects(()=>Gateway.executeRequest('google:gtx',async()=>{started=true;return{status:200};}),/CIRCUIT_BREAKER_OPEN/);
+  assert.strictEqual(started,false);assert.strictEqual(waits.length,before);pass++;
+  cb.reset();waits.length=0;Gateway.papagoLastStart=0;
+  let papagoActive=0,papagoMaximum=0;
+  await Promise.all(Array.from({length:3},()=>Gateway.executeRequest('papago',async()=>{
+   papagoActive++;papagoMaximum=Math.max(papagoMaximum,papagoActive);
+   await Promise.resolve();papagoActive--;return {status:200};
+  })));
+  assert.deepStrictEqual(waits,[1000,1000]);assert.equal(papagoMaximum,1);pass++;
+  cb.recordError('papago',Classifier.classify(null,{statusCode:429,headers:{}}));
+  const papagoWaits=waits.length;
+  await assert.rejects(()=>Gateway.executeRequest('papago',async()=>{throw Error('Must not send');}),/CIRCUIT_BREAKER_OPEN/);
+  assert.equal(waits.length,papagoWaits);pass++;
+ }finally{global.setTimeout=nativeTimeout;Date.now=originalNow;Gateway.googleSpacingMs=undefined;}
  console.log(`pass=${pass} fail=0`);
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{Date.now=originalNow;global.__openTranslatorCircuitBreaker=prior;Gateway.googleMinIntervalMs=undefined;if(server)await new Promise(resolve=>server.close(resolve));fs.rmSync(temp,{recursive:true,force:true});});

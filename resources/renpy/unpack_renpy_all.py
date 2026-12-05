@@ -21,6 +21,7 @@ import io
 import re
 import subprocess
 from shutil import copyfile
+from safe_archive import load_archive_index, archive_output
 
 # Force UTF-8 encoding for standard outputs
 if hasattr(sys.stdout, "reconfigure"):
@@ -220,19 +221,6 @@ def generate_txt_files_from_rpy(target_dir):
                         pass
     print(f"[Ren'Py Unpacker] ✓ Created {created_txt} .txt files corresponding to the scripts!")
 
-def purge_rogue_renpy_dirs(target_dir):
-    """Deletes any rogue 'renpy' directories inside game tree to prevent Python Namespace Shadowing"""
-    import shutil
-    for root, dirs, files in os.walk(target_dir, topdown=False):
-        for d in dirs:
-            if d.lower() == "renpy":
-                rogue_path = os.path.join(root, d)
-                print(f"[Ren'Py Unpacker] 🧹 Purging rogue engine folder '{rogue_path}' to prevent Namespace Shadowing...")
-                try:
-                    shutil.rmtree(rogue_path, ignore_errors=True)
-                except Exception:
-                    pass
-
 def unpack_all_rpa(game_dir, output_dir):
     """Extracts 100% of packages (.rpa, .gz) and decompiles 100% of scripts using the official unrpyc engine"""
     if not os.path.exists(game_dir):
@@ -271,7 +259,7 @@ def unpack_all_rpa(game_dir, output_dir):
                 f.seek(offset)
                 compressed_index = f.read()
                 index_data = zlib.decompress(compressed_index)
-                index = pickle.loads(index_data, encoding="latin1")
+                index = load_archive_index(index_data)
 
                 extracted_in_rpa = 0
                 for filename, d in index.items():
@@ -288,8 +276,7 @@ def unpack_all_rpa(game_dir, output_dir):
                             f.seek(file_offset)
                             content = f.read(file_length)
 
-                            clean_filename = filename.lstrip("/\\")
-                            out_file = os.path.join(output_dir, clean_filename)
+                            out_file = archive_output(output_dir, filename)
                             os.makedirs(os.path.dirname(out_file), exist_ok=True)
                             with open(out_file, "wb") as out_f:
                                 out_f.write(content)
@@ -298,15 +285,6 @@ def unpack_all_rpa(game_dir, output_dir):
                 print(f"[Universal Unpacker] ✓ Extracted {extracted_in_rpa} files from '{rpa_name}'.")
         except Exception as e:
             print(f"[Universal Unpacker] ❌ Error in '{rpa_name}': {e}")
-
-    # Anti-Namespace Shadowing: Purge extracted common engine directories inside game output
-    import shutil
-    for shadow_dir in [os.path.join(output_dir, "common"), os.path.join(output_dir, "renpy")]:
-        if os.path.exists(shadow_dir):
-            try:
-                shutil.rmtree(shadow_dir, ignore_errors=True)
-            except Exception:
-                pass
 
     # Copy loose files from the project to the destination folder
     loose_copied = copy_loose_files(game_sub_dir, output_dir)
@@ -334,10 +312,8 @@ def unpack_all_rpa(game_dir, output_dir):
     # 4. Clean watermark comments from all decompiled scripts
     strip_unrpyc_header_footer(output_dir)
 
-    # 5. Purge rogue renpy folders
-    purge_rogue_renpy_dirs(output_dir)
-
-    # 6. Generate corresponding .txt files for all .rpy and .py scripts
+    # Existing engine directories are never disposable extraction artifacts.
+    # 5. Generate corresponding .txt files for all .rpy and .py scripts
     generate_txt_files_from_rpy(output_dir)
 
     print(f"[Universal Unpacker] ✨ PROCESS COMPLETED SUCCESSFULLY! All files saved to: '{output_dir}'.")

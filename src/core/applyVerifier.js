@@ -80,6 +80,15 @@ function extractTextList(res) {
   return null;
 }
 
+function locationKey(entry) {
+  if(!entry || typeof entry!=='object' || typeof entry.file!=='string')return null;
+  const file=entry.file.replace(/\\/g,'/');
+  if(Array.isArray(entry.keys))return JSON.stringify([file,'keys',entry.keys]);
+  if(typeof entry.key==='string')return JSON.stringify([file,'key',entry.key]);
+  if(Number.isInteger(entry.line))return JSON.stringify([file,'line',entry.line]);
+  return null;
+}
+
 /** Hash curto do conjunto verificado, para rastreabilidade do certificado. */
 function evidenceHash(entries) {
   const h = crypto.createHash('sha256');
@@ -124,7 +133,7 @@ async function verifyApplied({
   // ---- Reextrai do disco. Se não conseguir, a verificação é inconclusiva. ----
   let onDisk;
   try {
-    onDisk = extractTextList(await adapter.extract(targetDir, options));
+    onDisk = extractTextList(await adapter.extract(targetDir, { ...options, verifyTargetLocale: true }));
   } catch (e) {
     report.reextractFailed = e.message;
     report.reason = `reextração falhou: ${e.message}`;
@@ -141,10 +150,13 @@ async function verifyApplied({
 
   // Corpus relido do disco, como multiconjunto para respeitar repetições.
   const diskCorpus = new Map();
+  const diskLocations=new Map();
   for (const entry of onDisk) {
     const k = normKey(visibleText(entry));
     if (!k) continue;
     diskCorpus.set(k, (diskCorpus.get(k) || 0) + 1);
+    const location=locationKey(entry);
+    if(location){if(!diskLocations.has(location))diskLocations.set(location,[]);diskLocations.get(location).push(k);}
   }
   // Consome uma ocorrência: respeita texto repetido no jogo (a mesma linha
   // pode aparecer 30 vezes e ser esperada 30 vezes).
@@ -156,6 +168,12 @@ async function verifyApplied({
 
   // ---- Confere cada tradução esperada contra o corpus relido. ----
   const pairs = [];
+  const untouched=new Map();
+  for(const entry of texts){
+    if(!entry)continue;
+    const key=normKey(visibleText(entry)),tr=translations.get(entry.id);
+    if(tr===undefined||tr===null||tr===''||normKey(tr)===key)untouched.set(key,(untouched.get(key)||0)+1);
+  }
   for (const t of texts) {
     if (!t) continue;
     const translated = translations.get(t.id);
@@ -169,14 +187,17 @@ async function verifyApplied({
     const isIdentity = wantedKey === originalKey;
 
     // 1) A tradução tem que estar lá.
-    const translatedPresent = consume(wantedKey);
+    const location=locationKey(t),located=location && diskLocations.get(location);
+    const translatedPresent = location
+      ? Boolean(located?.length===1 && located[0]===wantedKey && consume(wantedKey))
+      : consume(wantedKey);
     if (!translatedPresent) {
       report.missing++;
       if (report.missingSample.length < 20) {
         report.missingSample.push({
           original: String(visibleText(t)).slice(0, 80),
           expected: String(translated).slice(0, 80),
-          reason: 'tradução ausente na releitura do disco',
+          reason: location ? 'tradução ausente na posição original do arquivo' : 'tradução ausente na releitura do disco',
         });
       }
       pairs.push([wantedKey.slice(0, 64), 'MISSING']);
@@ -186,7 +207,7 @@ async function verifyApplied({
 
     // 2) Se era uma tradução de verdade, o original não pode continuar lá.
     //    Se estiver, o arquivo não foi reescrito neste ponto.
-    if (!isIdentity && consume(originalKey)) {
+    if (!isIdentity && !location && (diskCorpus.get(originalKey)||0)>(untouched.get(originalKey)||0) && consume(originalKey)) {
       report.stillOriginal++;
       if (report.missingSample.length < 20) {
         report.missingSample.push({

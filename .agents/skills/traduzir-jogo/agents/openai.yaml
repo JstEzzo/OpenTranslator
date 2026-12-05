@@ -1,0 +1,4 @@
+interface:
+  display_name: "Traduzir jogo"
+  short_description: "Traduzir, observar e corrigir jogos com OpenTranslator"
+  default_prompt: "Use $traduzir-jogo para traduzir, observar a execução, diagnosticar incompatibilidades e registrar correções verificadas."

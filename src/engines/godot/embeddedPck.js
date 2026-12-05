@@ -3,6 +3,23 @@
 const fs = require('fs');
 const path = require('path');
 
+function findStandalonePck(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const header = Buffer.alloc(24);
+    if (fs.readSync(fd, header, 0, 24, 0) !== 24 || header.toString('ascii', 0, 4) !== 'GDPC') return null;
+    const version = header.readUInt32LE(4);
+    const godotVersion = [8, 12, 16].map(index => header.readUInt32LE(index)).join('.');
+    const encryptedDirectory = version >= 2 && Boolean(header.readUInt32LE(20) & 1);
+    return { version, godotVersion, encryptedDirectory };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 function findEmbeddedPck(file) {
   let fd;
   try {
@@ -36,4 +53,4 @@ function listPacks(root) {
   ).map(entry => entry.name);
 }
 
-module.exports = { findEmbeddedPck, listPacks };
+module.exports = { findEmbeddedPck, findStandalonePck, listPacks };

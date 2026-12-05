@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "godot-pck4-flat-l10n-json",
+      "engine": "godot",
+      "fixtureEngineVersion": "4.7.0",
+      "platform": "win32",
+      "resource": "Unencrypted PCK v4 with a locale-named flat JSON dictionary under l10n",
+      "states": [
+        "EXTRACTABLE",
+        "APPLICABLE",
+        "DISK_VERIFIED"
+      ],
+      "conditions": [
+        "PCK standalone or embedded",
+        "Readable resource and valid entry checksum",
+        "Writable selected locale"
+      ],
+      "evidence": "tests/unit/godotPckHeader.test.js",
+      "scope": "Synthetic resources, independent embedded and standalone applications, re-extraction and stale-source rejection"
+    },
+    {
+      "id": "rpgmaker-mz181-cli-unicode",
+      "engine": "mz",
+      "fixtureEngineVersion": "1.8.1",
+      "platform": "win32",
+      "resource": "System.json gameTitle in a Unicode game directory",
+      "states": [
+        "DETECTED",
+        "EXTRACTABLE"
+      ],
+      "conditions": [
+        "RPG Maker MZ version marker and root data directory"
+      ],
+      "evidence": "tests/unit/automationCli.test.js",
+      "scope": "CLI detection and extraction of one synthetic title without modifying source"
+    },
+    {
+      "id": "rpgmaker-mv-mz-event-profile-325",
+      "engine": "rpgmaker",
+      "fixtureEngineVersion": "MV 1.6.2 / MZ 1.8.1",
+      "platform": "win32",
+      "resource": "RPG Maker event command 325 actor profile",
+      "states": [
+        "DETECTED",
+        "EXTRACTABLE",
+        "APPLICABLE",
+        "DISK_VERIFIED"
+      ],
+      "conditions": [
+        "MV www/data map event",
+        "MZ data common event",
+        "Actor ID preserved"
+      ],
+      "scope": "Synthetic extracted events, persisted translation and byte-exact recovery",
+      "evidence": "tests/unit/compatibilityRepair.test.js"
+    },
+    {
+      "id": "godot-regional-flat-json-catalog",
+      "engine": "godot",
+      "fixtureEngineVersion": "4.6.1 / 4.7.0",
+      "platform": "win32",
+      "resource": "Unencrypted PCK v3 and v4 regional flat JSON catalogs",
+      "states": [
+        "DETECTED",
+        "EXTRACTABLE",
+        "APPLICABLE",
+        "DISK_VERIFIED"
+      ],
+      "conditions": [
+        "Unique locale match, or exact locale",
+        "Flat dictionary",
+        "Preserves other catalogs"
+      ],
+      "scope": "Synthetic PCKs, locale matching, persisted translation and byte-exact recovery",
+      "evidence": "tests/unit/compatibilityRepair.test.js"
+    },
+    {
+      "id": "gdevelop-legacy-text-string",
+      "engine": "gdevelop",
+      "fixtureEngineVersion": "5 through 5.3.188",
+      "platform": "win32",
+      "resource": "Legacy GDevelop TextObject::Text string field",
+      "states": [
+        "DETECTED",
+        "EXTRACTABLE",
+        "APPLICABLE",
+        "DISK_VERIFIED"
+      ],
+      "conditions": [
+        "Global or scene-level legacy object",
+        "TextObject::Text",
+        "Modern content.text takes precedence"
+      ],
+      "scope": "Synthetic legacy TextObject shape based on upstream serializer, persisted translation and byte-exact recovery",
+      "evidence": "tests/unit/compatibilityRepair.test.js"
+    },
+    {
+      "id": "godot-regional-csv-tsv-columns",
+      "engine": "godot",
+      "fixtureEngineVersion": "4.6.1 / 4.7.0",
+      "platform": "win32",
+      "resource": "Unencrypted PCK v3 CSV and v4 TSV localized columns",
+      "states": [
+        "DETECTED",
+        "EXTRACTABLE",
+        "APPLICABLE",
+        "DISK_VERIFIED"
+      ],
+      "conditions": [
+        "Exact locale wins",
+        "Region may use a base-language column",
+        "Ambiguous base locale is rejected"
+      ],
+      "scope": "Synthetic packed CSV and TSV resources, selection, persisted translation and byte-exact recovery",
+      "evidence": "tests/unit/compatibilityRepair.test.js"
+    },
+    {
+      "id": "godot-loose-csv-column-application",
+      "engine": "godot",
+      "fixtureEngineVersion": "4.7.2",
+      "platform": "win32",
+      "resource": "Loose CSV localization tables",
+      "states": [
+        "DETECTED",
+        "EXTRACTABLE",
+        "APPLICABLE",
+        "DISK_VERIFIED"
+      ],
+      "conditions": [
+        "Readable key and locale columns",
+        "Game selects the target locale"
+      ],
+      "scope": "Two loose CSV layouts, target-column verification, preserved neighboring locales and byte-exact recovery",
+      "evidence": "tests/unit/compatibilityRepair.test.js"
+    }
+  ]
+}

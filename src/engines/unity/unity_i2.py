@@ -69,7 +69,7 @@ def parse(raw, offset):
     return terms, languages
 
 
-def source_objects(env):
+def source_objects(env, script_type=("I2.Loc", "LanguageSourceAsset")):
     for obj in env.objects:
         if obj.type.name != "MonoBehaviour":
             continue
@@ -78,11 +78,11 @@ def source_objects(env):
             script = header.m_Script.deref_parse_as_object()
         except Exception:
             continue
-        if (script.m_Namespace, script.m_ClassName) == ("I2.Loc", "LanguageSourceAsset"):
+        if (script.m_Namespace, script.m_ClassName) == script_type:
             raw = obj.get_raw_data()
             reader = Reader(raw, 28)
             if reader.text()[0] != header.m_Name:
-                raise ValueError("I2 MonoBehaviour header did not match")
+                raise ValueError("Localization MonoBehaviour header did not match")
             yield obj, raw, reader.position
 
 
@@ -117,34 +117,41 @@ def extract(env, file, requested):
 
 
 def inject(filename, items):
+    import unity_utage
     directory = os.path.dirname(filename)
     with open(filename, "rb") as stream:
         env = UnityPy.load(stream.read(), path=directory)
-    sources = {obj.path_id: (obj, raw, offset) for obj, raw, offset in source_objects(env)}
+    formats = {
+        "unity_i2": (("I2.Loc", "LanguageSourceAsset"), i2_fields, parse),
+        "unity_utage": (unity_utage.SCRIPT_TYPE, unity_utage.fields, unity_utage.parse)
+    }
+    sources = {}
+    for fmt in {item["format"] for item in items}:
+        script_type, fields, parser = formats[fmt]
+        for obj, raw, offset in source_objects(env, script_type):
+            sources[obj.path_id] = (obj, raw, offset, fmt, fields, parser)
     grouped = {}
     for item in items:
         grouped.setdefault(item["pathId"], []).append(item)
     expected = {}
     for object_id, edits in grouped.items():
-        obj, raw, offset = sources[object_id]
-        terms, languages = parse(raw, offset)
+        obj, raw, offset, fmt, fields, parser = sources[object_id]
+        records = parser(raw, offset)
         changes = {}
         for item in edits:
-            row, column = item["rowIndex"], item["colIndex"]
-            if not 0 <= row < len(terms) or not 0 <= column < len(languages):
-                raise ValueError("Invalid I2 translation position")
-            key, kind, values = terms[row]
-            value, start, end = values[column]
+            if item["format"] != fmt:
+                raise ValueError("Unity localization format changed")
+            value, start, end = fields(records, item)
             translated = item["translation"]
-            if kind != 0 or key != item["context"] or value != item["original"] or not translated.strip() or start in changes:
-                raise ValueError("I2 translation source changed or appeared twice")
+            if value != item["original"] or not translated.strip() or start in changes:
+                raise ValueError("Unity translation source changed or appeared twice")
             encoded = translated.encode("utf-8")
             changes[start] = (end, struct.pack("<I", len(encoded)) + encoded + bytes((-len(encoded)) % 4))
         patched = raw
         for start in sorted(changes, reverse=True):
             end, replacement = changes[start]
             patched = patched[:start] + replacement + patched[end:]
-        parse(patched, offset)
+        parser(patched, offset)
         obj.set_raw_data(patched)
         expected[object_id] = patched
 
@@ -166,3 +173,14 @@ def inject(filename, items):
         if os.path.exists(temporary):
             os.unlink(temporary)
     return len(items)
+
+
+def i2_fields(records, item):
+    terms, languages = records
+    row, column = item["rowIndex"], item["colIndex"]
+    if not 0 <= row < len(terms) or not 0 <= column < len(languages):
+        raise ValueError("Invalid I2 translation position")
+    key, kind, values = terms[row]
+    if kind != 0 or key != item["context"]:
+        raise ValueError("I2 term identity changed")
+    return values[column]

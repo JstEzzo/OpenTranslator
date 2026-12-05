@@ -26,6 +26,9 @@ const BackupManager = require('../../core/backupManager');
 const { rollbackResult } = require('../rollbackResult');
 const GodotLocalizationProvider = require('./godotLocalizationProvider');
 const { PartialReport } = require('../../core/partialApply');
+const writablePackFormats = new Set([
+  'godot_pck_dialogic', 'godot_pck_tsv', 'godot_pck_csv_table', 'godot_pck_scene', 'godot_pck_locale_json'
+]);
 
 class GodotAdapter extends BaseEngineAdapter {
   constructor() {
@@ -37,6 +40,29 @@ class GodotAdapter extends BaseEngineAdapter {
   _findPython() {
     const { resolvePythonBinary } = require("../../utils/pythonResolver");
     return resolvePythonBinary();
+  }
+
+  checkTranslationSource(gameDir, texts) {
+    const packedFiles = new Set(texts.filter(text =>
+      writablePackFormats.has(text.format)
+    ).map(text => text.file));
+    if (!packedFiles.size) return null;
+    const sessions = this.backupManager.listSessions(gameDir);
+    for (const name of packedFiles) {
+      const baseline = sessions.findLast(session => session.engine === 'godot' && session.files.includes(name));
+      if (!baseline) continue;
+      const metadata = JSON.parse(fs.readFileSync(path.join(gameDir, this.backupManager.backupDirName,
+        'sessions', baseline.sessionId, 'metadata.json'), 'utf8'));
+      const original = metadata.files.find(file => file.relPath === name);
+      const current = path.join(gameDir, name);
+      if (original && fs.statSync(current).size === original.size &&
+          this.backupManager.getFileHash(current) === original.sha256) continue;
+      return {
+        status: 'TRANSLATION_SOURCE_ALREADY_MODIFIED',
+        error: 'This Godot package differs from its original backup and may already contain translated text. Keep the current translation to play, or restore the original package in Recovery before starting a new translation.',
+      };
+    }
+    return null;
   }
 
   getDetailedDeclaration() {
@@ -138,7 +164,8 @@ class GodotAdapter extends BaseEngineAdapter {
     for (const csvPath of findings.csvFiles) {
       try {
         const content = fs.readFileSync(csvPath, 'utf8');
-        const rows = GodotLocalizationProvider.parseGodotCsv(content);
+        const { header: columns, entries } = GodotLocalizationProvider.parseGodotCsv(content);
+        const rows = [columns, ...entries.map(entry => [entry.key, ...columns.slice(1).map(locale => entry.translations[locale])])];
         if (rows.length > 1) {
           const header = rows[0];
           let srcCol = 1;
@@ -149,16 +176,22 @@ class GodotAdapter extends BaseEngineAdapter {
             }
           }
 
+          if (options.verifyTargetLocale) {
+            const target = (options.tl || 'pt-BR').replace(/-/g, '_').toLowerCase();
+            srcCol = header.findIndex(locale => locale.replace(/-/g, '_').toLowerCase() === target);
+            if (srcCol < 1) continue;
+          }
           for (let r = 1; r < rows.length; r++) {
             const row = rows[r];
             const key = row[0] || '';
-            const srcText = row[srcCol] || key;
+            const srcText = row[srcCol];
             if (srcText && srcText.trim().length > 0) {
               const { protectedText, tokens } = this.codeProtector.protect(srcText.trim(), "godot");
               allTexts.push({
-                id: `godot_csv_${path.basename(csvPath)}_${r}`,
+                id: `godot_csv_${path.relative(gameDir, csvPath)}_${r}`,
                 file: path.relative(gameDir, csvPath).replace(/\\/g, "/"),
                 key,
+                keys: [key, r],
                 rowIndex: r,
                 sourceCol: srcCol,
                 original: srcText.trim(),
@@ -326,7 +359,7 @@ class GodotAdapter extends BaseEngineAdapter {
     // Backup inicial via BackupManager
     if (pckTextsByFile.size > 0) {
       if (!looseTexts.length && pckTextsByFile.size === 1 &&
-          texts.every(text => ['godot_pck_tsv', 'godot_pck_csv_table', 'godot_pck_dialogic'].includes(text.format))) {
+          texts.every(text => writablePackFormats.has(text.format))) {
         return this.applyPackedDialogue(gameDir, texts, translations, options);
       }
       return { success: false, status: 'PCK_REPACK_REQUIRED',
@@ -346,10 +379,8 @@ class GodotAdapter extends BaseEngineAdapter {
       filesToBackup.push(...looseFiles);
     }
     const backupRes = this.backupManager.createBackup(gameDir, filesToBackup, sessionOpts);
-    const sessionDir = backupRes && backupRes.sessionDir ? backupRes.sessionDir : path.join(gameDir, ".opent_godot_backup", sessionOpts.sessionId);
-    if (!fs.existsSync(sessionDir)) {
-      fs.mkdirSync(sessionDir, { recursive: true });
-    }
+    if (!backupRes.success) return { success: false, status: 'BACKUP_FAILED', error: backupRes.error, modifiedFiles: [], count: 0 };
+    const sessionDir = backupRes.sessionBackupDir;
 
     const modifiedFiles = new Set();
     let appliedCount = 0;
@@ -370,28 +401,31 @@ class GodotAdapter extends BaseEngineAdapter {
         if (fmt === "godot_csv") {
           try {
             const content = fs.readFileSync(fullPath, 'utf8');
-            const rows = GodotLocalizationProvider.parseGodotCsv(content);
-            if (rows.length > 0) {
-              const header = rows[0];
-              let ptCol = header.findIndex(h => /^(pt|pt_BR|pt-BR|portuguese)/i.test(h));
-              if (ptCol === -1) {
-                header.push("pt_BR");
-                ptCol = header.length - 1;
-                for (let r = 1; r < rows.length; r++) rows[r].push("");
-              }
+            const { header, entries } = GodotLocalizationProvider.parseGodotCsv(content);
+            if (header.length > 1) {
+              const target = (options.tl || 'pt-BR').replace(/-/g, '_');
+              const existing = header.slice(1).find(locale => locale.replace(/-/g, '_').toLowerCase() === target.toLowerCase());
+              let applied = 0;
 
               for (const item of fileTexts) {
                 const tr = translations.get ? translations.get(item.id) : translations[item.id];
-                if (tr && item.rowIndex < rows.length) {
+                if (tr) {
+                  const row = entries[item.rowIndex - 1];
+                  if (!row || row.key !== item.key || row.translations[header[item.sourceCol]]?.trim() !== item.original) {
+                    throw new Error('Godot CSV source changed before application');
+                  }
                   const restored = this.codeProtector.restore(tr, item.tokens || []);
-                  rows[item.rowIndex][ptCol] = restored.restoredText;
-                  appliedCount++;
+                  row.translations[existing || target] = restored.restoredText;
+                  applied++;
                 }
               }
 
-              const newCsv = GodotLocalizationProvider.serializeGodotCsv(rows);
-              fs.writeFileSync(fullPath, newCsv, 'utf8');
-              modifiedFiles.add(fullPath);
+              if (applied) {
+                if (!existing) header.push(target);
+                fs.writeFileSync(fullPath, GodotLocalizationProvider.serializeGodotCsv(header, entries), 'utf8');
+                modifiedFiles.add(fullPath);
+                appliedCount += applied;
+              }
             }
           } catch (e) {
             if (global.log) global.log('error', `[Godot] Erro ao aplicar no CSV ${relFile}: ${e.message}`);
@@ -450,8 +484,8 @@ class GodotAdapter extends BaseEngineAdapter {
           (text.format === 'godot_pck_tsv' && /[\r\n\t]/.test(translated))) {
         throw new Error(`Invalid translation for Godot localization row ${text.rowIndex}`);
       }
-      const { subPath, rowIndex, sourceCol, original } = text;
-      edits.push({ subPath, rowIndex, sourceCol, original, translated });
+      const { subPath, rowIndex, sourceCol, localeKey, original } = text;
+      edits.push({ subPath, rowIndex, sourceCol, localeKey, original, translated });
     }
     if (!edits.length) return { success: true, count: 0, modifiedFiles: [] };
     const backup = this.backupManager.createSessionBackup(gameDir, [file], {
