@@ -1,0 +1,37 @@
+# Perfis de engine
+
+Para panoramas de SceneCustomMenu, combine manifesto, índice do controle e `loadParallax` em execução. Rótulos vazios nos comandos podem indicar um menu desenhado no fundo. A edição do PNG mantém o layout e os handlers do jogo. Veja [localização gráfica](visual-localization.md).
+
+Consulte config/engineCompatibility.json, config/automationCompatibilityEvidence.json e docs/engines/ENGINE_SUPPORT_MATRIX.md.
+
+- MV/MZ: scripts principais, JSON data/www, NW.js, eventos, menus, plugins e teclado. O perfil `rpgmaker-mv-mz-event-profile-325` cobre o texto do comando de perfil de ator. Preserve o ID em mapas e eventos comuns.
+- XP/VX/VX Ace: diferencie RGSS1/2/3, Ruby Marshal, codificação e arquivos empacotados.
+- Godot 3/4: confira versão e flags de PCK solto ou embutido, dicionários, cenas, scripts compilados e fontes. O perfil `godot-regional-flat-json-catalog` exige correspondência exata ou regional única e preserva os demais idiomas. Consulte também a evidência de dicionários l10n.
+- Unity: diferencie Managed e IL2CPP. Verifique fontes TextMeshPro e versão do loader, se aplicável.
+- Wolf 1/2/3: verifique versão, codificação, reconstrução e restauração.
+- Ren'Py 6/7/8: diferencie Python 2 e 3, scripts, RPA e RPYC. Preserve tags e interpolação.
+- Unreal: separe LocRes, Pak e IoStore. Confira prioridade e idioma carregado.
+- Electron/HTML5: verifique package.json, ponto de entrada, ASAR e recursos usados.
+
+## Incompatibilidades registradas
+
+- MV/MZ, comando de evento 325 com perfil de ator ausente. Consulte `rpgmaker-mv-mz-event-profile-325`. Preserve o ID e traduza somente o argumento de perfil.
+- Godot 4, escolha incorreta de dicionário regional em PCK. Consulte `godot-regional-flat-json-catalog`. Use a localidade completa quando houver mais de uma região.
+- Godot 4, seleção regional em colunas CSV ou TSV empacotadas. Consulte `godot-regional-csv-tsv-columns`. Compare o cabeçalho de idioma e confirme que as colunas vizinhas permanecem intactas.
+- Godot 4, CSV de localização solto. Consulte `godot-loose-csv-column-application`. Se a descoberta listar a tabela e a extração retornar zero, confira o contrato `{ header, entries }` do parser. Verifique a coluna exata do idioma de destino, as colunas vizinhas e o hash após restauração. Uma validação gráfica requer que o jogo selecione a coluna traduzida. A fixture gráfica 4.7.2 usa leitura direta do CSV pelo jogo; projetos que importam recursos `.translation` precisam de validação própria.
+- GDevelop, objeto de texto legado ausente da extração. Consulte `gdevelop-legacy-text-string`. Use o campo legado `string` quando o campo moderno `content.text` estiver ausente.
+- GDevelop: confira objetos de texto, instâncias e a variante do esquema. O perfil `gdevelop-legacy-text-string` mantém a chave legada `string`, símbolos e identificadores durante aplicação e rollback.
+
+## Inspeção técnica
+
+| Engine | Identificação e caminho de execução | Verificação e proteção |
+| --- | --- | --- |
+| MV/MZ | Confirme versão em `rpg_core.js` ou `rmmz_core.js`. Rastreie `rmmz_managers.js`, `rmmz_objects.js`, `rmmz_scenes.js`, `rmmz_windows.js`, manifesto e plugins ativos. Compare `System.json`, mapas, eventos comuns, comandos 101/401 e escolhas. | No NW.js, confira a cena ativa, `Bitmap.drawText`, Window_Base, parâmetros e chamadas do plugin. Procure canvas, texturas, parallax e rótulos em imagens. Teste em cópia e proteja dados e manifesto. |
+| Godot | Identifique versão do executável ou cabeçalho PCK. Diferencie projeto editável, cenas `.tscn`, cenas compiladas e exportação. Confira `.translation`, CSV, script e localidade ativa. | Em projeto editável inspecione Label, Button e RichTextLabel e compare os recursos importados. Use viewport ou janela da exportação. Restaure o CSV ou pacote integral e confirme o hash. |
+| Unity | Confira versão, Managed, metadata IL2CPP e catálogos de localização. | Em projeto próprio use Inspector e console para confirmar localidade, TMP e fonte. Em exportação use captura autorizada. Preserve assets e bundles. |
+| RGSS e Wolf | Distinga RGSS1/2/3 e versão Wolf por cabeçalhos, layout e runtime. Confira Marshal, arquivos de eventos, scripts e codificação. | Reextraia a reconstrução e teste menus e mensagens. Preserve arquivos empacotados originais e teste restauração. |
+| Ren’Py | Confirme a versão em log ou runtime. Confira labels, `tl`, RPA, RPYC, tags e interpolação. | Use execução de projeto editável para conferir idioma, menus e diálogo. Preserve scripts e hashes e isole saves. |
+| Unreal | Confirme versão pelo projeto ou metadados. Rastreie prioridade de LocRes, Pak e IoStore. | Em projeto próprio compare cultura e widgets UMG. Em exportações feche o escopo aos recursos acessíveis e preserve os contêineres. |
+| GDevelop e Electron | Confira versão e estruturas do projeto, manifestos, ASAR, cenas e scripts. | Em builds autorizados inspecione DOM ou canvas. Confira o objeto realmente exibido e preserve o projeto ou pacote. |
+
+Caso observado no MZ com SceneCustomMenu. A cena `taitoru2` vem de `Scene13` no manifesto ativo. Os quatro rótulos já estão rasterizados no parallax `タイトル画面.png`. Alterações em termos de `System.json` não mudam esses pixels. O nome da cena e o parâmetro ajudam a localizar o recurso em outras instalações com o mesmo esquema.

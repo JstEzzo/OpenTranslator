@@ -7,7 +7,7 @@
 .agents/*
 !.agents/skills/
 .agents/skills/*
-!.agents/skills/opentranslator-game-translation/
+!.agents/skills/traduzir-jogo/
 .audit/
 skills_whitepaper/
 
