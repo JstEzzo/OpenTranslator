@@ -35,11 +35,11 @@ Execute na raiz do projeto, **em PowerShell**. `$game` é a pasta onde está o e
 ```
 Leia no resultado: engine e versão, quantidade de textos extraídos, idioma de origem, **inventário de plugins** (RPG Maker MV/MZ), imagens com texto e pacotes ilegíveis. Compare com os [perfis de engine](references/engine-profiles.md) e `.\opentranslator.cmd compatibility --json`; se um perfil conhecido coincidir, reaproveite a solução.
 
-Idiomas de origem com modelo local: `ja` e `en` traduzem direto para PT-BR; `zh` passa automaticamente por inglês (zh→en→pt). Outro idioma, ou modelo ausente (`LOCAL_PROVIDER_UNAVAILABLE`), exige provedor online, que envia os textos para fora do PC: peça autorização antes. Prefira sempre o offline; Google e Papago bloqueiam (429/CAPTCHA) em jogos grandes.
+**Provedor: Google.** Em 2026-12-05 o dono desativou a tradução offline (modelos Marian e `data/local-translation.json` removidos) e escolheu traduzir mandando os textos ao Google. Isso já está autorizado: não pergunte de novo, e não reinstale nem sugira o offline a menos que o dono peça. O Google bloqueia (429/CAPTCHA) em jogos grandes; o OpenTranslator pausa sozinho. Espere o bloqueio passar e retome com `--resume`; nunca tente contornar o bloqueio.
 
 ### 3. Tradução
 ```powershell
-.\opentranslator.cmd translate --game $game --source ja --target pt-BR --offline --allow-partial --json
+.\opentranslator.cmd translate --game $game --source ja --target pt-BR --provider google --allow-partial --json
 ```
 - `--strict` e `--allow-partial` não podem ser usados juntos.
 - Glossário de nomes e menus: `--glossary termos.json` com `[{"term":"New Game","translation":"Novo jogo"}]`.
@@ -60,10 +60,10 @@ Códigos de saída: `0` ok, `3` parcial ou não verificado, `4` falhou, `130` ca
 | `MISSING_SENTENCE` | O modelo descartou frases de um bloco. Fica pendente após uma nova tentativa; muitos casos indicam problema de segmentação. |
 | `FAILED_QA` | Placeholders ou repetição rejeitados. Confira se a regra de QA tem falso positivo (ex.: `{ }` do original) antes de culpar o tradutor. |
 | `TRANSLATION_SOURCE_ALREADY_MODIFIED` | O jogo já foi traduzido antes. Use `backups` + `rollback` para voltar ao original e traduzir de novo, ou mantenha como está. |
-| `INCOMPLETE_RATE_LIMITED` | Provedor online bloqueou. Troque para o offline. |
-| `LOCAL_PROVIDER_UNAVAILABLE` | Rode `doctor --diagnostics`: Python, modelo ou DLL faltando em `data/local-translation.json`. |
+| `INCOMPLETE_RATE_LIMITED` | O Google bloqueou. Espere (minutos a horas) e retome com `--resume ID_DO_JOB`; o que já foi traduzido fica no cache. |
+| `LOCAL_PROVIDER_UNAVAILABLE` | O comando usou o provedor offline, que está desativado. Rode de novo com `--provider google`. |
 
-**Confira uma amostra de diálogos traduzidos contra o original** (5–10 blocos de mensagem). O worker local manda uma frase CJK por vez ao Marian e o QA rejeita saídas com frases a menos (`MISSING_SENTENCE`, que ganha uma nova tentativa e, se falhar de novo, fica pendente). Se ainda achar frase omitida, é defeito do OpenTranslator: corrija em `resources/local_translation_worker.py` (`split_sentences`) ou `src/core/translationQuality.js`.
+**Não leia os textos do jogo** (regra do CLAUDE.md): para saber se a tradução ficou boa, pergunte ao dono. O QA rejeita saídas com frases a menos (`MISSING_SENTENCE`) ou marcadores quebrados; muitos casos do mesmo tipo indicam defeito do OpenTranslator: corrija em `src/core/translationQuality.js`.
 
 Quando houver autorização para abrir o jogo, confira título, opções e um diálogo seguindo o [roteiro de execução](references/runtime-verification.md) e a [observação de jogos](references/game-observation.md).
 
@@ -95,6 +95,6 @@ Títulos e botões desenhados em PNG: aba **Traduzir imagens** do aplicativo (OC
 
 - Preserve saves, placeholders (`\V[1]`, `{name}`, tags) e comandos do jogo.
 - Respeite DRM, anticheat e criptografia.
-- No modo offline os textos não saem do computador.
+- Com o Google, os textos do jogo saem do computador (o dono autorizou em 2026-12-05).
 - Fixtures de teste são sintéticas; nunca coloque arquivos de jogos reais no repositório.
 - Referência completa da CLI: `docs/engines/OPENTRANSLATOR_CLI.md`.
