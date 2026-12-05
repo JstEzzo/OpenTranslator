@@ -264,14 +264,17 @@ def extract_from_game(game_dir, source_language="auto"):
     if os.path.exists(at_dir):
         for root_p, _, files in os.walk(at_dir):
             for f in files:
-                if f.endswith(".txt") and not f.startswith("_Pre") and not f.startswith("_Post"):
+                # *resizer.txt holds UI-path=resize-command directives, not text.
+                if (f.endswith(".txt") and not f.startswith("_Pre") and not f.startswith("_Post")
+                        and not f.lower().endswith("resizer.txt")):
                     full_p = os.path.join(root_p, f)
                     rel_p = os.path.relpath(full_p, game_dir).replace("\\", "/")
                     try:
                         with open(full_p, "r", encoding="utf-8", errors="ignore") as fp:
                             for idx, line in enumerate(fp):
                                 l_str = line.strip()
-                                if l_str and not l_str.startswith("//") and "=" in l_str:
+                                if (l_str and not l_str.startswith("//") and "=" in l_str
+                                        and not re.match(r'#(?:un)?set\b', l_str)):
                                     eq_idx = l_str.find("=")
                                     orig = l_str[:eq_idx].strip()
                                     trans = l_str[eq_idx+1:].strip()

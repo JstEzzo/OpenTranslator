@@ -61,6 +61,7 @@ const SUITES = [
   { group:'unit', name:'localChinesePivot', file:'tests/unit/localChinesePivot.test.js', desc:'Chinese-to-English-to-Portuguese routing, original-source callbacks and protected variables' },
   { group:'unit', name:'cocosCompiledLocalization', file:'tests/unit/cocosCompiledLocalization.test.js', desc:'Compiled Cocos language maps, duplicate IDs, active language columns, verified backup and stale-source refusal' },
   { group:'unit', name:'unityLocalizationEncoding', file:'tests/unit/unityLocalizationEncoding.test.js', desc:'Decode and recode supported native Base64 localization fields; reject incompatible tables' },
+  { group:'unit', name:'unityAutoTranslatorVerify', file:'tests/unit/unityAutoTranslatorVerify.test.js', desc:'AutoTranslator dictionaries verify the shown value after apply, not the source key' },
   { group:'unit', name:'unityManagedTextFlow', file:'tests/unit/unityManagedTextFlow.test.js', desc:'Display strings through wrappers and nested methods, code identifiers preserved, stale assembly edits rejected' },
   { group:'unit', name:'translationCancellation', file:'tests/unit/translationCancellation.test.js', desc:'Shutdown stops queued requests and blocks new provider calls' },
   { group:'unit', name:'pluginLabelsAndBatching', file:'tests/unit/pluginLabelsAndBatching.test.js', desc:'Nested visible plugin labels, source checks and bounded Unicode POST batches' },
