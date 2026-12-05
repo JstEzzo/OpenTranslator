@@ -2,6 +2,7 @@
   "use strict";
 
   async function refreshProviderHealth() {
+    if (typeof document !== "undefined" && document.hidden) return;
     try {
       const res = await rpc("getProviderHealth");
       if (!res || !res.ok) return;
@@ -12,6 +13,7 @@
 
       const gtx = h["google:gtx"] || { state: "UNKNOWN", inFlight: 0, requestsBlocked: 0, requestsSuccess: 0, requests429: 0 };
       const isLimited = gtx.state === "RATE_LIMITED" || gtx.state === "COOLDOWN";
+      const local = h.local_marian || { configured: false, languages: [] };
 
       if (notice) {
         if (isLimited) {
@@ -26,6 +28,12 @@
       }
 
       grid.innerHTML = `
+        <div style="background:var(--bg2); padding:6px; border-radius:3px; border:1px solid var(--bd); font-size:9px; line-height:1.4">
+          <strong style="color:var(--txt)">Offline (Marian)</strong><br>
+          STATUS: <span style="color:${local.configured ? '#52c41a' : '#ff4d4f'}; font-weight:bold">${local.configured ? "Ready" : "Models not installed"}</span><br>
+          MODELS: ${esc((local.languages || []).join(", ") || "—")}<br>
+          No rate limit; text stays on this computer
+        </div>
         <div style="background:var(--bg2); padding:6px; border-radius:3px; border:1px solid var(--bd); font-size:9px; line-height:1.4">
           <strong style="color:var(--txt)">Google GTX</strong><br>
           STATUS: <span style="color:${isLimited ? '#ff4d4f' : '#52c41a'}; font-weight:bold">${esc(gtx.state)}</span><br>
@@ -350,7 +358,7 @@
     if ($("cfgSL")) $("cfgSL").value = S.cfg.sl || "auto";
     if ($("cfgTL")) $("cfgTL").value = S.cfg.tl || "pt";
     if ($("cfgAppLang")) $("cfgAppLang").value = _lang;
-    if ($("cfgEngine")) $("cfgEngine").value = S.cfg.engine || "google";
+    if ($("cfgEngine")) $("cfgEngine").value = S.cfg.engine || "local_marian";
     if ($("cfgWordWrapLimit"))
       $("cfgWordWrapLimit").value =
         S.cfg.wordWrapLimit !== undefined ? S.cfg.wordWrapLimit : 50;
@@ -376,13 +384,6 @@
     if ($("cfgReduceMotion")) $("cfgReduceMotion").checked = S.cfg.reduceMotion === true;
     if ($("themeAccent"))
       $("themeAccent").value = S.cfg.theme?.accent || "#3b8ef0";
-    if ($("themeBgImage")) $("themeBgImage").value = S.cfg.theme?.bgImage || "";
-    if ($("themeGlass")) {
-      const g =
-        S.cfg.theme?.glassOpacity !== undefined ? S.cfg.theme.glassOpacity : 45;
-      $("themeGlass").value = g;
-      $("themeGlassVal").textContent = g + "%";
-    }
   }
   async function saveCfg() {
     S.cfg.sl = $("cfgSL").value;
@@ -404,9 +405,6 @@
     // Save theme settings
     if (!S.cfg.theme) S.cfg.theme = {};
     if ($("themeAccent")) S.cfg.theme.accent = $("themeAccent").value;
-    if ($("themeBgImage")) S.cfg.theme.bgImage = $("themeBgImage").value;
-    if ($("themeGlass"))
-      S.cfg.theme.glassOpacity = parseInt($("themeGlass").value, 10);
 
     if ($("cfgUiFontSize")) S.cfg.uiFontSize = Number($("cfgUiFontSize").value);
     if ($("cfgLibrarySort")) S.cfg.librarySort = $("cfgLibrarySort").value;
@@ -667,6 +665,16 @@
       addGame: "Add Game",
       yes: "Yes",
       no: "No",
+      ok: "OK",
+      tabImages: "Translate images",
+      tabCheats: "Cheats",
+      tabCompatibility: "Compatibility",
+      jobProvider: "Provider",
+      jobProviderHint: "Change it in Settings.",
+      jobTranslateImages: "Translate images automatically",
+      jobAllowPartial: "Apply validated texts even when some are pending (pending texts stay in the original language)",
+      jobPauseImages: "Pause image step after the current batch",
+      jobPauseImagesHint: "Stops the image translation queue after the batch in progress; text translation continues.",
       configSavedMsg: "Config saved successfully!",
       mPreTranslate: "Translate Files 🌐",
       mRestoreBackup: "Restore Original 🔄",
@@ -708,6 +716,7 @@
       armor: "Armor",
       item: "Item",
       level: "Level",
+      cfgEngineLocal: "Offline translation · recommended",
     },
   };
   const _lang = "en";
@@ -722,6 +731,7 @@
     multi: "Automatic fallback",
     llm: "AI / LLM",
     deepl: "DeepL",
+    local_marian: "Offline (Marian)",
   };
 
   // ==================== PRE-TRANSLATION PIPELINE ====================
@@ -734,7 +744,7 @@
       if (!card) return;
       if (res && res.appDataDir) {
         card.style.display = "block";
-        const pathEl = $("renpy-appdata-full-path") || $("renpy-appdata-path");
+        const pathEl = $("renpy-appdata-full-path");
         const methodEl = $("renpy-appdata-method");
         const listEl = $("renpy-appdata-file-list");
         if (pathEl) pathEl.textContent = res.appDataDir;
@@ -782,7 +792,7 @@
     telemetryPollTimer = setInterval(() => {
       if (!S.wsReady) {
         const stEl = $("cheat-telemetry-status");
-        if (stEl) stEl.textContent = "Reconectando…";
+        if (stEl) stEl.textContent = "Reconnecting…";
       }
     }, 1000);
   }
@@ -1015,13 +1025,13 @@
   </div>
   <div id="ly">
     <div id="sd">
-      <button data-t="im"><span class="sl">Traduzir imagens</span></button>
       <button class="on" data-t="gl"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="3"></rect><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"></rect></svg><span class="sl">${t("uiGames")}</span></button>
+      <button data-t="im"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="M21 15l-5-5L5 21"></path></svg><span class="sl">${t("tabImages")}</span></button>
       <button data-t="sv"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg><span class="sl">${t("uiSaves")}</span></button>
       <button data-t="cf"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg><span class="sl">${t("tabConfig")}</span></button>
-      <button data-t="ch" id="btn-cheats"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path></svg><span class="sl">Cheats ⚡</span></button>
+      <button data-t="ch" id="btn-cheats"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path></svg><span class="sl">${t("tabCheats")} ⚡</span></button>
       <button data-t="lg"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg><span class="sl">${t("tabLog")}</span></button>
-      <button data-t="pf" id="btn-performance"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg><span class="sl">Compatibility</span></button>
+      <button data-t="pf" id="btn-performance"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg><span class="sl">${t("tabCompatibility")}</span></button>
     </div>
     <div id="mc">
       <section id="tb-im" class="tb"></section>
@@ -1100,12 +1110,12 @@
             <div class="ci"><label>${t("cfgSrc")}</label><select id="cfgSL">${langOpts}</select></div>
             <div class="ci"><label>${t("cfgDst")}</label><select id="cfgTL">${langOpts}</select></div>
             <div class="ci"><label>${t("cfgEngine")}</label><select id="cfgEngine">
+              <option value="local_marian">${t("cfgEngineLocal")}</option>
               <option value="google">${t("cfgEngineGoogle")}</option>
               <option value="bing">${t("cfgEngineBing")}</option>
               <option value="multi">${t("cfgEngineMulti")}</option>
               <option value="llm">${t("cfgEngineLlm")}</option>
               <option value="deepl">${t("cfgEngineDeepl")}</option>
-              <option value="local_marian">Local translation · Offline</option>
             </select></div>
             
             <!-- Settings de LLM -->
@@ -1297,7 +1307,7 @@
               <h4>⚡ Velocidade &amp; Atalhos</h4>
               <div class="cg-body" style="display:flex;flex-direction:column;gap:8px;padding:8px 12px">
                 <div class="ci" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                  <label style="flex:1;min-width:140px">Acelerar jogo (segure a tecla)</label>
+                  <label style="flex:1;min-width:140px">Speed up game (hold the key)</label>
                   <div style="display:flex;gap:4px;align-items:center">
                     <select id="cheatSpeedKey" style="width:110px;padding:3px 6px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px"></select>
                     <input id="cheatSpeedMult" type="number" min="1" max="10" value="3" title="Multiplicador de velocidade" style="width:52px;padding:3px 6px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px">
@@ -1305,7 +1315,7 @@
                 </div>
                 <div id="cheatHotkeyRows" style="display:flex;flex-direction:column;gap:6px"></div>
                 <div style="display:flex;justify-content:flex-end">
-                  <button id="cheatApplyHotkeys" class="btn sm pri">Aplicar Atalhos</button>
+                  <button id="cheatApplyHotkeys" class="btn sm pri">Apply hotkeys</button>
                 </div>
               </div>
             </div>
@@ -1420,7 +1430,7 @@
         <label class="search-label" for="compat-search">Search by engine, version, or issue</label>
         <input id="compat-search" type="search" placeholder="Example: Unity, fonts, Python 2, cheats…">
         <div id="pf-matrix-rows" class="compat-grid" aria-live="polite"></div>
-        <details class="diagnostic-details"><summary>Translation speed test</summary><p>Sends test requests to the provider. Speed depends on your connection and service limits.</p><button id="btnRunBenchmark" class="btn">Measure speed now</button><div id="pf-bench-details"></div><table><tbody id="pf-bench-rows"></tbody></table></details>
+        <details class="diagnostic-details"><summary>Translation speed test</summary><p>Sends test requests to the provider. Speed depends on your connection and service limits.</p><button id="btnRunBenchmark" class="btn">Measure speed now</button><div id="pf-bench-details"><dl class="bench-summary"><dt>Safe speed</dt><dd id="pf-safe-val">—</dd><dt>Sustained</dt><dd id="pf-sustained-val">—</dd><dt>Peak</dt><dd id="pf-peak-val">—</dd><dt>Saturation</dt><dd id="pf-saturation-val">—</dd></dl></div><table><thead><tr><th>Workers</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th><th>Std. dev.</th><th>p95</th><th>429</th></tr></thead><tbody id="pf-bench-rows"></tbody></table></details>
       </div>
     </div>
   </div>
@@ -1571,39 +1581,58 @@
   }
 
   // ==================== GAME MODAL ====================
-  function customConfirm(msg) {
+  // In-app message dialog. It is a separate overlay so a message or a
+  // confirmation shown over the game dialog (#modal) does not replace it.
+  function showDialog(message, buttons) {
     return new Promise((resolve) => {
-      const m = $("modal");
-      if (!m) {
-        resolve(window.confirm(msg));
-        return;
+      let overlay = document.getElementById("app-dialog");
+      if (!overlay) {
+        overlay = document.createElement("div");
+        overlay.id = "app-dialog";
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
+        overlay.style.cssText = "position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)";
+        document.body.appendChild(overlay);
       }
-      m.innerHTML = `
-<div id="modal-inner" style="max-width:320px;text-align:center">
-  <div class="mh" style="border:none;margin:0;font-size:12px;text-align:center">${esc(msg)}</div>
-  <div class="fb" style="justify-content:center;border:none;padding:0;margin-top:16px">
-    <button id="confirmYes" class="btn active" style="min-width:70px">${t("yes")}</button>
-    <button id="confirmNo" class="btn" style="min-width:70px">${t("no")}</button>
-  </div>
-</div>`;
-      m.classList.add("on");
-      const onYes = () => {
-        m.classList.remove("on");
-        cleanup();
-        resolve(true);
+      overlay.innerHTML = "";
+      const box = document.createElement("div");
+      box.style.cssText = "max-width:min(560px,90vw);max-height:80vh;overflow:auto;background:var(--bg2,#1a1b1f);border:1px solid var(--bd,#333);border-radius:8px;padding:18px 20px;box-shadow:0 12px 40px rgba(0,0,0,.5)";
+      const text = document.createElement("div");
+      text.style.cssText = "white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.5;color:var(--txt,#f1f3f5)";
+      text.textContent = String(message ?? "");
+      const actions = document.createElement("div");
+      actions.style.cssText = "display:flex;gap:8px;justify-content:flex-end;margin-top:16px";
+      const close = (value) => {
+        overlay.remove();
+        document.removeEventListener("keydown", onKey, true);
+        resolve(value);
       };
-      const onNo = () => {
-        m.classList.remove("on");
-        cleanup();
-        resolve(false);
+      const onKey = (event) => {
+        if (event.key === "Escape") { event.stopPropagation(); close(buttons[buttons.length - 1].value); }
       };
-      const cleanup = () => {
-        $("confirmYes")?.removeEventListener("click", onYes);
-        $("confirmNo")?.removeEventListener("click", onNo);
-      };
-      $("confirmYes")?.addEventListener("click", onYes);
-      $("confirmNo")?.addEventListener("click", onNo);
+      for (const button of buttons) {
+        const element = document.createElement("button");
+        element.className = "btn" + (button.primary ? " active" : "");
+        element.style.minWidth = "80px";
+        element.textContent = button.label;
+        element.addEventListener("click", () => close(button.value));
+        actions.appendChild(element);
+      }
+      box.append(text, actions);
+      overlay.appendChild(box);
+      document.addEventListener("keydown", onKey, true);
+      actions.querySelector("button")?.focus();
     });
+  }
+
+  // Every alert() in this file shows the in-app dialog instead of the
+  // browser's blocking one.
+  function alert(message) {
+    return showDialog(message, [{ label: t("ok"), value: true, primary: true }]);
+  }
+
+  function customConfirm(msg) {
+    return showDialog(msg, [{ label: t("yes"), value: true, primary: true }, { label: t("no"), value: false }]);
   }
 
   // ==================== GAMES ====================
@@ -1736,10 +1765,10 @@
       <label for="mJobSource">From <select id="mJobSource">${languageOptions(S.cfg.sl || 'auto', true)}</select></label>
       <label for="mJobTarget">To <select id="mJobTarget">${languageOptions(S.cfg.tl || 'pt', false)}</select></label>
     </div>
-    <p class="section-description">Provider: ${esc($("cfgEngine")?.selectedOptions?.[0]?.textContent || S.cfg.engine || 'Google')}. Change it in Settings.</p>
-    <label><input id="mTranslateImages" type="checkbox"> Traduzir imagens automaticamente</label>
-    <label><input id="mAllowPartial" type="checkbox" checked> Aplicar textos validados mesmo com pendências (preserva os textos pendentes)</label>
-    <button id="mPauseImages" type="button" class="btn">Pausar etapa gráfica após o lote</button>
+    <p class="section-description">${esc(t("jobProvider"))}: ${esc(ENG_NAMES[S.cfg.engine || 'local_marian'] || S.cfg.engine)}. ${esc(t("jobProviderHint"))}</p>
+    <label class="check-row"><input id="mTranslateImages" type="checkbox"> ${esc(t("jobTranslateImages"))}</label>
+    <label class="check-row"><input id="mAllowPartial" type="checkbox" checked> ${esc(t("jobAllowPartial"))}</label>
+    <button id="mPauseImages" type="button" class="btn" title="${attr(t("jobPauseImagesHint"))}">${esc(t("jobPauseImages"))}</button>
     <div class="translation-actions">
       <button id="mTranslateJob" class="btn pri">Start translation</button>
       <button id="mDryRun" class="btn">Preview text</button>
@@ -1821,14 +1850,14 @@
     const jobOptions = () => ({
       sl: $("mJobSource")?.value || S.cfg.sl || "auto",
       tl: $("mJobTarget")?.value || S.cfg.tl || "pt",
-      provider: S.cfg.engine || "google",
+      provider: S.cfg.engine || "local_marian",
       translateImages: $("mTranslateImages")?.checked === true,
       allowPartial: $("mAllowPartial")?.checked === true
     });
     $("mPauseImages")?.addEventListener("click", async () => {
       try {
         const queue = await rpc("imageTranslation", { action: "cancelQueue", gameKey: key });
-        showToast(queue ? "Pausa solicitada para a fila gráfica." : "A etapa gráfica ainda não começou.", "info");
+        showToast(queue ? "Pause requested for the image queue." : "The image step has not started yet.", "info");
       } catch (error) { showToast(error.message, "error"); }
     });
 
@@ -1889,13 +1918,13 @@
             `• Method: ${r.method}\n` +
             `• Detection confidence: ${r.confidence}\n\n` +
             `=== GAME TRANSLATION COVERAGE ===\n` +
-            `• Textos Detectados: ${cov.textos_detectados || r.textsFound || 0}\n` +
+            `• Detected texts: ${cov.textos_detectados || r.textsFound || 0}\n` +
             `• Translatable texts: ${cov.textos_traduziveis || r.textsFound || 0}\n` +
             `• Translated texts (sample): ${cov.textos_traduzidos || (r.sampleTexts ? r.sampleTexts.length : 0)}\n` +
-            `• Cobertura Atual: ${cov.cobertura_pct || '0.0%'}\n` +
-            `• Tokens Protegidos: ${r.protectedTokens || 0}\n` +
+            `• Current coverage: ${cov.cobertura_pct || '0.0%'}\n` +
+            `• Protected tokens: ${r.protectedTokens || 0}\n` +
             `• Original files unchanged: ${r.validation && r.validation.originalFilesUntouched ? "YES (for this test)" : "NO"}\n\n` +
-            `Amostras de textos:\n${sampleLines}`;
+            `Text samples:\n${sampleLines}`;
           alert(msg);
           log("success", `Ren'Py test completed: ${r.textsFound} texts found with status ${r.status}`);
         } else {
@@ -2337,7 +2366,7 @@
         const res = await rpc("runtimeCaptureScreen", { pid: runtimeSessaoAtual.pid });
         if (res && res.ok && res.capture && res.capture.success) {
           const c = res.capture;
-          log("success", `Capture saved: ${c.outputPath || c.path || 'arquivo'}`);
+          log("success", `Capture saved: ${c.outputPath || c.path || 'file'}`);
           showToast("Captura de tela salva.", "success");
         } else {
           const motivo = res?.capture?.error || res?.error || "capture not confirmed";
@@ -2400,7 +2429,7 @@
           const stage = String(job.currentStage || job.state || 'Running').toLowerCase();
           if (m.classList.contains("on") && m.dataset.key === key) {
             status.textContent = job.imagePhase === 'RUNNING'
-              ? 'Imagens · ' + Object.entries(job.imageTranslation || {}).map(([state, count]) => state + ': ' + count).join(' · ')
+              ? 'Images · ' + Object.entries(job.imageTranslation || {}).map(([state, count]) => state + ': ' + count).join(' · ')
               : job.total ? `${stage} · ${job.progress}%` : stage;
           }
           if (job.state === 'COMPLETED') return { status: 'completed', job };
@@ -2430,7 +2459,7 @@
           if (fim.status === 'closed') return;
           if (fim.job?.imageTranslation) {
             const imageSummary = Object.entries(fim.job.imageTranslation).map(([state, count]) => state + ': ' + count).join(' · ');
-            showToast('Imagens · ' + imageSummary, 'info');
+            showToast('Images · ' + imageSummary, 'info');
           }
 
           if (fim.status === 'completed') {
@@ -2452,10 +2481,10 @@
             const partial = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(fim.job?.resultStatus);
             const canRetryPartial = fim.job?.resultStatus === 'INCOMPLETE' && fim.job?.partialAvailable === true;
             const message = canRetryPartial
-              ? `${fim.job.pendingCount} textos pendentes. Nenhum texto foi aplicado. Para instalar os textos validados, marque a opção de aplicação parcial e inicie a tradução novamente.`
+              ? `${fim.job.pendingCount} texts are pending and nothing was applied. To install the validated texts, check the partial application option and start the translation again.`
               : motivo;
             if (status && m.dataset.key === key) status.textContent = message;
-            const title = partial ? "Tradução incompleta" : "Job failed";
+            const title = partial ? "Translation incomplete" : "Job failed";
             log(partial ? "warn" : "error", `${title}: ${motivo}`);
             showToast(title + ": " + message, partial ? "warn" : "error");
           } else if (fim.status === 'timeout') {
@@ -2683,17 +2712,17 @@
       try {
         const res = await rpc("unpackAll", { key, targetDir: folderPath });
         if (res && res.ok !== false) {
-          const sourcesMsg = res.sources && res.sources.length ? `\n\nFontes detectadas:\n• ${res.sources.join("\n• ")}` : "";
+          const sourcesMsg = res.sources && res.sources.length ? `\n\nDetected sources:\n• ${res.sources.join("\n• ")}` : "";
           const diag = [
-            `Engine: ${res.engine || "detectada"}`,
+            `Engine: ${res.engine || "detected"}`,
             `Files found: ${res.found ?? (res.count || 0)}`,
             `Newly extracted: ${res.extracted ?? (res.count || 0)}`,
             `Identical duplicates: ${res.duplicates ?? 0}`,
             `Collisions handled: ${res.collisions ?? 0}`,
             `Files written to disk: ${res.physicalWritten ?? (res.extracted || 0)}`,
-            `Ignorados: ${res.ignored ?? 0}`,
-            `Erros: ${res.errors ?? 0}`
-          ].join("\n") + sourcesMsg + `\n\nOrigem:\n${res.originDir || ""}\n\nDestino:\n${folderPath}`;
+            `Skipped: ${res.ignored ?? 0}`,
+            `Errors: ${res.errors ?? 0}`
+          ].join("\n") + sourcesMsg + `\n\nSource:\n${res.originDir || ""}\n\nDestination:\n${folderPath}`;
 
           log(
             "success",
@@ -2748,7 +2777,7 @@
     });
     $("mDecryptImages")?.addEventListener("click", async () => {
       const destDir = prompt(
-        "Digite o caminho completo da pasta para onde deseja exportar as imagens:\n(Exemplo: C:\\MeusJogos\\Imagens)",
+        "Full path of the folder to export the images to:\n(Example: C:\\MyGames\\Images)",
       );
       if (!destDir) return;
       const btn = $("mDecryptImages");
@@ -2762,17 +2791,17 @@
           type: "img",
         });
         if (r && r.ok !== false) {
-          const sourcesMsg = r.sources && r.sources.length ? `\n\nFontes detectadas:\n• ${r.sources.join("\n• ")}` : "";
+          const sourcesMsg = r.sources && r.sources.length ? `\n\nDetected sources:\n• ${r.sources.join("\n• ")}` : "";
           const diag = [
-            `Engine: ${r.engine || "detectada"}`,
+            `Engine: ${r.engine || "detected"}`,
             `Files found: ${r.found ?? (r.count || 0)}`,
             `Newly extracted: ${r.extracted ?? (r.count || 0)}`,
             `Identical duplicates: ${r.duplicates ?? 0}`,
             `Collisions handled: ${r.collisions ?? 0}`,
             `Files written to disk: ${r.physicalWritten ?? (r.extracted || 0)}`,
-            `Ignorados: ${r.ignored ?? 0}`,
-            `Erros: ${r.errors ?? 0}`
-          ].join("\n") + sourcesMsg + `\n\nOrigem:\n${r.originDir || ""}\n\nDestino:\n${destDir}`;
+            `Skipped: ${r.ignored ?? 0}`,
+            `Errors: ${r.errors ?? 0}`
+          ].join("\n") + sourcesMsg + `\n\nSource:\n${r.originDir || ""}\n\nDestination:\n${destDir}`;
           log(
             "success",
             `Images extracted (${r.extracted ?? (r.count || 0)} novos, ${r.duplicates ?? 0} duplicados para ${destDir}) [Engine: ${r.engine}]`,
@@ -2812,17 +2841,17 @@
           type: "audio",
         });
         if (r && r.ok !== false) {
-          const sourcesMsg = r.sources && r.sources.length ? `\n\nFontes detectadas:\n• ${r.sources.join("\n• ")}` : "";
+          const sourcesMsg = r.sources && r.sources.length ? `\n\nDetected sources:\n• ${r.sources.join("\n• ")}` : "";
           const diag = [
-            `Engine: ${r.engine || "detectada"}`,
+            `Engine: ${r.engine || "detected"}`,
             `Files found: ${r.found ?? (r.count || 0)}`,
             `Newly extracted: ${r.extracted ?? (r.count || 0)}`,
             `Identical duplicates: ${r.duplicates ?? 0}`,
             `Collisions handled: ${r.collisions ?? 0}`,
             `Files written to disk: ${r.physicalWritten ?? (r.extracted || 0)}`,
-            `Ignorados: ${r.ignored ?? 0}`,
-            `Erros: ${r.errors ?? 0}`
-          ].join("\n") + sourcesMsg + `\n\nOrigem:\n${r.originDir || ""}\n\nDestino:\n${destDir}`;
+            `Skipped: ${r.ignored ?? 0}`,
+            `Errors: ${r.errors ?? 0}`
+          ].join("\n") + sourcesMsg + `\n\nSource:\n${r.originDir || ""}\n\nDestination:\n${destDir}`;
           log(
             "success",
             `Audio exported (${r.extracted ?? (r.count || 0)} novos, ${r.duplicates ?? 0} duplicados para ${destDir}) [Engine: ${r.engine}]`,
@@ -2886,7 +2915,7 @@
     $("mSave").addEventListener("click", async () => {
       let k = m.dataset.key;
       let exeVal = $("mExe").value.trim();
-      if (!exeVal) { showToast("Informe o caminho completo do jogo.", "error"); $("mExe").focus(); return; }
+      if (!exeVal) { showToast("Enter the full path of the game.", "error"); $("mExe").focus(); return; }
       if (!k) {
         try {
           const added = await rpc("addGameByPath", { exePath: exeVal, title: $("mTitle").value });
@@ -2895,11 +2924,11 @@
             if (!menu) {
               menu = document.createElement("select");
               menu.id = "mGameCandidates";
-              menu.setAttribute("aria-label", "Escolha o jogo encontrado");
+              menu.setAttribute("aria-label", "Choose the game that was found");
               $("mExe").after(menu);
               menu.addEventListener("change", () => { if (menu.value) $("mExe").value = menu.value; });
             }
-            menu.replaceChildren(new Option("Escolha o jogo encontrado", ""));
+            menu.replaceChildren(new Option("Choose the game that was found", ""));
             added.candidates.forEach(candidate => menu.add(new Option(candidate.gameDir, candidate.exePath)));
             menu.focus();
             return;
@@ -2942,7 +2971,7 @@
       try {
         const sl = S.cfg.sl || "ja",
           tl = S.cfg.tl || "pt";
-        const eng = S.cfg.engine || "google";
+        const eng = S.cfg.engine || "local_marian";
         const r = await rpc("translateWithEngine", {text:title,sl,tl,engine:eng});
         if (r !== title) {
           const tr = $("mTitleTr");
@@ -3122,14 +3151,6 @@
     }));
   }
   $("themeAccent")?.addEventListener("change", saveCfg);
-  $("themeBgImage")?.addEventListener("change", saveCfg);
-  $("themeGlass")?.addEventListener("input", function () {
-    if ($("themeGlassVal")) $("themeGlassVal").textContent = this.value + "%";
-    if (!S.cfg.theme) S.cfg.theme = {};
-    S.cfg.theme.glassOpacity = parseInt(this.value, 10);
-    applyTheme();
-  });
-  $("themeGlass")?.addEventListener("change", saveCfg);
 
   // ==================== GLOSSARY ====================
   let glossaryEntries = [];
@@ -3296,7 +3317,7 @@
         exe,
       );
       if (!gamePath) return;
-      log("info", "Extraindo jogo Wolf com UberWolfCli...");
+      log("info", "Extracting Wolf game with UberWolfCli...");
       try {
         const r = await rpc("extractWolf", { gamePath });
         if (r.ok === false)
@@ -3315,7 +3336,7 @@
   qsa(".wolf-pack").forEach((b) =>
     b.addEventListener("click", async () => {
       const inputDir = prompt(
-        "Caminho da pasta que deseja empacotar de volta para .wolf:",
+        "Folder to pack back into .wolf:",
       );
       if (!inputDir) return;
       const verStr = prompt(
@@ -3324,7 +3345,7 @@
       );
       if (verStr === null) return;
       const versionIndex = parseInt(verStr, 10);
-      log("info", "Empacotando pasta no formato Wolf...");
+      log("info", "Packing folder in Wolf format...");
       try {
         const r = await rpc("packWolf", { inputDir, versionIndex });
         if (r.ok === false)
@@ -3345,7 +3366,7 @@
       const key = await getSelectedGameKey();
       if (!key) {
         showToast(
-          "Por favor, selecione um jogo na lista lateral antes de instalar o Overlay!",
+          "Select a game in the library before installing the overlay.",
           "error",
         );
         return;
@@ -3380,7 +3401,7 @@
       const key = await getSelectedGameKey();
       if (!key) {
         showToast(
-          "Por favor, selecione um jogo na lista lateral antes de exportar!",
+          "Select a game in the library before exporting.",
           "error",
         );
         return;
@@ -3418,7 +3439,7 @@
       const key = await getSelectedGameKey();
       if (!key) {
         showToast(
-          "Por favor, selecione um jogo na lista lateral antes de importar!",
+          "Select a game in the library before importing.",
           "error",
         );
         return;
@@ -3449,7 +3470,7 @@
             `Import completed! ${r.count} translations merged into the cache.`,
           );
           showToast(
-            `Sucesso! ${r.count} translations merged back into the cache. 📥`,
+            `Success! ${r.count} translations merged back into the cache. 📥`,
             "success",
           );
         }
@@ -3513,7 +3534,7 @@
     const txt = "\u3053\u3093\u306b\u3061\u306f\u4e16\u754c";
     const sl = S.cfg.sl || "ja",
       tl = S.cfg.tl || "pt";
-    const eng = S.cfg.engine || "google";
+    const eng = S.cfg.engine || "local_marian";
     const el = $("testTrRes");
     if (el) {
       el.textContent = "Translating (" + (ENG_NAMES[eng] || eng) + ")...";
@@ -3659,7 +3680,7 @@
 
   await loadCfg();
   await loadGames();
-  if ($("cfgEngine")) $("cfgEngine").value = S.cfg.engine || "google";
+  if ($("cfgEngine")) $("cfgEngine").value = S.cfg.engine || "local_marian";
   updateEngineVisibility();
   await loadGlossary();
   renderGames();
@@ -3667,7 +3688,12 @@
   log("info", "OpenTranslator ready");
 
   let lastLogId = 0;
+  // The log panel keeps only the newest lines; a long translation produces
+  // tens of thousands, which made the page slow.
+  const MAX_LOG_LINES = 2000;
   async function pollLogs() {
+    // A hidden window does not need new lines; they arrive when it is shown again.
+    if (typeof document !== "undefined" && document.hidden) return;
     try {
       const logs = await rpc("getLogs", { afterId: lastLogId });
       const b = $("lb");
@@ -3694,14 +3720,22 @@
             "</span>";
           b.appendChild(e);
         }
+        while (b.childElementCount > MAX_LOG_LINES) b.firstElementChild.remove();
         b.scrollTop = b.scrollHeight;
       }
     } catch (e) { console.warn(`app.js: ${e.message}`); }
   }
   setInterval(pollLogs, 500);
+  // Polls skip hidden windows; catch up as soon as the window is shown again.
+  document.addEventListener("visibilitychange", () => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    pollLogs();
+    refreshProviderHealth();
+  });
 
   // Poll for game process status every 3 seconds
   setInterval(async () => {
+    if (typeof document !== "undefined" && document.hidden) return;
     try {
       const st = await rpc("checkGame");
       if (!st.running && S.launchedKey) {
@@ -3990,7 +4024,7 @@
   let renpyCategoryFilter = "all";
 
   function renderRenpyVariables(variables) {
-    const container = $("renpy-var-list") || $("cheat-vars-grid");
+    const container = $("renpy-var-list");
     if (!container) return;
     const varsToRender = variables || latestRenpyVariables;
     if (!varsToRender || varsToRender.length === 0) {
@@ -4093,7 +4127,7 @@
         if (["renpy","python"].includes(g.constArgs?.engine)) { await refreshAppDataCard(S.launchedKey, dirname(exe), g.libConf?.title || S.launchedKey); }
         showToast("Dados do AppData atualizados!", "success");
       } else {
-        showToast("Inicie um jogo para inspecionar os dados de AppData.", "info");
+        showToast("Start a game to inspect its AppData.", "info");
       }
     }
 
@@ -4264,7 +4298,7 @@
     if (target.id === "cheatInvItemAddBtn") {
       const selectVal = $("cheatInvItemSelect").value;
       if (!selectVal) {
-        alert("Por favor, selecione um item primeiro!");
+        alert("Select an item first.");
         return;
       }
       const parts = selectVal.split(":");
@@ -4352,7 +4386,7 @@
   $("btnRunBenchmark")?.addEventListener("click", async () => {
     const btn = $("btnRunBenchmark");
     btn.disabled = true;
-    btn.innerHTML = `<span>⏳</span> <span>Medindo Throughput...</span>`;
+    btn.innerHTML = `<span>⏳</span> <span>Measuring speed...</span>`;
     showToast("Starting concurrency benchmark...", "info");
 
     try {
