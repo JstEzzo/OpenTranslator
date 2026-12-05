@@ -26,6 +26,19 @@ const translationMemory = require('./translationMemory');
 const { buildUniverse } = require('../translation/extraction/buildUniverse');
 const { reviewExtraction } = require('../translation/extraction/reviewExtraction');
 
+/**
+ * Why the provider stopped answering, from its breaker state: a CAPTCHA/block,
+ * a rate limit, or an unavailable provider (5xx, network). The pipeline keeps
+ * the INCOMPLETE_RATE_LIMITED code for all three; the message names the cause.
+ */
+function providerStopStatus(engine) {
+  const key = engine === 'papago' ? 'papago' : 'google:gtx';
+  const health = GlobalCircuitBreaker.getInstance().getProviderHealth(key);
+  if (/CAPTCHA|bloque/i.test(String(health.lastError || ''))) return 'BLOCKED';
+  if (health.state === 'RATE_LIMITED') return 'RATE_LIMITED';
+  return 'UNAVAILABLE';
+}
+
 class TranslationPipeline {
   constructor(options = {}) {
     this.registry = options.registry || defaultRegistry;
@@ -526,7 +539,7 @@ class TranslationPipeline {
               coveredTexts: translations.size,
               appliedCount: 0,
               isRateLimited: true,
-              providerStatus: 'RATE_LIMITED',
+              providerStatus: providerStopStatus(activeEngine),
               fallbackStatus: providerFallbackAttempted ? 'FAILED' : 'NONE',
               isCriticallyDeficient: true,
               qaErrorsCount: 0
@@ -633,6 +646,24 @@ class TranslationPipeline {
         error: `Translation has ${remainingBeforeApply} pending texts. No game files were modified; partial application is disabled.`,
         appliedCount: 0,
         partialAvailable: translations.size > 0,
+        pending: remainingBeforeApply,
+        totalStrings: texts.length,
+      };
+    }
+
+    // Partial application with nothing approved: there is nothing to write.
+    // Calling the writer here only produced "application not verified" and
+    // hid the real cause (the provider failed).
+    if (translations.size === 0 && remainingBeforeApply > 0) {
+      const stop = isRateLimitedEncountered ? providerStopStatus(options.engine || options.provider) : null;
+      const cause = stop ? require('./translationCertificate').providerStopLabel(stop)
+        : 'Nenhuma tradução válida foi obtida do provedor';
+      return {
+        success: false,
+        status: stop ? 'INCOMPLETE_RATE_LIMITED' : 'INCOMPLETE',
+        error: `${cause}: ${remainingBeforeApply} textos pendentes. Nenhum arquivo do jogo foi modificado.`,
+        appliedCount: 0,
+        partialAvailable: false,
         pending: remainingBeforeApply,
         totalStrings: texts.length,
       };
@@ -924,7 +955,8 @@ class TranslationPipeline {
           : appliedCount,
         alreadyUpToDate,
         isRateLimited: !!isRateLimitedEncountered,
-        providerStatus: isRateLimitedEncountered ? 'RATE_LIMITED' : 'OK',
+        providerStatus: isRateLimitedEncountered
+          ? providerStopStatus(options.engine || options.provider) : 'OK',
         fallbackStatus: coverageReport.fallbackAttempted
           ? (coverageReport.fallbackSucceeded ? 'SUCCEEDED' : 'FAILED')
           : providerFallbackAttempted ? (pendingCount === 0 ? 'SUCCEEDED' : 'FAILED') : 'NONE',
