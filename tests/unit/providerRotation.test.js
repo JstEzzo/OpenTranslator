@@ -1,0 +1,155 @@
+'use strict';
+// "multi" provider: Google, Bing and Papago take turns. A service that blocks
+// leaves the rotation until its pause ends and its texts go to the others;
+// when every service is blocked the job waits and continues by itself, and it
+// stops (texts pending, nothing lost) only after the configured wait. Fake
+// services answer at the https level; no real provider is contacted.
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
+const { EventEmitter } = require('events');
+const https = require('https');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ot-rotation-'));
+global.ROOT = path.resolve(__dirname, '../..');
+global.DATA_DIR = path.join(temp, 'state'); fs.mkdirSync(global.DATA_DIR, { recursive: true });
+const logs = [];
+global.log = (level, message) => logs.push(level + ' ' + message);
+
+const { translateRotating, groupRows } = require('../../src/translation/providerRotation');
+const rows = (count, prefix = 'Line ') => Array.from({ length: count }, (_, i) => ({ id: 't' + i, original: prefix + i, clean: prefix + i }));
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const blocked = ms => Object.assign(new Map(), { rateLimited: true, cooldownUntil: new Date(Date.now() + ms).toISOString() });
+const answer = (list, tag) => new Map(list.map(row => [row.id, tag + ' ' + row.clean]));
+
+// --- fake services for the end-to-end check --------------------------------
+const SEP = '\n[|]\n';
+const calls = { google: 0, bing: 0, papago: 0 };
+let googleBlocked = true;
+const originalRequest = https.request, originalGet = https.get;
+const respond = (callback, status, body, headers = {}) => {
+  const res = new EventEmitter();
+  res.statusCode = status; res.headers = headers; res.setEncoding = () => {};
+  callback(res);
+  setImmediate(() => { res.emit('data', body); res.emit('end'); });
+};
+https.get = (url, options, callback) => {
+  const req = new EventEmitter();
+  setImmediate(() => respond(callback, 200, '<html>no token</html>'));
+  return req;
+};
+https.request = (url, options, callback) => {
+  const req = new EventEmitter();
+  let body = '';
+  req.write = chunk => { body += chunk; };
+  req.setTimeout = () => {}; req.destroy = () => {};
+  req.end = () => setImmediate(() => {
+    const host = new URL(String(url)).hostname;
+    const form = new URLSearchParams(body);
+    if (host.includes('google')) {
+      calls.google++;
+      const q = form.get('q') || new URL(String(url)).searchParams.get('q') || '';
+      if (googleBlocked) return respond(callback, 429, '<html><title>Sorry...</title>Our systems have detected unusual traffic from your computer network.</html>', { 'content-type': 'text/html' });
+      return respond(callback, 200, JSON.stringify([[[q.split(SEP).map(p => 'GG ' + p).join(SEP), q, null, null]]]));
+    }
+    if (host.includes('bing')) {
+      calls.bing++;
+      return respond(callback, 200, JSON.stringify([{ translations: [{ text: 'BG ' + form.get('text') }] }]));
+    }
+    if (host.includes('papago')) {
+      calls.papago++;
+      const parts = String(form.get('text')).split('\n---\n');
+      return respond(callback, 200, JSON.stringify({ translatedText: parts.map(p => 'PP ' + p).join('\n---\n') }));
+    }
+    respond(callback, 404, 'unexpected host');
+  });
+  return req;
+};
+
+let pass = 0;
+(async () => {
+  // 1. Texts with the same source stay in one group (one text, one service).
+  const twins = [...rows(5), { id: 'dup', original: 'Line 0', clean: 'Line 0' }];
+  const groups = groupRows(twins, 2);
+  const withLine0 = groups.filter(g => g.rows.some(r => r.clean === 'Line 0'));
+  assert.strictEqual(withLine0.length, 1);
+  assert.strictEqual(withLine0[0].rows.filter(r => r.clean === 'Line 0').length, 2);
+  assert.strictEqual(groups.reduce((n, g) => n + g.rows.length, 0), 6);
+  pass++;
+
+  // 2. One service blocks: it leaves the rotation, the others finish everything.
+  const seen = { a: 0, b: 0, c: 0 };
+  const out = await translateRotating(rows(200), async (list, provider) => {
+    seen[provider]++;
+    await sleep(2);
+    if (provider === 'a' && seen.a > 1) return blocked(60 * 1000);
+    return answer(list, provider.toUpperCase());
+  }, { providers: ['a', 'b', 'c'], groupSize: 10, log: global.log });
+  assert.strictEqual(out.size, 200, 'every text translated');
+  assert.strictEqual(out.rateLimited, false);
+  assert.strictEqual(seen.a, 2, 'a blocked service is not asked again during its pause');
+  assert(seen.b > 3 && seen.c > 3, 'the work is shared between the services');
+  assert(logs.some(line => /\[Revezamento\] a bloqueou/.test(line)));
+  pass++;
+
+  // 3. Every service blocked for a moment: the job waits and continues by itself.
+  logs.length = 0;
+  const firstCall = {};
+  const waited = await translateRotating(rows(40), async (list, provider) => {
+    if (!firstCall[provider]) { firstCall[provider] = true; return blocked(300); }
+    return answer(list, provider);
+  }, { providers: ['a', 'b'], groupSize: 10, maxWaitMs: 10 * 1000, log: global.log });
+  assert.strictEqual(waited.size, 40);
+  assert.strictEqual(waited.rateLimited, false);
+  assert(logs.some(line => /Todos os serviços estão bloqueados; aguardando/.test(line)));
+  pass++;
+
+  // 4. Every service stays blocked: stops after the wait, keeps what was done.
+  let first = true;
+  const stopped = await translateRotating(rows(40), async (list, provider) => {
+    if (first) { first = false; return answer(list, provider); }
+    return blocked(60 * 1000);
+  }, { providers: ['a', 'b'], groupSize: 10, maxWaitMs: 300 });
+  assert.strictEqual(stopped.rateLimited, true);
+  assert.strictEqual(stopped.size, 10, 'translations received before the block are kept');
+  pass++;
+
+  // 5. A text a service leaves unchanged goes to another service, once each.
+  const askedFor = [];
+  const retried = await translateRotating(rows(3), async (list, provider) => {
+    askedFor.push(provider);
+    return provider === 'a' ? answer(list.slice(1), 'A') : answer(list, 'B');
+  }, { providers: ['a', 'b'], groupSize: 10 });
+  assert.strictEqual(retried.size, 3);
+  assert.strictEqual(retried.get('t0'), 'B Line 0');
+  const never = await translateRotating(rows(2), async () => new Map(), { providers: ['a', 'b'] });
+  assert.strictEqual(never.size, 0);
+  assert.strictEqual(never.rateLimited, false, 'unchanged everywhere is pending, not a block');
+  assert.deepStrictEqual(never.unchangedIds.sort(), ['t0', 't1']);
+  // Unchanged by the working service while the other is blocked: pending at once, no 60-minute wait.
+  const started = Date.now();
+  const stuck = await translateRotating(rows(2), async (list, provider) =>
+    provider === 'a' ? blocked(60 * 60 * 1000) : new Map(), { providers: ['a', 'b'], maxWaitMs: 60 * 60 * 1000 });
+  assert(Date.now() - started < 5000, 'does not wait for the blocked service');
+  assert.deepStrictEqual(stuck.unchangedIds.sort(), ['t0', 't1']);
+  pass++;
+
+  // 6. End to end: Google shows the CAPTCHA page, Bing and Papago translate the rest.
+  require('../../src/core/providerGateway').googleMinIntervalMs = 0;
+  require('../../src/core/providerGateway').papagoMinIntervalMs = 0;
+  const breaker = require('../../src/core/globalCircuitBreaker').getInstance();
+  breaker.reset('google:gtx');
+  const translator = require('../../src/translation/translator');
+  const result = await translator.translateBatch(rows(90, 'Sentence '), 'en', 'pt', 'multi', [], null,
+    { rotationMaxWaitMs: 2000 });
+  assert.strictEqual(result.size, 90, 'everything translated by the other services');
+  assert.strictEqual(result.rateLimited, false);
+  assert.strictEqual(calls.google, 1, 'Google is not asked again while it shows the CAPTCHA');
+  assert(calls.bing > 0 && calls.papago > 0, 'Bing and Papago share the work');
+  assert(result.providerCounts.bing > 0 && result.providerCounts.papago > 0 && result.providerCounts.google === 0);
+  assert([...result.values()].every(value => /^(BG|PP) Sentence \d+$/.test(value)));
+  pass++;
+
+  console.log('pass=' + pass + ' fail=0');
+})().catch(error => { console.error(error); console.log('pass=' + pass + ' fail=1'); process.exitCode = 1; })
+  .finally(() => {
+    https.request = originalRequest; https.get = originalGet;
+    try { fs.rmSync(temp, { recursive: true, force: true }); } catch (_) { /* temp folder only */ }
+  });

@@ -122,7 +122,7 @@ async function translate(game, args) {
     if (args.offline || args['local-config'] || Offline.isOfflineEngine(provider)) {
       return { ok: false, status: Offline.CODE, error: Offline.MESSAGE };
     }
-    if (!['google', 'gtx', 'deepl', 'llm', 'bing', 'papago'].includes(provider)) {
+    if (!['google', 'gtx', 'multi', 'deepl', 'llm', 'bing', 'papago'].includes(provider)) {
       throw usage('Unknown or unsupported CLI provider.');
     }
     const sl = args.source || 'auto';
