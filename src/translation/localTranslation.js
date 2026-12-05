@@ -2,13 +2,47 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),{spawn}=require('child_process');
 const Quality=require('../core/translationQuality');
 const Placeholders=require('../core/placeholderIntegrityValidator');
+// Checks the paths in data/local-translation.json before starting the worker.
+// Missing models stop with a clear error; missing optional CUDA or language
+// detection folders only switch to CPU / skip detection, as the CLI does.
+function prepareLocalConfig(config,sl){
+  const copy=JSON.parse(JSON.stringify(config||{}));const missing=[],notes=[];
+  const exists=value=>typeof value==='string' && value.trim() && fs.existsSync(value);
+  if(typeof copy.python==='string' && path.isAbsolute(copy.python) && !fs.existsSync(copy.python))missing.push('Python ('+copy.python+')');
+  const models=copy.models||{};
+  if(!Object.keys(models).length)missing.push('models (none configured)');
+  for(const [language,model] of Object.entries(models)){
+    for(const field of ['source','converted'])if(!exists(model&&model[field]))missing.push(language+' model '+field+' ('+(model&&model[field])+')');
+  }
+  const dlls=Array.isArray(copy.dllDirectories)?copy.dllDirectories:[];
+  const absent=dlls.filter(dir=>!exists(dir));
+  if(absent.length){
+    copy.dllDirectories=[];
+    if(copy.device==='cuda'){copy.device='cpu';notes.push('CUDA library folder not found ('+absent.join('; ')+'); using the CPU.');}
+  }
+  if(copy.languageDetectionDirectory && !exists(copy.languageDetectionDirectory)){
+    notes.push('Language detection folder not found ('+copy.languageDetectionDirectory+'); existing Portuguese text is not detected.');
+    delete copy.languageDetectionDirectory;
+  }
+  return {config:copy,missing,notes};
+}
 async function translateDirect(texts,sl,tl,glossary,onBatch,options={}) {
   if(!/^pt(?:[-_]br)?$/i.test(tl) && !(options.internalPivotTarget===true && tl==='en')) throw new Error('The installed local models currently target Portuguese only.');
   const data=global.DATA_DIR || path.join(global.ROOT || path.resolve(__dirname,'../..'),'data');
   const configPath=options.localTranslationConfig || path.join(data,'local-translation.json');
   if(!fs.existsSync(configPath)) {const error=new Error('Local translation models are not configured on this computer.');error.code='LOCAL_TRANSLATOR_NOT_CONFIGURED';throw error;}
   const config=JSON.parse(fs.readFileSync(configPath,'utf8').replace(/^\uFEFF/,''));
+  const prepared=prepareLocalConfig(config,sl);
+  if(prepared.missing.length){
+    const error=new Error('Local translation files are missing on this computer: '+prepared.missing.join('; ')+
+      '. Install the models again and update data/local-translation.json (see docs/LOCAL_TRANSLATION.md).');
+    error.code='LOCAL_PROVIDER_UNAVAILABLE';error.missingPaths=prepared.missing;throw error;
+  }
+  if(prepared.notes.length && global.log)global.log('warn','[Local translation] '+prepared.notes.join(' '));
   const directory=path.join(data,'local-jobs',crypto.randomUUID());fs.mkdirSync(directory,{recursive:true});
+  // The worker reads the adjusted copy; the user's file is left as it is.
+  const workerConfig=path.join(directory,'config.json');
+  fs.writeFileSync(workerConfig,JSON.stringify(prepared.config));
   const request=path.join(directory,'request.json'),response=path.join(directory,'response.json');
   fs.writeFileSync(request,JSON.stringify({texts,glossary,sourceLanguage:sl,
     targetLanguage:/^pt(?:[-_]br)?$/i.test(tl)?'pt-BR':tl,decodeProfile:options.decodeProfile}));
@@ -16,7 +50,7 @@ async function translateDirect(texts,sl,tl,glossary,onBatch,options={}) {
   const worker=path.resolve(__dirname,'../../resources/local_translation_worker.py');
   let diagnostic='';
   const exit=await new Promise((resolve,reject)=>{
-    const child=spawn(python,[worker,'--request',request,'--response',response,'--config',configPath],{windowsHide:true,stdio:['ignore','pipe','pipe']});
+    const child=spawn(python,[worker,'--request',request,'--response',response,'--config',workerConfig],{windowsHide:true,stdio:['ignore','pipe','pipe']});
     const cancellation=setInterval(()=>{if(require('../core/shutdownCoordinator').isShuttingDown())child.kill();},100);
     cancellation.unref();
     child.on('error',error=>{clearInterval(cancellation);reject(error);});
@@ -97,4 +131,4 @@ async function translateBatch(texts,sl,tl,glossary,onBatch,options={}) {
   if(onBatch&&approved.size)onBatch([...approved].map(([id,value])=>[sources.get(id),value]));
   return approved;
 }
-module.exports={translateBatch};
+module.exports={translateBatch,prepareLocalConfig};

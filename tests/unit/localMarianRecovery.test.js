@@ -9,7 +9,10 @@ const childProcess = require('node:child_process');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opent-marian-recovery-'));
 const config = path.join(root, 'local-translation.json');
-fs.writeFileSync(config, JSON.stringify({ python: 'unused-test-worker' }));
+// Synthetic model folders: the provider now checks that configured models exist.
+const modelDir = name => { const dir = path.join(root, name); fs.mkdirSync(dir); return dir; };
+fs.writeFileSync(config, JSON.stringify({ python: 'unused-test-worker',
+  models: { en: { source: modelDir('en-source'), converted: modelDir('en-converted') } } }));
 global.DATA_DIR = root;
 
 const calls = [];
