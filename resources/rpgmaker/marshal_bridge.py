@@ -10,6 +10,8 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+# The embedded Python (._pth) does not put the script's folder on sys.path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ruby_marshal_codec import Reader, rewrite
 
 

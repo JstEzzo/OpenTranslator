@@ -8,6 +8,8 @@ import shutil
 import tempfile
 import csv
 import io
+# The embedded Python (._pth) does not put the script's folder on sys.path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from godot_binary_scene import visible_scene_strings, apply_scene_strings
 
 # Force UTF-8 on Windows stdout/stderr
