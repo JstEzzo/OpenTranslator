@@ -354,7 +354,7 @@
     } catch (e) {
       S.cfg = {};
     }
-    S.cfg.lang = "en";
+    S.cfg.lang = _lang;
     if ($("cfgSL")) $("cfgSL").value = S.cfg.sl || "auto";
     if ($("cfgTL")) $("cfgTL").value = S.cfg.tl || "pt";
     if ($("cfgAppLang")) $("cfgAppLang").value = _lang;
@@ -388,7 +388,7 @@
   async function saveCfg() {
     S.cfg.sl = $("cfgSL").value;
     S.cfg.tl = $("cfgTL").value;
-    S.cfg.lang = _lang;
+    S.cfg.lang = $("cfgAppLang")?.value === "pt" ? "pt" : "en";
     if ($("cfgEngine")) S.cfg.engine = $("cfgEngine").value;
     if ($("cfgWordWrapLimit"))
       S.cfg.wordWrapLimit = parseInt($("cfgWordWrapLimit").value, 10) || 0;
@@ -719,9 +719,11 @@
       cfgEngineLocal: "Offline translation · recommended",
     },
   };
-  const _lang = "en";
+  // UI language comes from ui/i18n.js (English base text, Portuguese phrase map).
+  const _lang = window.OT_I18N?.lang || "en";
+  const tr = text => window.OT_I18N?.tr(text) ?? text;
   function t(k) {
-    return LANG[_lang]?.[k] || LANG.en[k] || k;
+    return tr(LANG.en[k] || k);
   }
 
   // ==================== TRANSLATION ENGINES ====================
@@ -999,7 +1001,7 @@
       document.head.appendChild(styles);
       const layout = document.createElement("link");
       layout.rel = "stylesheet";
-      layout.href = "styles/layout.css?v=20261101-en2";
+      layout.href = "styles/layout.css?v=20261205-pt-en";
       document.head.appendChild(layout);
     }
     applyTheme();
@@ -1098,7 +1100,7 @@
 
       <!-- CONFIG -->
       <div id="tb-cf" class="tb"><header class="page-heading"><div><h1>Settings</h1><p>Translation, reading preferences, and tools grouped by purpose.</p></div><span id="settings-save-status" role="status">Changes are saved automatically</span></header><div class="settings-grid"><section class="cg"><h2>Reading and library</h2><p class="section-description">Adjust the interface for comfortable reading. Changes are saved automatically.</p><div class="settings-fields">
-<label for="cfgAppLang">Application language</label><select id="cfgAppLang" disabled aria-label="Application language"><option value="en">English</option></select>
+<label for="cfgAppLang">Application language</label><select id="cfgAppLang" aria-label="Application language" data-no-i18n><option value="en">English</option><option value="pt">Português (Brasil)</option></select>
 <label for="cfgUiFontSize">Text size</label><select id="cfgUiFontSize"><option value="14">Standard · 14 px</option><option value="16">Comfortable · 16 px</option><option value="18">Large · 18 px</option><option value="20">Extra large · 20 px</option></select>
 <label for="themeAccent">Accent color</label><input id="themeAccent" type="color">
 <label for="cfgLibrarySort">Sort games by</label><select id="cfgLibrarySort"><option value="title">Name · A–Z</option><option value="recent">Most recent</option></select>
@@ -1135,7 +1137,7 @@
             <!-- Settings de DeepL -->
             <div id="deeplConfigArea" style="display:none;flex-direction:column;gap:6px;margin-top:8px;padding:8px;background:var(--bg2);border:1px dashed var(--bd);border-radius:4px">
               <div class="ci"><label>DeepL API Key</label><input id="cfgDeeplApiKey" type="password" placeholder="API key DeepL" style="width:120px;padding:2px 4px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px"></div>
-              <div class="ci" style="justify-content:space-between;align-items:center"><label>Usar API Gratuita</label><input id="cfgDeeplUseFree" type="checkbox" checked style="margin:0"></div>
+              <div class="ci" style="justify-content:space-between;align-items:center"><label>Use the free API</label><input id="cfgDeeplUseFree" type="checkbox" checked style="margin:0"></div>
             </div>
             <div class="ci">
               <label>${t("wordWrapLimit")}</label>
@@ -1191,7 +1193,7 @@
             <div class="ci"><label>${t("cfgTestRes")}</label><span id="testTrRes" style="font-size:10px;color:var(--txt3)">-</span></div>
             <div class="ci" style="border-top:1px dashed var(--bd);padding-top:8px;margin-top:4px">
               <label>Self-test</label>
-              <button id="btnSelfTest" class="btn sm pri">Executar Self-Test 🛡️</button>
+              <button id="btnSelfTest" class="btn sm pri">Run self-test 🛡️</button>
             </div>
             <div class="ci">
               <label>System diagnostic bundle</label>
@@ -1304,13 +1306,13 @@
             </div>
 
             <div class="cg" style="margin-bottom:0">
-              <h4>⚡ Velocidade &amp; Atalhos</h4>
+              <h4>⚡ Speed &amp; Hotkeys</h4>
               <div class="cg-body" style="display:flex;flex-direction:column;gap:8px;padding:8px 12px">
                 <div class="ci" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                   <label style="flex:1;min-width:140px">Speed up game (hold the key)</label>
                   <div style="display:flex;gap:4px;align-items:center">
                     <select id="cheatSpeedKey" style="width:110px;padding:3px 6px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px"></select>
-                    <input id="cheatSpeedMult" type="number" min="1" max="10" value="3" title="Multiplicador de velocidade" style="width:52px;padding:3px 6px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px">
+                    <input id="cheatSpeedMult" type="number" min="1" max="10" value="3" title="Speed multiplier" style="width:52px;padding:3px 6px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px">
                   </div>
                 </div>
                 <div id="cheatHotkeyRows" style="display:flex;flex-direction:column;gap:6px"></div>
@@ -1428,7 +1430,8 @@
         <header class="page-heading"><div><h1>Compatibility</h1><p>Check engine capabilities, known issues, and remaining work.</p></div><button id="btnRefreshMatrix" class="btn">Refresh</button></header>
         <div class="compat-summary" id="compat-summary">Loading information…</div>
         <label class="search-label" for="compat-search">Search by engine, version, or issue</label>
-        <input id="compat-search" type="search" placeholder="Example: Unity, fonts, Python 2, cheats…">
+        <div class="compat-filters"><input id="compat-search" type="search" placeholder="Example: Unity, fonts, Python 2, cheats…"><select id="compat-status" aria-label="Status"><option value="">All</option><option value="PARTIAL">Partial support</option><option value="INCOMPLETE">Integration pending</option></select></div>
+        <ul class="compat-legend"><li><span class="compat-badge partial">Partial support</span> <span>Some parts work and were tested; this does not cover every game.</span></li><li><span class="compat-badge pending">Integration pending</span> <span>The engine can be recognized, but translation is not ready yet.</span></li></ul>
         <div id="pf-matrix-rows" class="compat-grid" aria-live="polite"></div>
         <details class="diagnostic-details"><summary>Translation speed test</summary><p>Sends test requests to the provider. Speed depends on your connection and service limits.</p><button id="btnRunBenchmark" class="btn">Measure speed now</button><div id="pf-bench-details"><dl class="bench-summary"><dt>Safe speed</dt><dd id="pf-safe-val">—</dd><dt>Sustained</dt><dd id="pf-sustained-val">—</dd><dt>Peak</dt><dd id="pf-peak-val">—</dd><dt>Saturation</dt><dd id="pf-saturation-val">—</dd></dl></div><table><thead><tr><th>Workers</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th><th>Std. dev.</th><th>p95</th><th>429</th></tr></thead><tbody id="pf-bench-rows"></tbody></table></details>
       </div>
@@ -1785,7 +1788,7 @@
       <div class="f"><label>${t("origName")}</label>
         <div style="display:flex;gap:3px">
           <input id="mTitle" value="${esc(lc.title || "")}" style="flex:1">
-          <button id="mTitleTrBtn" class="btn sm" title="Translate Title">🌐 Trad</button>
+          <button id="mTitleTrBtn" class="btn sm" title="Translate Title">🌐 Translate</button>
         </div>
       </div>
       <div class="f"><label>${t("transName")}</label><input id="mTitleTr" value="${esc(lc.titleTr || "")}"></div>
@@ -1900,7 +1903,7 @@
     $("mTestRenpyCompat")?.addEventListener("click", async () => {
       const btn = $("mTestRenpyCompat");
       btn.disabled = true;
-      btn.textContent = "Testando... ⏳";
+      btn.textContent = "Testing... ⏳";
       log("info", "Starting Ren'Py compatibility test...");
       try {
         const res = await rpc("testRenpyCompatibility", { gameKey: key, exePath });
@@ -2043,7 +2046,7 @@
           showToast(message, "success");
           log("success", message);
         } else {
-          alert("Aviso: " + (res?.error || res?.message || "No pending backup to restore."));
+          alert("Warning: " + (res?.error || res?.message || "No pending backup to restore."));
         }
       } catch (e) {
         alert("Could not restore original files: " + e.message);
@@ -2056,7 +2059,7 @@
     $("mUntranslatedGame")?.addEventListener("click", async () => {
       const btn = $("mUntranslatedGame");
       btn.disabled = true;
-      btn.textContent = "Analisando... ⏳";
+      btn.textContent = "Analyzing... ⏳";
       log("info", "Looking for untranslated texts...");
       try {
         const res = await rpc("detectUntranslated", { gameKey: key });
@@ -2089,7 +2092,7 @@
     $("mVisualQAGame")?.addEventListener("click", async () => {
       const btn = $("mVisualQAGame");
       btn.disabled = true;
-      btn.textContent = "Executando QA... ⏳";
+      btn.textContent = "Running QA... ⏳";
       log("info", "Starting automated visual QA checks...");
       try {
         const res = await rpc("runVisualQA", { gameKey: key });
@@ -2119,7 +2122,7 @@
     $("mRuntimeTextsGame")?.addEventListener("click", async () => {
       const btn = $("mRuntimeTextsGame");
       btn.disabled = true;
-      btn.textContent = "Consultando... ⏳";
+      btn.textContent = "Checking... ⏳";
       try {
         const res = await rpc("getRuntimeTexts");
         if (res && res.ok) {
@@ -2367,7 +2370,7 @@
         if (res && res.ok && res.capture && res.capture.success) {
           const c = res.capture;
           log("success", `Capture saved: ${c.outputPath || c.path || 'file'}`);
-          showToast("Captura de tela salva.", "success");
+          showToast("Screenshot saved.", "success");
         } else {
           const motivo = res?.capture?.error || res?.error || "capture not confirmed";
           log("warn", "Capture failed: " + motivo);
@@ -2488,15 +2491,15 @@
             log(partial ? "warn" : "error", `${title}: ${motivo}`);
             showToast(title + ": " + message, partial ? "warn" : "error");
           } else if (fim.status === 'timeout') {
-            log("warn", `Job ${res.jobId} continua rodando; parei de acompanhar. `
+            log("warn", `Job ${res.jobId} is still running; tracking stopped. `
               + 'Use "Resume job" to inspect the saved state.');
             showToast("Tracking timed out. The job remains saved on disk.", "warn");
           } else if (fim.status === 'notfound') {
             log("warn", `Job ${res.jobId} was not found by the server.`);
             showToast("The server could not find the job.", "error");
           } else {
-            log("warn", `Acompanhamento interrompido: ${fim.error || fim.status}`);
-            showToast("Acompanhamento interrompido: " + (fim.error || fim.status), "warn");
+            log("warn", `Tracking interrupted: ${fim.error || fim.status}`);
+            showToast("Tracking interrupted: " + (fim.error || fim.status), "warn");
           }
         } else {
           const motivo = res?.error || "resposta sem jobId";
@@ -2705,7 +2708,7 @@
       const origText = btn ? btn.textContent : "Unpack all 📦";
       if (btn) {
         btn.disabled = true;
-        btn.textContent = "Descompactando... ⏳";
+        btn.textContent = "Unpacking... ⏳";
       }
 
       log("info", "📦 Starting unpack operation at: " + folderPath);
@@ -2782,7 +2785,7 @@
       if (!destDir) return;
       const btn = $("mDecryptImages");
       const origText = btn.textContent;
-      btn.textContent = "Extraindo... ⏳";
+      btn.textContent = "Extracting... ⏳";
       btn.disabled = true;
       try {
         const r = await rpc("decryptImages", {
@@ -2832,7 +2835,7 @@
       if (!destDir) return;
       const btn = $("mDecryptAudio");
       const origText = btn.textContent;
-      btn.textContent = "Extraindo... ⏳";
+      btn.textContent = "Extracting... ⏳";
       btn.disabled = true;
       try {
         const r = await rpc("decryptImages", {
@@ -2883,7 +2886,7 @@
       ) {
         const btn = $("mPatchFonts");
         const origText = btn.textContent;
-        btn.textContent = "Aplicando... ⏳";
+        btn.textContent = "Applying... ⏳";
         btn.disabled = true;
         try {
           const r = await rpc("patchGameFont", { gameKey: key });
@@ -3118,13 +3121,17 @@
 
   // ==================== CONFIG ====================
   $("cfgAppLang")?.addEventListener("change", async function () {
-    S.cfg.lang = "en";
-    try {
-      await saveCfg();
-      location.reload();
-    } catch (e) {
-      showToast("Could not change language: " + (e.message || e), "error");
+    const next = this.value === "pt" ? "pt" : "en";
+    if (next === _lang) return;
+    // The choice is stored in this browser profile, so it applies before the server answers.
+    if (!window.OT_I18N?.setLang(next)) {
+      this.value = _lang;
+      showToast("Could not change language: the browser did not allow saving the choice", "error");
+      return;
     }
+    S.cfg.lang = next;
+    try { await saveCfg(); } catch (_) { /* the local choice is enough to switch */ }
+    location.reload();
   });
   $("cfgSL")?.addEventListener("change", saveCfg);
   $("cfgTL")?.addEventListener("change", saveCfg);
@@ -3503,7 +3510,7 @@
       );
       if (destDir === null) return;
 
-      log("info", "Extraindo executavel EVB...");
+      log("info", "Extracting EVB executable...");
       showToast("Extracting Enigma Virtual Box files...", "info");
       try {
         const r = await rpc("unpackEvb", { exePath, destDir });
@@ -3559,7 +3566,7 @@
   $("btnSelfTest")?.addEventListener("click", async () => {
     const btn = $("btnSelfTest");
     btn.disabled = true;
-    btn.textContent = "Verificando... ⏳";
+    btn.textContent = "Checking... ⏳";
     try {
       const res = await rpc("runSelfTest");
       if (res && res.success) {
@@ -3573,7 +3580,7 @@
       alert("Self-test error: " + e.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Executar Self-Test 🛡️";
+      btn.textContent = "Run self-test 🛡️";
     }
   });
 
@@ -3759,13 +3766,13 @@
   const HOTKEY_ACTIONS = [
     { id: "victory", label: "Instant victory" },
     { id: "defeat", label: "Force defeat" },
-    { id: "escape", label: "Fuga" },
+    { id: "escape", label: "Escape battle" },
     { id: "groupHp1", label: "Party HP = 1" },
     { id: "groupHpMax", label: "Party HP = Max" },
     { id: "groupRecover", label: "Heal party" },
-    { id: "enemyHp1", label: "Inimigo HP = 1" },
-    { id: "enemyHp0", label: "Inimigo HP = 0" },
-    { id: "enemyHpMax", label: "Inimigo HP = Max" },
+    { id: "enemyHp1", label: "Enemy HP = 1" },
+    { id: "enemyHp0", label: "Enemy HP = 0" },
+    { id: "enemyHpMax", label: "Enemy HP = Max" },
     { id: "skipMsg", label: "Speed up dialogue (hold)" },
   ];
   const KEY_OPTIONS = [
@@ -3774,7 +3781,7 @@
     "KeyQ","KeyE","KeyR","KeyT","KeyY","KeyU","KeyI","KeyO","KeyP",
     "F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12",
   ];
-  function keyLabel(code) { return code || "(Desativado)"; }
+  function keyLabel(code) { return code || tr("(Off)"); }
   function renderKeySelect(id, val) {
     return KEY_OPTIONS.map(k => `<option value="${k}" ${k===val?"selected":""}>${keyLabel(k)}</option>`).join("");
   }
@@ -4125,7 +4132,7 @@
         const g = S.games[S.launchedKey];
         const exe = g.constArgs?.gameExe || "";
         if (["renpy","python"].includes(g.constArgs?.engine)) { await refreshAppDataCard(S.launchedKey, dirname(exe), g.libConf?.title || S.launchedKey); }
-        showToast("Dados do AppData atualizados!", "success");
+        showToast("AppData information refreshed.", "success");
       } else {
         showToast("Start a game to inspect its AppData.", "info");
       }
@@ -4356,32 +4363,55 @@
 
 
   let compatibilityProfiles = [];
+  let compatibilityReviewedAt = "";
+  const COMPAT_STATUS = { PARTIAL: ["partial", "Partial support"], INCOMPLETE: ["pending", "Integration pending"] };
+  function compatStatus(profile) { return COMPAT_STATUS[profile.status] || COMPAT_STATUS.INCOMPLETE; }
+  function compatText(profile) {
+    // Search the English data and, in Portuguese mode, the translated text shown on screen.
+    const fields = [profile.name, profile.versions, profile.coverage, profile.cheats, profile.commonIssue, ...(profile.missing || []), compatStatus(profile)[1]];
+    return fields.concat(fields.map(tr)).join(" ").toLocaleLowerCase();
+  }
   function renderCompatibilityCards() {
-    const query = ($("compat-search")?.value || "").toLocaleLowerCase("en");
-    const visible = compatibilityProfiles.filter(profile => JSON.stringify(profile).toLocaleLowerCase("en").includes(query));
+    const query = ($("compat-search")?.value || "").trim().toLocaleLowerCase();
+    const status = $("compat-status")?.value || "";
+    const visible = compatibilityProfiles.filter(profile => (!status || profile.status === status) && compatText(profile).includes(query));
+    const statusSelect = $("compat-status");
+    if (statusSelect) {
+      const count = value => compatibilityProfiles.filter(profile => !value || profile.status === value).length;
+      for (const option of statusSelect.options) {
+        const label = option.value ? COMPAT_STATUS[option.value][1] : "All";
+        option.textContent = `${tr(label)} (${count(option.value)})`;
+      }
+    }
     const container = $("pf-matrix-rows");
     if (!container) return;
-    container.innerHTML = visible.length ? visible.map(profile => `
+    container.innerHTML = visible.length ? visible.map(profile => {
+      const [badgeClass, badgeLabel] = compatStatus(profile);
+      return `
       <article class="compat-card">
-        <header><h2>${esc(profile.name)}</h2><span class="compat-badge">${profile.status === "PARTIAL" ? "Partial support" : "Integration pending"}</span></header>
-        <p class="compat-version">${esc(profile.versions)}</p>
-        <dl><dt>Available in the application</dt><dd>${esc(profile.coverage)}</dd><dt>Cheats</dt><dd>${esc(profile.cheats)}</dd><dt>Known issues for this game type</dt><dd>${esc(profile.commonIssue)}</dd></dl>
-        <details><summary>Remaining work and verification</summary><ul>${profile.missing.map(item => `<li>${esc(item)}</li>`).join("")}</ul>
-        <div class="compat-sources">${profile.sources.filter(url => /^https:\/\//.test(url)).map((url, index) => `<a href="${attr(url)}" target="_blank" rel="noopener noreferrer">Source ${index + 1} ↗</a>`).join(" ")}</div></details>
-      </article>`).join("") : '<p class="empty-state">No engine matches your search.</p>';
-    if ($("compat-summary")) $("compat-summary").textContent = `${visible.length} of ${compatibilityProfiles.length} profiles • Reviewed November 1, 2026 • Compatibility depends on the game and version.`;
+        <header><h2>${esc(profile.name)}</h2><span class="compat-badge ${badgeClass}">${esc(tr(badgeLabel))}</span></header>
+        <p class="compat-version">${esc(tr(profile.versions))}</p>
+        <dl><dt>${esc(tr("Available in the application"))}</dt><dd>${esc(tr(profile.coverage))}</dd><dt>${esc(tr("Cheats"))}</dt><dd>${esc(tr(profile.cheats))}</dd><dt>${esc(tr("Known issues for this game type"))}</dt><dd>${esc(tr(profile.commonIssue))}</dd></dl>
+        <details><summary>${esc(tr("Remaining work and verification"))}</summary><ul>${(profile.missing || []).map(item => `<li>${esc(tr(item))}</li>`).join("")}</ul>
+        <div class="compat-sources">${(profile.sources || []).filter(url => /^https:\/\//.test(url)).map((url, index) => `<a href="${attr(url)}" target="_blank" rel="noopener noreferrer">${esc(tr("Source"))} ${index + 1} ↗</a>`).join(" ")}</div></details>
+      </article>`;
+    }).join("") : `<p class="empty-state">${esc(tr("No engine matches your search."))}</p>`;
+    const reviewed = compatibilityReviewedAt ? ` • ${tr("Reviewed")} ${window.OT_I18N?.formatDate(compatibilityReviewedAt) ?? compatibilityReviewedAt}` : "";
+    if ($("compat-summary")) $("compat-summary").textContent = `${visible.length} ${tr("of")} ${compatibilityProfiles.length} ${tr("profiles")}${reviewed} • ${tr("Compatibility depends on the game and version.")}`;
   }
   async function renderPerformance() {
     try {
       const result = await rpc("getCapabilityMatrix");
       compatibilityProfiles = result?.compatibility?.profiles || [];
+      compatibilityReviewedAt = result?.compatibility?.reviewedAt || "";
       renderCompatibilityCards();
     } catch (error) {
-      if ($("compat-summary")) $("compat-summary").textContent = "Could not load profiles. Click Refresh to retry.";
+      if ($("compat-summary")) $("compat-summary").textContent = tr("Could not load profiles. Click Refresh to retry.");
       console.warn("renderPerformance:", error.message);
     }
   }
   $("compat-search")?.addEventListener("input", renderCompatibilityCards);
+  $("compat-status")?.addEventListener("change", renderCompatibilityCards);
 
   $("btnRunBenchmark")?.addEventListener("click", async () => {
     const btn = $("btnRunBenchmark");
@@ -4432,13 +4462,13 @@
       showToast("Benchmark failed: " + err.message, "error");
     } finally {
       btn.disabled = false;
-      btn.innerHTML = `<span>⚡</span> <span>Executar Benchmark Real</span>`;
+      btn.innerHTML = `<span>⚡</span> <span>Measure speed now</span>`;
     }
   });
 
   $("btnRefreshMatrix")?.addEventListener("click", () => {
     renderPerformance();
-    showToast("Matriz de capacidades atualizada!", "info");
+    showToast("Compatibility profiles refreshed.", "info");
   });
 })();
 
