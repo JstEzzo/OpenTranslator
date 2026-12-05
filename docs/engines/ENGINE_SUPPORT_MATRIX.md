@@ -173,7 +173,8 @@ A feature listed by MTool is not evidence of OpenTranslator support.
 
 **Cheats:** Not implemented.
 
-- Implement a dedicated detector and resource parser.
+- Detection reports the signed `data/data.rbpack` (BKNPAK) as `BLOCKED_PROTECTED_ARCHIVE`; protections are not bypassed.
+- A resource parser would require an editable project or a developer localization export.
 - Validate translation loading, fonts, and save/load.
 
 Sources: [Reference 1](https://mtool.app/).

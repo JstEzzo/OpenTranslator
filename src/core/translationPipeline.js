@@ -34,6 +34,8 @@ class TranslationPipeline {
 
   async dryRun(gameDir, options = {}) {
     const detection = await EngineDetector.detect(gameDir);
+    if (detection.noGame) return { success: false, dryRun: true, status: 'NO_GAME_FOUND', detection,
+      totalStrings: 0, universeComplete: false, error: 'A pasta não contém um jogo.' };
     if (detection.protectedArchive) return { success: false, dryRun: true, status: 'BLOCKED_PROTECTED_ARCHIVE',
       detection, totalStrings: 0, universeComplete: false, error: 'Pacote protegido sem recursos editáveis disponíveis.' };
     const targetDir = detection.detectedSubdir || gameDir;
@@ -53,6 +55,12 @@ class TranslationPipeline {
         extractionStatus: extractResult?.status, extractionReview: extractResult?.extractionReview,
         error: extractResult?.error || 'Adapter did not confirm successful extraction',
         totalStrings: 0, universeComplete: false };
+    }
+    // Zero texts is not a successful extraction: nothing of the game was read.
+    if (!(extractResult.texts || []).length) {
+      return { success: false, dryRun: true, status: 'NO_DISPLAY_TEXT_FOUND', detection,
+        extractionReview: extractResult.extractionReview, totalStrings: 0, universeComplete: false,
+        error: 'Nenhum texto exibível foi encontrado nos formatos suportados.' };
     }
     let protectedTokensCount = 0;
     const sampleQA = [];
@@ -112,6 +120,8 @@ class TranslationPipeline {
 
     const detection = await EngineDetector.detect(gameDir);
     finishStage('detect');
+    if (detection.noGame) return { success: false, status: 'NO_GAME_FOUND', appliedCount: 0,
+      error: 'A pasta não contém um jogo.' };
     if (detection.protectedArchive) return { success: false, status: 'BLOCKED_PROTECTED_ARCHIVE',
       error: 'Pacote protegido sem recursos editáveis disponíveis.' };
     const targetDir = detection.detectedSubdir || gameDir;

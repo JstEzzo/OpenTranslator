@@ -1738,7 +1738,7 @@
     </div>
     <p class="section-description">Provider: ${esc($("cfgEngine")?.selectedOptions?.[0]?.textContent || S.cfg.engine || 'Google')}. Change it in Settings.</p>
     <label><input id="mTranslateImages" type="checkbox"> Traduzir imagens automaticamente</label>
-    <label><input id="mAllowPartial" type="checkbox"> Aplicar textos validados mesmo com pendências (preserva os textos pendentes)</label>
+    <label><input id="mAllowPartial" type="checkbox" checked> Aplicar textos validados mesmo com pendências (preserva os textos pendentes)</label>
     <button id="mPauseImages" type="button" class="btn">Pausar etapa gráfica após o lote</button>
     <div class="translation-actions">
       <button id="mTranslateJob" class="btn pri">Start translation</button>
