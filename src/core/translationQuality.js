@@ -67,6 +67,28 @@ function sentenceKeys(text) {
   });
 }
 
+// Mirrors split_sentences in resources/local_translation_worker.py.
+const CJK = /[぀-ヿ㐀-鿿]/u;
+const CJK_SENTENCE_END = /(?:[。！？]|[!?](?=[!?…]*[぀-ヿ㐀-鿿「『]))[。！？!?…]*[」』）】]*\s*/gu;
+
+function cjkSentenceCount(text) {
+  if (!CJK.test(text)) return 1;
+  return text.split(CJK_SENTENCE_END).filter(part => /[\p{L}\p{N}]/u.test(part)).length;
+}
+
+// A model that drops whole sentences produces fewer sentences and less text than
+// the source. Both must hold: terse but complete output, or a sentence whose end
+// mark was lost, keeps enough letters to pass; a short output that also lost its
+// end marks is sent to the recovery pass rather than approved.
+function missingSentence(original, translated) {
+  const expected = cjkSentenceCount(original);
+  if (expected < 2 || CJK.test(translated)) return false;
+  const found = translated.split(/[.!?…。！？]+["'”’)\]]*(?:\s+|$)/u).filter(part => /[\p{L}\p{N}]/u.test(part)).length;
+  const sourceLetters = original.replace(/[^\p{L}\p{N}]/gu, '').length;
+  const targetLetters = translated.replace(/[^\p{L}\p{N}]/gu, '').length;
+  return found < expected && targetLetters < sourceLetters * 2;
+}
+
 function inspect(original, translated, targetLanguage) {
   const issues = [];
   if (typeof original !== 'string' || typeof translated !== 'string') return { valid:false, issues:['INVALID_TRANSLATION_TYPE'] };
@@ -101,6 +123,7 @@ function inspect(original, translated, targetLanguage) {
     if (count > allowed && (count >= 3 || completeEcho)) { issues.push('REPEATED_TRANSLATION'); break; }
   }
   if (source.length === 1 && allowed === 1 && target.length >= 2 && target.every(token => closeEcho(target[0],token))) issues.push('REPEATED_SHORT_LABEL');
+  if (missingSentence(original, translated)) issues.push('MISSING_SENTENCE');
   const targetSentences = sentenceKeys(translated);
   if (targetSentences.length > 1 &&
       repetitions(targetSentences, 1) > repetitions(sentenceKeys(original), 1)) {

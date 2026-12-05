@@ -197,12 +197,13 @@
     {
       "id": "bakin",
       "name": "RPG Developer Bakin",
-      "versions": "No dedicated adapter implemented",
+      "versions": "Detected by the signed data/data.rbpack (BKNPAK); no text adapter",
       "coverage": "MTool reference; no verified dedicated coverage",
       "cheats": "Not implemented",
       "commonIssue": "A feature listed by MTool is not evidence of OpenTranslator support.",
       "missing": [
-        "Implement a dedicated detector and resource parser",
+        "Detection reports the signed package as BLOCKED_PROTECTED_ARCHIVE; protections are not bypassed",
+        "A resource parser would require an editable project or a developer localization export",
         "Validate translation loading, fonts, and save/load"
       ],
       "sources": [
