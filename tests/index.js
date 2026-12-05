@@ -40,6 +40,7 @@ const SUITES = [
   { group: 'security', name: 'renpyArchiveSafety', file: 'tests/security/renpyArchiveSafety.test.js', desc: 'RPA primitive-only indexes, containment and preservation of existing engine folders' },
   { group: 'unit', name: 'translationMemoryBatch', file: 'tests/unit/translationMemoryBatch.test.js', desc: 'Transactional cache batches survive reopen and roll back both SQL and memory on failure' },
   { group:'unit',name:'qaDecisionBranches',file:'tests/unit/qaDecisionBranches.test.js',desc:'Technical QA errors, inherited-source warnings and session coverage decisions are observable' },
+  { group:'unit', name:'googleProviderFailureModes', file:'tests/unit/googleProviderFailureModes.test.js', desc:'Fake Google: HTML block pages pause the provider, causes are named, nothing is written without translations' },
   { group:'unit', name:'applyContainmentAlias', file:'tests/unit/applyContainmentAlias.test.js', desc:'Backup roots not created yet under an aliased parent are contained; junction escapes still refused' },
   { group:'unit',name:'runnerStateIsolation',file:'tests/unit/runnerStateIsolation.test.js',desc:'Each suite receives isolated state before importing product modules' },
   { group:'unit',name:'placeholderInputTypes',file:'tests/unit/placeholderInputTypes.test.js',desc:'Structural validation rejects non-text inputs without coercion or crashes' },

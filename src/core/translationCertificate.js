@@ -83,6 +83,15 @@ const SENTINEL_UNKNOWN = 'unknown';
  */
 const MIN_UNIVERSE_FOR_PARTIAL = 20;
 
+/** User-facing cause for a provider that stopped answering. */
+function providerStopLabel(providerStatus) {
+  switch (String(providerStatus || '').toUpperCase()) {
+    case 'BLOCKED': return 'Provedor bloqueou as requisições (CAPTCHA / unusual traffic)';
+    case 'UNAVAILABLE': return 'Provedor indisponível (erro do servidor ou da rede)';
+    default: return 'Rate limit do provedor';
+  }
+}
+
 function isUnknownToken(v) {
   if (v === null || v === undefined) return true;
   const s = String(v).trim().toLowerCase();
@@ -275,8 +284,10 @@ class TranslationCertificate {
         ? 'Nenhum texto foi detectado no jogo. Nada a traduzir.'
         : 'Nenhum texto traduzível foi identificado entre os textos detectados.';
     } else if (isRateLimited && pendingCount > 0) {
+      // The status keeps one code for "the provider stopped answering", but
+      // the reason names what actually happened.
       finalStatus = CERT_STATUS.INCOMPLETE_RATE_LIMITED;
-      reason = `Rate limit do provedor: ${pendingCount}/${translatable} textos pendentes `
+      reason = `${providerStopLabel(providerStatus)}: ${pendingCount}/${translatable} textos pendentes `
         + `(fallback: ${fallbackStatus}).`;
     } else if (qaErrorsCount > 0) {
       finalStatus = CERT_STATUS.FAILED_QA;
@@ -608,5 +619,6 @@ class TranslationCertificateInvariantError extends Error {
 }
 
 module.exports = TranslationCertificate;
+module.exports.providerStopLabel = providerStopLabel;
 module.exports.CERT_STATUS = CERT_STATUS;
 module.exports.TranslationCertificateInvariantError = TranslationCertificateInvariantError;
