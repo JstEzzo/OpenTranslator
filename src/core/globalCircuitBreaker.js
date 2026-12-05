@@ -230,6 +230,20 @@ class GlobalCircuitBreaker {
     p.consecutiveErrors++;
     p.lastStatusCode = classifiedError.statusCode || null;
 
+    // Checked before the 429 rule: Google sends its CAPTCHA page with HTTP 429.
+    if (classifiedError.type === "CAPTCHA_OR_BLOCK" || classifiedError.statusCode === 302) {
+      p.state = STATES.RATE_LIMITED;
+      p.consecutive429++;
+      const multiplier = Math.pow(2, Math.max(0, p.consecutive429 - 1));
+      const cd = Math.min(this.maxCooldownMs, (15 * 60 * 1000) * multiplier);
+      p.cooldownUntil = now + cd;
+      p.nextProbeAt = p.cooldownUntil;
+      p.lastError = classifiedError.message || "HTTP 302 CAPTCHA / Unusual Traffic";
+      p.concurrency = 0;
+      this._persistCooldowns();
+      return;
+    }
+
     if (classifiedError.type === "RATE_LIMITED" || classifiedError.statusCode === 429) {
       p.state = STATES.RATE_LIMITED;
       p.requests429++;
@@ -248,19 +262,6 @@ class GlobalCircuitBreaker {
       p.cooldownUntil = now + cd;
       p.nextProbeAt = p.cooldownUntil;
       p.lastError = classifiedError.message || `HTTP 429 Too Many Requests (Reincidência ${p.consecutive429})`;
-      p.concurrency = 0;
-      this._persistCooldowns();
-      return;
-    }
-
-    if (classifiedError.type === "CAPTCHA_OR_BLOCK" || classifiedError.statusCode === 302) {
-      p.state = STATES.RATE_LIMITED;
-      p.consecutive429++;
-      const multiplier = Math.pow(2, Math.max(0, p.consecutive429 - 1));
-      const cd = Math.min(this.maxCooldownMs, (15 * 60 * 1000) * multiplier);
-      p.cooldownUntil = now + cd;
-      p.nextProbeAt = p.cooldownUntil;
-      p.lastError = classifiedError.message || "HTTP 302 CAPTCHA / Unusual Traffic";
       p.concurrency = 0;
       this._persistCooldowns();
       return;
