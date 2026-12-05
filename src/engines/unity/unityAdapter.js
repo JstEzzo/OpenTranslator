@@ -210,6 +210,15 @@ class UnityAdapter extends BaseEngineAdapter {
 
       const protectedTexts = [];
       for (const t of rawTexts) {
+        // AutoTranslator dictionaries are "source=shown": the key stays in the
+        // source language and the value is what the player sees. Post-apply
+        // verification must read the shown value, like Godot's target column.
+        if (options.verifyTargetLocale && t.format === "autotranslator") {
+          if (typeof t.translated !== "string" || !t.translated.trim()) continue;
+          const shown = t.translated.trim();
+          protectedTexts.push({ ...t, clean: shown, protectedText: shown, tokens: [], engine: "unity" });
+          continue;
+        }
         const textToProtect = t.clean || t.original || "";
         const { protectedText, tokens } = this.codeProtector.protect(textToProtect, "unity");
         protectedTexts.push({
