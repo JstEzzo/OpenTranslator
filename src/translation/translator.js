@@ -882,6 +882,15 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
           breaker.recordError("google:gtx", classified);
           throw new Error(`HTTP ${rawRes.status}`);
         }
+        // Google can also block with HTTP 200 and an HTML page ("unusual
+        // traffic", "Sorry..."). That is a block, not a malformed answer:
+        // retrying it only deepens the block, so it pauses like a 302.
+        if (classified.type === "CAPTCHA_OR_BLOCK" || /^\s*</.test(raw || "")) {
+          breaker.recordError("google:gtx", { ...classified, type: "CAPTCHA_OR_BLOCK", isBlock: true,
+            message: "Google bloqueou as requisições (página de CAPTCHA / unusual traffic)" });
+          LogDeduplicator.getInstance().logRateLimit("google:gtx", "HTTP 200 | CAPTCHA / Unusual Traffic page");
+          throw Object.assign(new Error("Google bloqueou as requisições (página de CAPTCHA / unusual traffic)"), { code: "PROVIDER_BLOCKED" });
+        }
         breaker.recordSuccess("google:gtx");
 
         if (raw && raw.trim().startsWith("[")) {
@@ -890,7 +899,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
         throw new Error("Resposta inválida (não JSON)");
       } catch (err) {
         // Se for rate limit ou circuit breaker aberto, NUNCA executa retry
-        if (err.message.includes("429") || err.message.includes("302") || err.message.includes("Rate Limit") || err.message.includes("CIRCUIT_BREAKER_OPEN")) {
+        if (err.code === "PROVIDER_BLOCKED" || err.message.includes("429") || err.message.includes("302") || err.message.includes("Rate Limit") || err.message.includes("CIRCUIT_BREAKER_OPEN")) {
           throw err;
         }
         if (attempt < maxRetries) {
@@ -958,7 +967,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
           batch.flatMap(([, related]) => related.map(item => ({ id: item.id, reason: e.code })))
         );
       }
-      if (e.code === 'PROVIDER_UNAVAILABLE' || e.message.includes("302") || e.message.includes("Rate Limit") || e.message.includes("CIRCUIT_BREAKER_OPEN") || e.message.includes("429")) {
+      if (e.code === 'PROVIDER_UNAVAILABLE' || e.code === 'PROVIDER_BLOCKED' || e.message.includes("302") || e.message.includes("Rate Limit") || e.message.includes("CIRCUIT_BREAKER_OPEN") || e.message.includes("429")) {
         results.rateLimited = true;
         results.rateLimitError = e.message;
         // Não substitui texto por original; preserva textos como pendentes
@@ -1299,6 +1308,13 @@ async function translateSingleRawGoogle(text, sl, tl, strict = false) {
     if (gtxRes.status !== 200) {
       breaker.recordError("google:gtx", classified);
       throw new Error(`HTTP ${gtxRes.status}`);
+    }
+
+    // HTTP 200 with an HTML CAPTCHA page is a block too (see the batch path).
+    if (classified.type === "CAPTCHA_OR_BLOCK" || /^\s*</.test(raw || "")) {
+      breaker.recordError("google:gtx", { ...classified, type: "CAPTCHA_OR_BLOCK", isBlock: true,
+        message: "Google bloqueou as requisições (página de CAPTCHA / unusual traffic)" });
+      throw Object.assign(new Error("Google bloqueou as requisições (página de CAPTCHA / unusual traffic)"), { code: "PROVIDER_BLOCKED" });
     }
 
     breaker.recordSuccess("google:gtx");
