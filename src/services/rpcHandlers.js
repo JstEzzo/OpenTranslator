@@ -2100,17 +2100,6 @@ const handlers = {
     for (const p of providers) {
       health[p] = breaker.getProviderHealth(p);
     }
-    // The offline provider has no rate limit; report whether its models are installed.
-    const local = { configured: false, languages: [] };
-    try {
-      const config = JSON.parse(fs.readFileSync(path.join(global.DATA_DIR, "local-translation.json"), "utf8").replace(/^﻿/, ""));
-      local.languages = Object.keys(config.models || {}).filter(language => {
-        const model = config.models[language] || {};
-        return typeof model.converted === "string" && fs.existsSync(model.converted);
-      });
-      local.configured = local.languages.length > 0;
-    } catch (_) {}
-    health.local_marian = local;
     return { ok: true, health, requested: provider ? breaker.getProviderHealth(provider) : health };
   },
 
