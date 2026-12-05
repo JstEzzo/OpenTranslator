@@ -47,8 +47,17 @@ async function run() {
   assert.equal(dry.json.totalStrings, 1);
   assert(fs.readFileSync(report, 'utf8').includes('OpenTranslator report'));
   assert.equal(fs.readFileSync(system, 'utf8'), original);
-  assert.equal(cli('translate', '--game', game, '--offline', '--provider', 'google').code, 2);
-  assert.equal(cli('doctor', '--local-config', path.join(temporary, 'missing.json')).code, 4);
+  // Offline translation was removed: every way of asking for it says so.
+  for (const args of [['--offline'], ['--provider', 'local_marian'], ['--local-config', path.join(temporary, 'missing.json')]]) {
+    const refused = cli('translate', '--game', game, ...args);
+    assert.equal(refused.code, 4);
+    assert.equal(refused.json.status, 'OFFLINE_TRANSLATION_DISABLED');
+    assert.match(refused.json.error, /offline foi desativada/);
+  }
+  assert.equal(fs.readFileSync(system, 'utf8'), original);
+  const doctor = cli('doctor');
+  assert.equal(doctor.code, 0);
+  assert.equal(doctor.json.provider.offline, 'DISABLED');
   assert.equal(cli('report', '--job', 'invalid').code, 2);
 
   const lock = require('../../src/core/gameMutationLock');
@@ -92,13 +101,6 @@ async function run() {
   assert.equal(cli('rollback', '--game', game, '--session', session.sessionId, '--store', session.store).code, 0);
   assert.equal(fs.readFileSync(system, 'utf8'), original);
 
-  const models = path.join(temporary, 'local-model-fixture');
-  fs.mkdirSync(models);
-  fs.writeFileSync(path.join(models, 'source.spm'), '');
-  fs.writeFileSync(path.join(models, 'model.bin'), '');
-  const config = path.join(temporary, 'local-config.json');
-  fs.writeFileSync(config, JSON.stringify({ python: process.execPath, device: 'cpu',
-    models: { en: { source: models, converted: models } } }));
   const memory = require('../../src/core/translationMemory');
   memory.store('A small game', 'Um jogo curto', { engine: 'mz',
     gameId: crypto.hash('sha256', fs.realpathSync(game)), langSource: 'en', langTarget: 'pt-BR' });
@@ -106,7 +108,7 @@ async function run() {
   fs.writeFileSync(glossaryPath, JSON.stringify([{ term: 'A small game', translation: 'Um pequeno jogo' }]));
   const jobs = require('../../src/core/jobSystem');
   const job = jobs.createJob(fs.realpathSync(game), { sl: 'en', tl: 'pt-BR',
-    provider: 'local_marian', offline: true, localTranslationConfig: config, glossaryPath });
+    provider: 'google', allowProviderFallback: false, allowNetworkFallback: false, glossaryPath });
   // Emit at the Node signal boundary without terminating the Windows test console.
   const signalDriver = path.join(temporary, 'cancel-job.cjs');
   fs.writeFileSync(signalDriver, `
@@ -145,7 +147,7 @@ async function run() {
   const guarantor = new (require('../../src/core/coverageGuarantor'))();
   const coverage = await guarantor.auditAndRecover(
     [{ id: 'offline', clean: 'An offline fixture needs a translation.', type: 'dialogue' }],
-    new Map(), { sl: 'en', tl: 'pt-BR', provider: 'local_marian', offline: true, allowProviderFallback: true }
+    new Map(), { sl: 'en', tl: 'pt-BR', provider: 'google', allowNetworkFallback: false, allowProviderFallback: true }
   );
   assert.equal(coverage.allowNetworkFallback, false);
   assert.equal(calls, 0);
@@ -158,7 +160,7 @@ async function run() {
   const gdGlossary = path.join(temporary, 'gd-glossary.json');
   fs.writeFileSync(gdGlossary, JSON.stringify([{ term: 'Return to the station', translation: 'Voltar para a esta\u00e7\u00e3o' }]));
   const gdResult = await new (require('../../src/core/translationPipeline'))().run(gd,
-    { sl: 'en', tl: 'pt-BR', offline: true, glossaryPath: gdGlossary, sessionId: 'gd-plan' });
+    { sl: 'en', tl: 'pt-BR', provider: 'google', allowProviderFallback: false, allowNetworkFallback: false, glossaryPath: gdGlossary, sessionId: 'gd-plan' });
   assert.equal(gdResult.transactionInfo?.status, 'COMMITTED');
   assert.equal(gdResult.appliedCount, 1);
   assert.equal(gdResult.certificate?.verification?.verified, true);

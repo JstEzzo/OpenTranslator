@@ -1,4 +1,12 @@
 'use strict';
+// Text recognized in images is translated by the service chosen in Settings
+// (offline translation was removed). Pending or failed texts stay empty.
+async function translateRegions(items, sourceLanguage) {
+  const translator = require('../translation/translator');
+  const engine = require('../services/cache').loadCfg().engine || require('../translation/offlineDisabled').DEFAULT_ENGINE;
+  const rows = items.map(item => ({ ...item, clean: item.original }));
+  return translator.translateBatch(rows, sourceLanguage, 'pt', engine, [], null, { allowProviderFallback: false });
+}
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -241,10 +249,9 @@ async function analyze(id, options = {}) {
     if (row.regions.length) {
       try {
         const items = row.regions.map((region, i) => ({ id: String(i), original: region.original }));
-        const translated = await require('../translation/localTranslation').translateBatch(items, options.sl || 'auto',
-          'pt-BR', {}, null, { localTranslationConfig: options.localTranslationConfig });
+        const translated = await translateRegions(items, options.sl || 'auto');
         row.regions.forEach((region, i) => { region.translation = translated.get(String(i)) || ''; });
-      } catch { row.warning += ' Marian local indisponível ou sem resultado aprovado.'; }
+      } catch { row.warning += ' Serviço de tradução indisponível ou sem resultado aprovado.'; }
     }
   } catch (error) {
     if (options.boxes) throw new Error('Não foi possível reler os recortes. Confira as coordenadas e o OCR local.');
@@ -424,8 +431,7 @@ async function runQueue(input, game, options = {}) {
     if (eligible.length) {
       try {
         const items = eligible.flatMap(row => row.regions.map((region, n) => ({ id: row.id + ':' + n, original: region.original })));
-        const translated = await require('../translation/localTranslation').translateBatch(items, 'auto', 'pt-BR', {}, null,
-          { localTranslationConfig: options.localTranslationConfig });
+        const translated = await translateRegions(items, 'auto');
         for (const row of eligible) {
           row.regions.forEach((region, n) => { region.translation = translated.get(row.id + ':' + n) || ''; });
           save(row);

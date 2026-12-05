@@ -37,7 +37,7 @@ const write = (file, content) => { fs.mkdirSync(path.dirname(file), { recursive:
     assert.strictEqual(bakinDry.success, false);
     assert.strictEqual(bakinDry.status, 'BLOCKED_PROTECTED_ARCHIVE');
     pass++;
-    const bakinRun = await pipeline.run(bakin, { sl: 'ja', tl: 'pt-BR', provider: 'local_marian', allowPartial: true });
+    const bakinRun = await pipeline.run(bakin, { sl: 'ja', tl: 'pt-BR', provider: 'google', allowProviderFallback: false, allowPartial: true });
     assert.strictEqual(bakinRun.status, 'BLOCKED_PROTECTED_ARCHIVE');
     pass++;
 
@@ -50,7 +50,7 @@ const write = (file, content) => { fs.mkdirSync(path.dirname(file), { recursive:
     assert.strictEqual(emptyDry.success, false);
     assert.strictEqual(emptyDry.status, 'NO_GAME_FOUND');
     pass++;
-    const emptyRun = await pipeline.run(empty, { sl: 'ja', tl: 'pt-BR', provider: 'local_marian', allowPartial: true });
+    const emptyRun = await pipeline.run(empty, { sl: 'ja', tl: 'pt-BR', provider: 'google', allowProviderFallback: false, allowPartial: true });
     assert.strictEqual(emptyRun.success, false);
     assert.strictEqual(emptyRun.status, 'NO_GAME_FOUND');
     pass++;

@@ -9,7 +9,7 @@ const { parseArgs } = require('node:util');
 
 const repo = path.resolve(__dirname, '../..');
 const { values } = parseArgs({ options: {
-  runtime: { type: 'string' }, output: { type: 'string' }, 'local-config': { type: 'string' }
+  runtime: { type: 'string' }, output: { type: 'string' }
 } });
 assert(values.runtime && values.output, 'Pass --runtime NW.js/MZ-folder and --output new-directory.');
 const source = fs.realpathSync(values.runtime);
@@ -92,13 +92,13 @@ const detected = cli('detect', ['detect', ...targetArgs]);
 assert.equal(detected.engine, 'mz');
 cli('inventory', ['analyze', ...targetArgs, '--diagnostics']);
 cli('compatibility', ['compatibility', '--json']);
-const config = values['local-config'] ? ['--local-config', path.resolve(values['local-config'])] : [];
-cli('doctor', ['doctor', '--source', 'en', '--diagnostics', '--json', ...config]);
+
+cli('doctor', ['doctor', '--source', 'en', '--diagnostics', '--json']);
 const extraction = cli('extract', ['dry-run', ...targetArgs, '--source', 'en', '--target', 'pt-BR']);
 assert(extraction.totalStrings > 0);
 const before = runGame('before');
 const translated = cli('translate', ['translate', ...targetArgs, '--source', 'en', '--target', 'pt-BR',
-  '--provider', 'local_marian', '--offline', '--strict', ...config], [0, 3]);
+  '--provider', 'google', '--strict'], [0, 3]);
 assert.equal(translated.counts.pendingCount, 0);
 assert(translated.counts.appliedCount > 0);
 assert(cli('verify', ['verify', ...targetArgs, '--job', translated.jobId]).ok);
