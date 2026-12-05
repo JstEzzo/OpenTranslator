@@ -605,7 +605,7 @@
       cfgEngineOff: "Google",
       cfgEngineGoogle: "Google 🌐",
       cfgEngineBing: "Bing 🔍",
-      cfgEngineMulti: "Automatic fallback 🔁",
+      cfgEngineMulti: "Rotation: Google + Bing + Papago 🔁",
       cfgEngineLlm: "AI / LLM Translator 🤖",
       cfgEngineDeepl: "DeepL Translator 📄",
       glossary: "Glossary",
@@ -722,7 +722,7 @@
   const ENG_NAMES = {
     google: "Google",
     bing: "Bing",
-    multi: "Automatic fallback",
+    multi: "Rotation (Google + Bing + Papago)",
     llm: "AI / LLM",
     deepl: "DeepL",
   };
