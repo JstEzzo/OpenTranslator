@@ -1,60 +1,84 @@
 'use strict';
 
 window.mountImageTranslation = function (panel, rpc, games) {
+  // Interface text is English here; ui/i18n.js shows it in Portuguese when
+  // that language is selected. Game titles and file names are never translated.
+  const tr = text => window.OT_I18N?.tr(text) ?? text;
+  const gameOptions = () => [new Option(tr('Choose a library game'), ''),
+    ...games.map(row => Object.assign(new Option(row.title, row.key), { translate: false }))];
   if (panel.dataset.ready) {
     const game = panel.querySelector('#imageGame');
     const previous = game.value;
-    game.replaceChildren(new Option('Jogos da biblioteca', ''), ...games.map(row => new Option(row.title, row.key)));
+    game.replaceChildren(...gameOptions());
     game.value = previous;
     return;
   }
   panel.dataset.ready = '1';
   panel.innerHTML = `
-    <h1>Traduzir imagens</h1>
-    <div class="image-tools">
-      <input id="imagePath" type="text" aria-label="Caminho da imagem ou pasta" placeholder="Caminho de um PNG ou pasta">
-      <button class="btn" id="imageOpen">Abrir caminho</button>
-      <select id="imageGame" aria-label="Jogo da biblioteca"></select>
-      <button class="btn" id="imageScan">Detectar recursos do jogo</button>
-      <button class="btn" id="imageQueueRun">Processar / retomar fila</button>
-      <button class="btn" id="imageQueuePause">Pausar após o lote</button>
-    </div>
-    <p id="imageStatus" role="status"></p>
-    <p id="imageQueueStatus" role="status"></p>
-    <div class="image-tools">
-      <input id="imageEvidencePath" type="text" aria-label="Arquivo de evidência" placeholder="Caminho do rastro JSON ou PNG anterior">
-      <button class="btn" id="imageImportTrace">Vincular rastro ao jogo</button>
-      <button class="btn" id="imageImportPrevious">Comparar PNG anterior</button>
-    </div>
-    <p id="imageEvidence"></p>
-    <div class="image-actions">
-      <select id="imageList" class="image-list" aria-label="Fila de imagens"></select>
-      <button class="btn" id="imageOcr">Analisar OCR</button>
-      <button class="btn" id="imageReRead">Reler recortes</button>
-      <label>Zoom <input id="imageZoom" type="range" min="10" max="250" value="45"></label>
-      <button class="btn" id="imageFit">Ajustar à largura</button>
-      <label>Comparar <select id="imageView"><option value="export">Resultado</option><option value="clean" hidden>Fundo limpo (G’MIC)</option><option value="mask">Máscara</option><option value="difference">Diferenças</option></select></label>
-    </div>
-    <div class="image-frames">
-      <figure><figcaption>Original</figcaption><div class="image-frame"><img id="imageOriginal" alt="Imagem original"></div></figure>
-      <figure><figcaption>Prévia traduzida</figcaption><div class="image-frame"><img id="imagePreview" alt="Prévia traduzida"></div></figure>
-      <figure id="imagePreviousFigure" hidden><figcaption>Resultado anterior</figcaption><div class="image-frame"><img id="imagePrevious" alt="Resultado anterior"></div></figure>
-    </div>
-    <div id="imageRegions"></div>
-    <div class="image-actions">
-      <button class="btn" id="imageAddRegion">Adicionar região</button>
-      <button class="btn" id="imageRender">Refazer prévia</button>
-      <button class="btn" id="imageExport">Exportar PNG</button>
-      <label><input type="checkbox" id="imageApproved"> Conferi a prévia e o fundo</label>
-      <button class="btn" id="imageApply">Aplicar no jogo</button>
-      <button class="btn" id="imageRestore">Reverter imagem</button>
-    </div>`;
+    <header class="page-heading"><div><h1>Translate images</h1>
+      <p>Find text drawn in PNG images, review a translated preview, and apply it to the game with a backup.</p></div></header>
+    <section class="image-card">
+      <h2>1. Choose the images</h2>
+      <div class="image-row">
+        <input id="imagePath" type="text" aria-label="Path to a PNG file or folder" placeholder="Path to a PNG file or folder">
+        <button class="btn" id="imageOpen">Open path</button>
+      </div>
+      <div class="image-row">
+        <select id="imageGame" aria-label="${tr('Library game')}" data-no-i18n></select>
+        <button class="btn" id="imageScan">Find game images</button>
+        <button class="btn" id="imageQueueRun">Process / resume queue</button>
+        <button class="btn" id="imageQueuePause" title="The batch in progress is saved before stopping.">Pause after this batch</button>
+      </div>
+      <p id="imageStatus" class="image-status" role="status"></p>
+      <p id="imageQueueStatus" class="image-status" role="status"></p>
+    </section>
+    <section class="image-card">
+      <h2>2. Review</h2>
+      <div class="image-row">
+        <label class="image-field">Image <select id="imageList" class="image-list" aria-label="${tr('Image queue')}" data-no-i18n></select></label>
+        <button class="btn" id="imageOcr">Read text (OCR)</button>
+        <button class="btn" id="imageReRead">Re-read regions</button>
+      </div>
+      <div class="image-row">
+        <label class="image-field">Zoom <input id="imageZoom" type="range" min="10" max="250" value="45"></label>
+        <button class="btn" id="imageFit">Fit to width</button>
+        <label class="image-field">Compare <select id="imageView"><option value="export">Result</option><option value="clean" hidden>Clean background (G’MIC)</option><option value="mask">Mask</option><option value="difference">Differences</option></select></label>
+      </div>
+      <div class="image-frames">
+        <figure><figcaption>Original</figcaption><div class="image-frame"><span class="image-empty">No image selected</span><img id="imageOriginal" alt="Original image"></div></figure>
+        <figure><figcaption>Translated preview</figcaption><div class="image-frame"><span class="image-empty">No preview yet</span><img id="imagePreview" alt="Translated preview"></div></figure>
+        <figure id="imagePreviousFigure" hidden><figcaption>Previous result</figcaption><div class="image-frame"><span class="image-empty">No previous result</span><img id="imagePrevious" alt="Previous result"></div></figure>
+      </div>
+      <div id="imageRegions"></div>
+      <div class="image-row">
+        <button class="btn" id="imageAddRegion">Add region</button>
+        <button class="btn" id="imageRender">Redo preview</button>
+        <button class="btn" id="imageExport">Export PNG</button>
+      </div>
+    </section>
+    <section class="image-card">
+      <h2>3. Apply to the game</h2>
+      <label class="image-check"><input type="checkbox" id="imageApproved"> I checked the preview and the background</label>
+      <div class="image-row">
+        <button class="btn pri" id="imageApply">Apply to game</button>
+        <button class="btn" id="imageRestore">Revert image</button>
+      </div>
+    </section>
+    <details class="image-card">
+      <summary>Evidence (optional)</summary>
+      <div class="image-row">
+        <input id="imageEvidencePath" type="text" aria-label="Evidence file" placeholder="Path to a JSON trace or a previous PNG">
+        <button class="btn" id="imageImportTrace">Link trace to game</button>
+        <button class="btn" id="imageImportPrevious">Compare previous PNG</button>
+      </div>
+      <p id="imageEvidence" class="image-status" data-no-i18n></p>
+    </details>`;
   const get = id => panel.querySelector('#' + id);
   const api = (action, params = {}) => rpc('imageTranslation', { action, ...params });
   const status = get('imageStatus');
   const queue = get('imageList');
   const game = get('imageGame');
-  game.replaceChildren(new Option('Jogos da biblioteca', ''), ...games.map(row => new Option(row.title, row.key)));
+  game.replaceChildren(...gameOptions());
   const original = get('imageOriginal');
   const preview = get('imagePreview');
   const previous = get('imagePrevious');
@@ -66,13 +90,13 @@ window.mountImageTranslation = function (panel, rpc, games) {
     if (!progress) return;
     const counts = progress.counts || {};
     const analyzed = ['REVIEW', 'PREVIEW', 'NO_TEXT_DETECTED', 'APPLIED', 'RESTORED'].reduce((n, state) => n + (counts[state] || 0), 0);
-    get('imageQueueStatus').textContent = [progress.phase, progress.found + ' encontrados', analyzed + ' analisados',
+    get('imageQueueStatus').textContent = [tr(progress.phase), progress.found + ' ' + tr('found'), analyzed + ' ' + tr('analyzed'),
       ...Object.entries(counts).map(([state, n]) => (names[state] || state) + ': ' + n)].join(' · ');
   }
   let highlighted = null;
-  const names = { PENDING: 'Pendente', REVIEW: 'Revisão', PREVIEW: 'Prévia', IGNORED: 'Ignorada',
-    BLOCKED: 'Bloqueada', UNSUPPORTED: 'Formato sem suporte', NO_TEXT_DETECTED: 'OCR vazio',
-    DUPLICATE: 'Duplicada', APPLIED: 'Aplicada', RESTORED: 'Restaurada' };
+  const names = Object.fromEntries(Object.entries({ PENDING: 'Pending', REVIEW: 'Review', PREVIEW: 'Preview', IGNORED: 'Ignored',
+    BLOCKED: 'Blocked', UNSUPPORTED: 'Unsupported format', NO_TEXT_DETECTED: 'No text found',
+    DUPLICATE: 'Duplicate', APPLIED: 'Applied', RESTORED: 'Restored' }).map(([state, label]) => [state, tr(label)]));
   const zoom = () => {
     for (const image of frames) if (image.naturalWidth) {
       image.style.width = Math.round(image.naturalWidth * Number(get('imageZoom').value) / 100) + 'px';
@@ -132,31 +156,31 @@ window.mountImageTranslation = function (panel, rpc, games) {
       container.append(input);
       return input;
     };
-    field('box', 'Recorte x, y, largura, altura', row.box.join(', '));
-    field('original', 'Texto reconhecido', row.original);
-    field('translation', 'Tradução', row.translation);
+    field('box', tr('Region x, y, width, height'), row.box.join(', '));
+    field('original', tr('Recognized text'), row.original);
+    field('translation', tr('Translation'), row.translation);
     const orientation = document.createElement('select');
     orientation.name = 'orientation';
-    orientation.setAttribute('aria-label', 'Corrigir orientação');
-    for (const [value, label] of [['normal','Sem transformação'], ['90','Girar 90° à esquerda'],
-      ['180','Girar 180°'], ['270','Girar 90° à direita'], ['mirror','Desespelhar']]) {
-      orientation.add(new Option(label, value));
+    orientation.setAttribute('aria-label', tr('Fix orientation'));
+    for (const [value, label] of [['normal','No transformation'], ['90','Rotate 90° left'],
+      ['180','Rotate 180°'], ['270','Rotate 90° right'], ['mirror','Unmirror']]) {
+      orientation.add(new Option(tr(label), value));
     }
     orientation.value = row.orientation || 'normal';
     container.append(orientation);
     const reconstruction = document.createElement('select');
     reconstruction.name = 'reconstruction';
-    reconstruction.setAttribute('aria-label', 'Reconstrução do fundo');
-    reconstruction.add(new Option('Preenchimento padrão', 'telea'));
-    reconstruction.add(new Option('Reconstruir contornos do fundo', 'edges'));
-    reconstruction.add(new Option('Reconstruir textura (G’MIC)', 'patches'));
+    reconstruction.setAttribute('aria-label', tr('Background reconstruction'));
+    reconstruction.add(new Option(tr('Standard fill'), 'telea'));
+    reconstruction.add(new Option(tr('Rebuild background edges'), 'edges'));
+    reconstruction.add(new Option(tr('Rebuild texture (G’MIC)'), 'patches'));
     reconstruction.value = row.reconstruction || 'telea';
     container.append(reconstruction);
     const style = document.createElement('select');
     style.name = 'style';
-    style.setAttribute('aria-label', 'Estilo da região');
-    style.add(new Option('Texto comum', 'text'));
-    style.add(new Option('Arte de título (separe linhas com |)', 'title-card'));
+    style.setAttribute('aria-label', tr('Region style'));
+    style.add(new Option(tr('Plain text'), 'text'));
+    style.add(new Option(tr('Title art (separate lines with |)'), 'title-card'));
     style.value = row.style || 'text';
     container.append(style);
     container.onfocusin = () => {
@@ -165,19 +189,19 @@ window.mountImageTranslation = function (panel, rpc, games) {
       zoom();
     };
     const ignore = document.createElement('label');
-    ignore.append(field('ignore', 'Ignorar região', '', 'checkbox'), ' Ignorar');
+    ignore.append(field('ignore', tr('Ignore region'), '', 'checkbox'), ' ' + tr('Ignore'));
     ignore.firstChild.checked = Boolean(row.ignore);
     container.append(ignore);
     const confidence = document.createElement('span');
-    confidence.textContent = row.confidence == null ? 'Região manual' : 'OCR ' + Math.round(row.confidence * 100) + '%';
-    if (row.alternateOrigins?.length) confidence.textContent += ' · Texto também desenhado na cena. Revise a origem.';
-    if (row.structuredCandidates?.length) confidence.textContent += ' · Possível fonte: ' + row.structuredCandidates.map(entry => entry.file + ' ' + entry.category).join(', ');
-    if (row.preferStructuredReview) confidence.textContent += ' · Verifique primeiro a origem estruturada.';
+    confidence.textContent = row.confidence == null ? tr('Manual region') : 'OCR ' + Math.round(row.confidence * 100) + '%';
+    if (row.alternateOrigins?.length) confidence.textContent += ' · ' + tr('This text is also drawn in the scene. Review its origin.');
+    if (row.structuredCandidates?.length) confidence.textContent += ' · ' + tr('Possible source:') + ' ' + row.structuredCandidates.map(entry => entry.file + ' ' + entry.category).join(', ');
+    if (row.preferStructuredReview) confidence.textContent += ' · ' + tr('Check the structured source first.');
     container.append(confidence);
     editor.append(container);
   }
   function drawQueue() {
-    queue.replaceChildren(new Option('Selecione uma imagem', ''), ...rows.map(row =>
+    queue.replaceChildren(new Option(rows.length ? tr('Select an image') : tr('Open a folder or game first'), ''), ...rows.map(row =>
       new Option(row.file + ' — ' + (names[row.state] || row.state), row.id)));
     queue.value = selected?.id || '';
   }
@@ -195,17 +219,17 @@ window.mountImageTranslation = function (panel, rpc, games) {
     if (!row) return;
     drawQueue();
     const detail = row.state === 'APPLIED'
-      ? 'PNG gravado. Abra o jogo na pasta deste recurso para conferir.'
+      ? tr('PNG written. Open the game from this folder to check it.')
       : row.state === 'RESTORED'
-        ? 'O PNG original voltou à pasta deste recurso.'
+        ? tr('The original PNG is back in this folder.')
         : row.state === 'PREVIEW'
-          ? 'Prévia disponível. Compare com o original, aprove e aplique para alterar o jogo.'
+          ? tr('Preview ready. Compare it with the original, approve it, and apply it to change the game.')
           : row.warning;
     status.textContent = [names[row.state], row.reason, detail].filter(Boolean).join(' · ');
     get('imageEvidence').textContent = [
-      row.staticSources?.length ? 'Referências: ' + row.staticSources.join(', ') : '',
-      ...(row.loads || []).map(load => 'Cena ' + load.scene + (load.stack?.[0] ? ' · ' + load.stack[0].trim() : '')),
-      row.traceHash ? 'SHA-256 do rastro: ' + row.traceHash : ''
+      row.staticSources?.length ? tr('References:') + ' ' + row.staticSources.join(', ') : '',
+      ...(row.loads || []).map(load => tr('Scene') + ' ' + load.scene + (load.stack?.[0] ? ' · ' + load.stack[0].trim() : '')),
+      row.traceHash ? tr('Trace SHA-256:') + ' ' + row.traceHash : ''
     ].filter(Boolean).join(' | ');
     if (['UNSUPPORTED', 'DUPLICATE'].includes(row.state) || !row.sha256) return;
     for (const item of row.regions || []) region(item);
@@ -222,7 +246,7 @@ window.mountImageTranslation = function (panel, rpc, games) {
     get(id).onclick = async () => {
       if (busy) return;
       busy = true;
-      status.textContent = 'Aguarde…';
+      status.textContent = tr('Please wait…');
       try { await callback(); } catch (error) { status.textContent = error.message; }
       finally { busy = false; }
     };
@@ -233,12 +257,12 @@ window.mountImageTranslation = function (panel, rpc, games) {
     await show(null);
     drawQueue();
     const counts = Object.groupBy(rows, row => row.state);
-    status.textContent = rows.length + ' recursos. ' + Object.entries(counts).map(([state, items]) =>
+    status.textContent = rows.length + ' ' + tr('images.') + ' ' + Object.entries(counts).map(([state, items]) =>
       (names[state] || state) + ': ' + items.length).join(' · ');
     if (rows.length === 1) await show(rows[0]);
   }
   const requireImage = () => {
-    if (!selected || !selected.sha256 || selected.state === 'DUPLICATE') throw new Error('Selecione um PNG disponível.');
+    if (!selected || !selected.sha256 || selected.state === 'DUPLICATE') throw new Error(tr('Select an available PNG.'));
     return selected.id;
   };
   async function update(result) {
@@ -253,7 +277,7 @@ window.mountImageTranslation = function (panel, rpc, games) {
     finally { busy = false; }
   };
   run('imageOpen', () => list({ input: get('imagePath').value.trim() }));
-  run('imageScan', () => { if (!game.value) throw new Error('Selecione um jogo.'); return list({ gameKey: game.value }); });
+  run('imageScan', () => { if (!game.value) throw new Error(tr('Choose a game.')); return list({ gameKey: game.value }); });
   run('imageImportTrace', async () => {
     await api('importTrace', { gameKey: game.value, evidencePath: get('imageEvidencePath').value });
     await list({ gameKey: game.value });
@@ -261,7 +285,7 @@ window.mountImageTranslation = function (panel, rpc, games) {
   run('imageImportPrevious', async () => update(await api('importPrevious',
     { id: requireImage(), evidencePath: get('imageEvidencePath').value })));
   run('imageQueueRun', async () => {
-    if (!activeInput) throw new Error('Abra uma pasta ou jogo primeiro.');
+    if (!activeInput) throw new Error(tr('Open a folder or game first.'));
     const input = activeInput;
     paintQueue(await api('startQueue', input));
     clearInterval(polling);
@@ -274,11 +298,11 @@ window.mountImageTranslation = function (panel, rpc, games) {
         await list(input).catch(error => { status.textContent = error.message; });
       }
     }, 1250);
-    status.textContent = 'Fila em execução.';
+    status.textContent = tr('Queue running.');
   });
   run('imageQueuePause', async () => {
     if (activeInput) await api('cancelQueue', activeInput);
-    status.textContent = 'Pausa solicitada. O lote em andamento será salvo.';
+    status.textContent = tr('Pause requested. The batch in progress will be saved.');
   });
   run('imageOcr', async () => update(await api('analyze', { id: requireImage() })));
   run('imageReRead', async () => {
@@ -287,7 +311,7 @@ window.mountImageTranslation = function (panel, rpc, games) {
     const orientations = active.map(node => node.querySelector('[name=orientation]').value);
     await update(await api('recognizeRegions', { id: requireImage(), boxes, orientations }));
   });
-  run('imageAddRegion', async () => { requireImage(); region(); status.textContent = 'Informe as coordenadas em pixels.'; });
+  run('imageAddRegion', async () => { requireImage(); region(); status.textContent = tr('Enter the coordinates in pixels.'); });
   run('imageRender', async () => {
     const regions = Array.from(editor.children, (node, index) => {
       const input = name => node.querySelector('[name=' + name + ']');
@@ -305,10 +329,10 @@ window.mountImageTranslation = function (panel, rpc, games) {
     link.href = await api('export', { id: requireImage() });
     link.download = selected.file.split(/[\\/]/).pop().replace(/\.png$/i, '.pt-BR.png');
     link.click();
-    status.textContent = 'PNG exportado para os downloads.';
+    status.textContent = tr('PNG exported to your downloads.');
   });
   run('imageApply', async () => {
-    if (!get('imageApproved').checked) throw new Error('Confira e aprove a prévia antes de aplicar.');
+    if (!get('imageApproved').checked) throw new Error(tr('Check and approve the preview before applying it.'));
     await update(await api('apply', { id: requireImage(), previewHash: selected.previewHash }));
   });
   run('imageRestore', async () => update(await api('restore', { id: requireImage() })));

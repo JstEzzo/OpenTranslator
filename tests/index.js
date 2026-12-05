@@ -82,6 +82,7 @@ const SUITES = [
   { group: 'unit', name: 'pipelineLanguageSelection', file: 'tests/unit/pipelineLanguageSelection.test.js', desc: 'English dialogue reaches the selected provider and is verified on disk' },
   { group: 'unit', name: 'translationMemoryLanguages', file: 'tests/unit/translationMemoryLanguages.test.js', desc: 'Separate source and target languages, games and engine scopes in SQLite and fallback memory' },
   { group: 'unit', name: 'backupSessionIntegrity', file: 'tests/unit/backupSessionIntegrity.test.js', desc: 'Real backup restoration, integrity failures, session identity, and retained recovery data' },
+  { group: 'unit', name: 'uiLanguage', file: 'tests/unit/uiLanguage.test.js', desc: 'English/Portuguese UI language: phrase map, prefixes, coverage of images and compatibility tabs' },
   { group: 'unit', name: 'englishStartup', file: 'tests/unit/englishStartup.test.js', desc: 'English startup preserves game translation languages and other saved preferences' },
   { group: "unit", name: "projectCleanup", file: "tests/unit/projectCleanup.test.js", desc: "Arquivamento verificado conserva dados pessoais e fonte atual" },
   { group: "unit", name: "adapterReview", file: "tests/unit/adapterReview.test.js", desc: "Electron aberto/ASAR, campos repetidos e IDs distintos de Defold/Cocos" },
