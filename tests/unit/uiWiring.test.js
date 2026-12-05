@@ -316,7 +316,8 @@ test('W13 os valores numéricos do benchmark passam por num()', () => {
 });
 
 test('W14 o estado do circuit breaker é escapado', () => {
-  const bloco = APP.slice(APP.indexOf('grid.innerHTML'), APP.indexOf('grid.innerHTML') + 900);
+  // The whole provider grid template, not a fixed-size window of it.
+  const bloco = APP.slice(APP.indexOf('grid.innerHTML'), APP.indexOf('`;', APP.indexOf('grid.innerHTML')));
   assert.ok(/esc\(gtx\.state\)/.test(bloco),
     'gtx.state vinha do servidor e ia cru para o innerHTML');
 });
