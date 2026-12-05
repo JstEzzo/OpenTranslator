@@ -1,5 +1,5 @@
 'use strict';
-// Front-end defaults and hygiene: offline provider first, bounded log panel,
+// Front-end defaults and hygiene: Google by default (offline removed), bounded log panel,
 // no blocking browser dialogs, every looked-up element exists, and one
 // interface language without leftover Portuguese strings.
 const assert = require('node:assert');
@@ -9,17 +9,17 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../../ui/app.js'), 'utf8');
 let pass = 0;
 
-// 1. The offline Marian provider is the default and the first choice.
-assert.doesNotMatch(source, /S\.cfg\.engine \|\| ["']google["']/, 'No UI path may fall back to Google');
-assert.match(source, /S\.cfg\.engine \|\| ["']local_marian["']/);
+// 1. Offline translation was removed (2026-12-05): Google is the default and
+// first choice, the offline option is gone and the page says it was disabled.
+assert.doesNotMatch(source, /local_marian/, 'No UI path may offer the removed offline provider');
+assert.match(source, /S\.cfg\.engine \|\| ["']google["']/);
 const engineSelect = source.slice(source.indexOf('<select id="cfgEngine">'), source.indexOf('</select>', source.indexOf('<select id="cfgEngine">')));
-assert.match(engineSelect.split('<option')[1], /value="local_marian"/, 'Offline provider must be listed first');
+assert.match(engineSelect.split('<option')[1], /value="google"/, 'Google must be listed first');
 pass++;
-const names = source.slice(source.indexOf('const ENG_NAMES = {'), source.indexOf('};', source.indexOf('const ENG_NAMES = {')));
-assert.match(names, /local_marian:/);
+assert.match(source, /Offline translation was disabled\./, 'Settings must say offline translation was disabled');
 pass++;
 const health = source.slice(source.indexOf('async function refreshProviderHealth'), source.indexOf('let SESSION_TOKEN'));
-assert.match(health, /h.local_marian/, 'Provider health must show the offline provider');
+assert.doesNotMatch(health, /Marian/, 'Provider health must not show the removed offline provider');
 pass++;
 
 // 2. The log panel keeps a bounded number of lines and polls only when visible.
@@ -51,7 +51,7 @@ pass++;
 const start = source.indexOf('const LANG = {');
 const end = source.indexOf('\n  };', start) + 4;
 const LANG = vm.runInNewContext('(' + source.slice(start + 'const LANG = '.length, end) + ')');
-for (const key of ['ok', 'tabImages', 'tabCheats', 'tabCompatibility', 'cfgEngineLocal', 'jobAllowPartial', 'jobPauseImages']) {
+for (const key of ['ok', 'tabImages', 'tabCheats', 'tabCompatibility', 'cfgEngineGoogle', 'jobAllowPartial', 'jobPauseImages']) {
   assert(LANG.en[key], 'Missing English string: ' + key);
 }
 pass++;

@@ -28,7 +28,8 @@ async function run() {
     { term: 'Return to the station', translation: 'Volte para a estação' }
   ];
   fs.writeFileSync(glossaryPath, JSON.stringify(terms));
-  const options = { sl: 'en', tl: 'pt-BR', offline: true, glossaryPath };
+  // The glossary covers every text, so no provider request is made.
+  const options = { sl: 'en', tl: 'pt-BR', provider: 'google', allowProviderFallback: false, allowNetworkFallback: false, glossaryPath };
 
   // A legacy snapshot must never win over the interrupted operation's backup.
   fs.writeFileSync(first, '{"menu":"Old first"}');

@@ -617,7 +617,8 @@ function saveGlossary(entries) {
 function loadCfg() {
   try {
     if (fs.existsSync(global.CFG_PATH))
-      return JSON.parse(fs.readFileSync(global.CFG_PATH, "utf8"));
+      // Old "offline" choice is read as Google: offline translation was removed.
+      return require("../translation/offlineDisabled").migrateConfig(JSON.parse(fs.readFileSync(global.CFG_PATH, "utf8")));
     return {};
   } catch (e) {
     // FASE 5 — config ilegível devolvia `{}` sem aviso. O usuário via a UI com

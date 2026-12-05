@@ -13,7 +13,6 @@
 
       const gtx = h["google:gtx"] || { state: "UNKNOWN", inFlight: 0, requestsBlocked: 0, requestsSuccess: 0, requests429: 0 };
       const isLimited = gtx.state === "RATE_LIMITED" || gtx.state === "COOLDOWN";
-      const local = h.local_marian || { configured: false, languages: [] };
 
       if (notice) {
         if (isLimited) {
@@ -28,12 +27,6 @@
       }
 
       grid.innerHTML = `
-        <div style="background:var(--bg2); padding:6px; border-radius:3px; border:1px solid var(--bd); font-size:9px; line-height:1.4">
-          <strong style="color:var(--txt)">Offline (Marian)</strong><br>
-          STATUS: <span style="color:${local.configured ? '#52c41a' : '#ff4d4f'}; font-weight:bold">${local.configured ? "Ready" : "Models not installed"}</span><br>
-          MODELS: ${esc((local.languages || []).join(", ") || "—")}<br>
-          No rate limit; text stays on this computer
-        </div>
         <div style="background:var(--bg2); padding:6px; border-radius:3px; border:1px solid var(--bd); font-size:9px; line-height:1.4">
           <strong style="color:var(--txt)">Google GTX</strong><br>
           STATUS: <span style="color:${isLimited ? '#ff4d4f' : '#52c41a'}; font-weight:bold">${esc(gtx.state)}</span><br>
@@ -358,7 +351,7 @@
     if ($("cfgSL")) $("cfgSL").value = S.cfg.sl || "auto";
     if ($("cfgTL")) $("cfgTL").value = S.cfg.tl || "pt";
     if ($("cfgAppLang")) $("cfgAppLang").value = _lang;
-    if ($("cfgEngine")) $("cfgEngine").value = S.cfg.engine || "local_marian";
+    if ($("cfgEngine")) $("cfgEngine").value = S.cfg.engine || "google";
     if ($("cfgWordWrapLimit"))
       $("cfgWordWrapLimit").value =
         S.cfg.wordWrapLimit !== undefined ? S.cfg.wordWrapLimit : 50;
@@ -716,7 +709,6 @@
       armor: "Armor",
       item: "Item",
       level: "Level",
-      cfgEngineLocal: "Offline translation · recommended",
     },
   };
   // UI language comes from ui/i18n.js (English base text, Portuguese phrase map).
@@ -733,7 +725,6 @@
     multi: "Automatic fallback",
     llm: "AI / LLM",
     deepl: "DeepL",
-    local_marian: "Offline (Marian)",
   };
 
   // ==================== PRE-TRANSLATION PIPELINE ====================
@@ -1112,13 +1103,13 @@
             <div class="ci"><label>${t("cfgSrc")}</label><select id="cfgSL">${langOpts}</select></div>
             <div class="ci"><label>${t("cfgDst")}</label><select id="cfgTL">${langOpts}</select></div>
             <div class="ci"><label>${t("cfgEngine")}</label><select id="cfgEngine">
-              <option value="local_marian">${t("cfgEngineLocal")}</option>
               <option value="google">${t("cfgEngineGoogle")}</option>
               <option value="bing">${t("cfgEngineBing")}</option>
               <option value="multi">${t("cfgEngineMulti")}</option>
               <option value="llm">${t("cfgEngineLlm")}</option>
               <option value="deepl">${t("cfgEngineDeepl")}</option>
             </select></div>
+            <p class="section-description" id="cfgOfflineNotice">Offline translation was disabled. Game texts are sent to the selected online service.</p>
             
             <!-- Settings de LLM -->
             <div id="llmConfigArea" style="display:none;flex-direction:column;gap:6px;margin-top:8px;padding:8px;background:var(--bg2);border:1px dashed var(--bd);border-radius:4px">
@@ -1768,7 +1759,7 @@
       <label for="mJobSource">From <select id="mJobSource">${languageOptions(S.cfg.sl || 'auto', true)}</select></label>
       <label for="mJobTarget">To <select id="mJobTarget">${languageOptions(S.cfg.tl || 'pt', false)}</select></label>
     </div>
-    <p class="section-description">${esc(t("jobProvider"))}: ${esc(ENG_NAMES[S.cfg.engine || 'local_marian'] || S.cfg.engine)}. ${esc(t("jobProviderHint"))}</p>
+    <p class="section-description">${esc(t("jobProvider"))}: ${esc(ENG_NAMES[S.cfg.engine || 'google'] || S.cfg.engine)}. ${esc(t("jobProviderHint"))}</p>
     <label class="check-row"><input id="mTranslateImages" type="checkbox"> ${esc(t("jobTranslateImages"))}</label>
     <label class="check-row"><input id="mAllowPartial" type="checkbox" checked> ${esc(t("jobAllowPartial"))}</label>
     <button id="mPauseImages" type="button" class="btn" title="${attr(t("jobPauseImagesHint"))}">${esc(t("jobPauseImages"))}</button>
@@ -1853,7 +1844,7 @@
     const jobOptions = () => ({
       sl: $("mJobSource")?.value || S.cfg.sl || "auto",
       tl: $("mJobTarget")?.value || S.cfg.tl || "pt",
-      provider: S.cfg.engine || "local_marian",
+      provider: S.cfg.engine || "google",
       translateImages: $("mTranslateImages")?.checked === true,
       allowPartial: $("mAllowPartial")?.checked === true
     });
@@ -2974,7 +2965,7 @@
       try {
         const sl = S.cfg.sl || "ja",
           tl = S.cfg.tl || "pt";
-        const eng = S.cfg.engine || "local_marian";
+        const eng = S.cfg.engine || "google";
         const r = await rpc("translateWithEngine", {text:title,sl,tl,engine:eng});
         if (r !== title) {
           const tr = $("mTitleTr");
@@ -3541,7 +3532,7 @@
     const txt = "\u3053\u3093\u306b\u3061\u306f\u4e16\u754c";
     const sl = S.cfg.sl || "ja",
       tl = S.cfg.tl || "pt";
-    const eng = S.cfg.engine || "local_marian";
+    const eng = S.cfg.engine || "google";
     const el = $("testTrRes");
     if (el) {
       el.textContent = "Translating (" + (ENG_NAMES[eng] || eng) + ")...";
@@ -3687,7 +3678,7 @@
 
   await loadCfg();
   await loadGames();
-  if ($("cfgEngine")) $("cfgEngine").value = S.cfg.engine || "local_marian";
+  if ($("cfgEngine")) $("cfgEngine").value = S.cfg.engine || "google";
   updateEngineVisibility();
   await loadGlossary();
   renderGames();
