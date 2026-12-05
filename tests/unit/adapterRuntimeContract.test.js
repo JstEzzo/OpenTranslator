@@ -56,7 +56,8 @@ const QUEBRADOS = [
  */
 function productionFilesUsingPartialReport() {
   const out = [];
-  const SKIP = new Set(['node_modules', '.git', 'tests', 'tools', 'graphify-out', 'archives']);
+  const SKIP = new Set(['node_modules', '.git', 'tests', 'tools', 'graphify-out', 'archives',
+    'scratch', '.audit', 'gameLib', 'third-party']);
   (function walk(d) {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       if (SKIP.has(e.name)) continue;

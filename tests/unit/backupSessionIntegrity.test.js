@@ -41,12 +41,14 @@ try {
     assert.strictEqual(r.success, false); assert(fs.existsSync(m)); assert(!fs.existsSync(path.join(base, 'outside.txt'))); passed++;
   }
   {
-    const f = fixture('failed-write'); const copy = fs.copyFileSync;
+    const f = fixture('failed-write'); const rename = fs.renameSync;
+    const live = fs.readFileSync(f.file);
     let r;
-    try { fs.copyFileSync = (from, to, ...rest) => { if (to === f.file) throw new Error('controlled write failure'); return copy(from, to, ...rest); };
+    try { fs.renameSync = (from, to, ...rest) => { if (to === f.file) throw new Error('controlled final replacement failure'); return rename(from, to, ...rest); };
       r = f.manager.restoreSessionBackup(f.dir, { sessionId: 'one' });
-    } finally { fs.copyFileSync = copy; }
-    assert.strictEqual(r.success, false); assert(fs.existsSync(f.saved)); assert.deepStrictEqual(r.restoredFiles, []); passed++;
+    } finally { fs.renameSync = rename; }
+    assert.strictEqual(r.success, false); assert(fs.existsSync(f.saved)); assert.deepStrictEqual(r.restoredFiles, []);
+    assert.deepStrictEqual(fs.readFileSync(f.file), live); passed++;
   }
   {
     const dir = path.join(base, 'created-files'); fs.mkdirSync(dir);

@@ -4,7 +4,11 @@
 # ==============================================================================
 
 # --- AI & IDE Configuration ---
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/traduzir-jogo/
+.audit/
 skills_whitepaper/
 
 # --- Dependencies & Binaries ---

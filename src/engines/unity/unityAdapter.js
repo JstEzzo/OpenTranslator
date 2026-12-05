@@ -160,7 +160,7 @@ class UnityAdapter extends BaseEngineAdapter {
       }
 
       // If no serialized TextAssets found and engine is Mono, extract managed assembly literals
-      if (rawTexts.length === 0 && !isIl2cpp && !assetBridgeError && options.includeManagedLiterals === true) {
+      if (!isIl2cpp && !assetBridgeError && options.includeManagedLiterals !== false) {
         const managedAsm = this._findManagedAssembly(root);
         if (managedAsm && fs.existsSync(managedAsm)) {
           const cecilScript = path.resolve(__dirname, "cecil_bridge.ps1");
@@ -179,13 +179,14 @@ class UnityAdapter extends BaseEngineAdapter {
               fs.unlinkSync(tempOut);
               if (cecilRes.success && Array.isArray(cecilRes.texts)) {
                 const relFile = path.relative(root, managedAsm).replace(/\\/g, "/");
-                rawTexts = cecilRes.texts.map(t => ({
+                rawTexts.push(...cecilRes.texts.map(t => ({
                   ...t,
                   file: relFile
-                }));
+                })));
               }
             }
           } catch (cecilErr) {
+            diagnostics = { ...diagnostics, managedTextError: cecilErr.message };
             if (fs.existsSync(tempOut)) fs.unlinkSync(tempOut);
           }
         }
@@ -213,7 +214,7 @@ class UnityAdapter extends BaseEngineAdapter {
         const { protectedText, tokens } = this.codeProtector.protect(textToProtect, "unity");
         protectedTexts.push({
           ...t,
-          clean: protectedText,
+          clean: textToProtect,
           protectedText,
           tokens: tokens || [],
           engine: "unity"
@@ -224,7 +225,9 @@ class UnityAdapter extends BaseEngineAdapter {
         success: true,
         isIl2cpp,
         texts: protectedTexts,
-        count: protectedTexts.length
+        count: protectedTexts.length,
+        diagnostics,
+        universeComplete: false
       };
     } catch (err) {
       return {
@@ -307,20 +310,24 @@ const root = this.resolveUnityRoot(gameDir);
     if (managedItems.length > 0) {
       const managedAsm = this._findManagedAssembly(root);
       if (managedAsm && fs.existsSync(managedAsm)) {
-        const payloadFile = path.join(root, ".opentranslator_cecil_payload.json");
+          const payloadFile = path.join(os.tmpdir(), `opentranslator-managed-${randomUUID()}.json`);
         try {
-          fs.writeFileSync(payloadFile, JSON.stringify({ items: managedItems }, null, 2), "utf-8");
+          fs.writeFileSync(payloadFile, JSON.stringify({ items: managedItems }, null, 2), { encoding: "utf-8", flag: "wx" });
           const cecilScript = path.resolve(__dirname, "cecil_bridge.ps1");
-          execFileSync("powershell.exe", [
+          const result = execFileSync("powershell.exe", [
             "-ExecutionPolicy", "Bypass",
             "-File", cecilScript,
             "-AssemblyPath", managedAsm,
             "-Mode", "inject",
             "-PayloadFile", payloadFile
-          ], { maxBuffer: 100 * 1024 * 1024, cwd: root });
+          ], { maxBuffer: 100 * 1024 * 1024, cwd: root, windowsHide: true });
+          const written = JSON.parse(result.toString('utf8').replace(/^\uFEFF/, ''));
+          if (!written.success || written.patchedCount !== managedItems.length) {
+            throw new Error('Unity managed writer did not verify every requested text.');
+          }
 
           modifiedFiles.push(managedAsm);
-          totalInjected += managedItems.length;
+          totalInjected += written.patchedCount;
         } finally {
           if (fs.existsSync(payloadFile)) {
             try { fs.unlinkSync(payloadFile); } catch (_) {}
@@ -331,9 +338,9 @@ const root = this.resolveUnityRoot(gameDir);
 
     // Injeta Assets normais
     if (assetItems.length > 0) {
-      const payloadFile = path.join(root, "opentranslator_unity_payload.json");
+      const payloadFile = path.join(os.tmpdir(), `opentranslator-unity-${randomUUID()}.json`);
       try {
-        fs.writeFileSync(payloadFile, JSON.stringify({ items: assetItems }, null, 2), "utf-8");
+        fs.writeFileSync(payloadFile, JSON.stringify({ items: assetItems }, null, 2), { encoding: "utf-8", flag: "wx" });
         const pyBin = this.getPythonBin();
         const stdout = execFileSync(
           pyBin,

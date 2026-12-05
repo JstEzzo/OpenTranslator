@@ -76,6 +76,34 @@ class RpgMakerAdapter extends BaseEngineAdapter {
 
     const nativeData = NativeTextData.extract(gameDir);
     const rawTexts = nativeData ? [...nativeData.texts,...PluginTextData.extract(gameDir)] : extractGameTexts(gameDir);
+    if (nativeData && options.reuseAppliedSource && options.tl) {
+      const session = this.backupManager.listSessions(gameDir).filter(item => item.engine === 'rpgmaker').at(-1);
+      if (session) {
+        const base = path.join(gameDir, this.backupManager.backupDirName, 'sessions', session.sessionId);
+        const metadata = JSON.parse(fs.readFileSync(path.join(base, 'metadata.json'), 'utf8'));
+        const originalRoot = path.join(base, 'original');
+        const originalData = NativeTextData.dataDirectory(originalRoot);
+        const relevant = metadata.files.filter(file => originalData &&
+          path.dirname(path.join(originalRoot, file.relPath)) === originalData);
+        if (relevant.length && relevant.every(file =>
+          this.backupManager.getFileHash(path.join(originalRoot, file.relPath)) === file.sha256)) {
+          const originals = new Map(NativeTextData.extract(originalRoot).texts.map(text => [text.id, text]));
+          const memory = require('../../core/translationMemory');
+          const gameId = options.gameId || require('crypto').createHash('sha256').update(path.resolve(gameDir)).digest('hex');
+          for (let i = 0; i < rawTexts.length; i++) {
+            const current = rawTexts[i];
+            const original = originals.get(current.id);
+            if (!original || current.original === original.original) continue;
+            if (original.sourceLines && original.sourceLines.length !== current.sourceLines?.length) continue;
+            const known = memory.lookup(original.clean, { gameId, langSource: options.sl || 'auto', langTarget: options.tl });
+            if (typeof known === 'string' && NativeTextData.normalize(known) === NativeTextData.normalize(current.original)) {
+              rawTexts[i] = { ...original, currentOriginal: current.original,
+                currentSourceLines: current.sourceLines, appliedTranslation: current.clean };
+            }
+          }
+        }
+      }
+    }
     const allTexts = [];
 
     for (const t of rawTexts) {
@@ -91,7 +119,8 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     return accApply.report({
       texts: allTexts,
       count: allTexts.length,
-      ...(nativeData ? {preservedNames:nativeData.preservedNames,coverageScope:nativeData.coverageScope,universeComplete:false} : {})
+      ...(nativeData ? {preservedNames:nativeData.preservedNames,coverageScope:nativeData.coverageScope,
+        pluginInventory:nativeData.pluginInventory,universeComplete:false} : {})
 });
   }
 

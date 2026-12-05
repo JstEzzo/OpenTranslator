@@ -9,6 +9,7 @@
     "test:security": "node tests/index.js --security",
     "test:unit": "node tests/index.js --unit",
     "test:bail": "node tests/index.js --bail",
+    "test:coverage:validators": "node tools/test_coverage.js",
     "legacy:renpy": "node tests/validate_renpy_certification.js",
     "legacy:mz": "node tests/validate_mz_certification.js",
     "smoke": "OpenTranslator.exe --smoke-test",
@@ -21,7 +22,7 @@
   "dependencies": {
     "better-sqlite3": "^12.11.1",
     "exceljs": "^4.4.0",
-    "ws": "^8.21.1"
+    "ws": "8.23.0"
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true

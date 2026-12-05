@@ -6,6 +6,9 @@ using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -15,6 +18,16 @@ namespace OpenTranslatorLauncher
     static class Program
     {
         private static Mutex appMutex;
+
+        private static string LauncherEventName(string action)
+        {
+            using (var identity = WindowsIdentity.GetCurrent())
+            using (var hash = SHA256.Create())
+            {
+                string key = identity.User.Value + "|" + AppDomain.CurrentDomain.BaseDirectory.ToUpperInvariant();
+                return @"Local\OpenTranslator_" + action + "_" + Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(key))).Replace('/', '_');
+            }
+        }
 
         [STAThread]
         static void Main(string[] args)
@@ -46,10 +59,6 @@ namespace OpenTranslatorLauncher
             {
                 appMutex = new Mutex(true, "Global\\OpenTranslator_SingleInstance_Mutex_App", out createdNew);
             }
-            catch (AbandonedMutexException)
-            {
-                createdNew = true;
-            }
             catch
             {
                 createdNew = true;
@@ -57,6 +66,24 @@ namespace OpenTranslatorLauncher
 
             if (!createdNew)
             {
+                // A second launch after the window closed can arrive during the
+                // browser reload grace period. Let the previous owner exit.
+                int wait = MainForm.FindInterfaceWindow() == IntPtr.Zero ? 4500 : 0;
+                try { createdNew = appMutex.WaitOne(wait); }
+                catch (AbandonedMutexException) { createdNew = true; }
+            }
+
+            if (!createdNew)
+            {
+                try
+                {
+                    using (var request = EventWaitHandle.OpenExisting(LauncherEventName("Open")))
+                        request.Set();
+                    return;
+                }
+                catch (WaitHandleCannotBeOpenedException) { }
+                catch (UnauthorizedAccessException) { }
+
                 bool isServerUp = CheckServerRunning(8080);
                 using (var dlg = new ExistingInstanceDialog(isServerUp))
                 {
@@ -68,7 +95,19 @@ namespace OpenTranslatorLauncher
                     }
                     else if (res == DialogResult.Retry)
                     {
-                        MessageBox.Show("Close the previous instance using OpenTranslator and try again. A process will not be stopped just because it occupies a port.", "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        try
+                        {
+                            using (var request = EventWaitHandle.OpenExisting(LauncherEventName("Restart")))
+                                request.Set();
+                        }
+                        catch (WaitHandleCannotBeOpenedException)
+                        {
+                            MessageBox.Show("This copy could not reach the running launcher. Use Exit OpenTranslator in its tray menu, then open this copy again.", "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            MessageBox.Show("Windows denied the restart request. Restart from the running launcher's panel.", "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
                         return;
                     }
                     else
@@ -78,7 +117,19 @@ namespace OpenTranslatorLauncher
                 }
             }
 
-            Application.Run(new MainForm(safeMode, debugMode));
+            using (var form = new MainForm(safeMode, debugMode))
+            using (var restart = new EventWaitHandle(false, EventResetMode.AutoReset, LauncherEventName("Restart")))
+            using (var open = new EventWaitHandle(false, EventResetMode.AutoReset, LauncherEventName("Open")))
+            using (var timer = new System.Windows.Forms.Timer { Interval = 250 })
+            {
+                timer.Tick += (sender, e) =>
+                {
+                    if (restart.WaitOne(0)) form.RestartServer();
+                    if (open.WaitOne(0)) form.ReopenInterface();
+                };
+                timer.Start();
+                Application.Run(form);
+            }
         }
 
         static bool CheckServerRunning(int port)
@@ -966,6 +1017,7 @@ namespace OpenTranslatorLauncher
         private Button btnOpenBrowser;
         private Button btnViewLogs;
         private Button btnRestart;
+        private bool diagnosisRunning;
         private Button btnExitApp;
 
         private Panel logPanel;
@@ -1207,16 +1259,13 @@ namespace OpenTranslatorLauncher
 
             btnOpenBrowser = CreateButton("Open web interface", new Point(12, 130), new Size(200, 40), Color.FromArgb(14, 165, 233));
             btnOpenBrowser.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
-            btnOpenBrowser.Click += (s, e) => OpenWebInterface();
+            btnOpenBrowser.Click += (s, e) => ReopenInterface();
 
             btnViewLogs = CreateButton("View diagnostics / logs", new Point(220, 130), new Size(180, 40), Color.FromArgb(39, 41, 46));
             btnViewLogs.Click += (s, e) => ShowLogsView();
 
             btnRestart = CreateButton("Restart", new Point(410, 130), new Size(120, 40), Color.FromArgb(39, 41, 46));
-            btnRestart.Click += (s, e) =>
-            {
-                if (engine.StopServer()) StartDiagnosis(true);
-            };
+            btnRestart.Click += (s, e) => RestartServer();
 
             btnExitApp = CreateButton("Exit OpenTranslator", new Point(540, 130), new Size(150, 40), Color.FromArgb(185, 28, 28));
             btnExitApp.Click += (s, e) =>
@@ -1290,7 +1339,7 @@ namespace OpenTranslatorLauncher
             try
             {
                 trayMenu = new ContextMenuStrip();
-                trayMenu.Items.Add("Open interface", null, (s, e) => OpenWebInterface());
+                trayMenu.Items.Add("Open interface", null, (s, e) => ReopenInterface());
                 trayMenu.Items.Add("Show panel", null, (s, e) => { this.Show(); this.WindowState = FormWindowState.Normal; this.BringToFront(); });
                 trayMenu.Items.Add(new ToolStripSeparator());
                 trayMenu.Items.Add("Exit OpenTranslator", null, (s, e) => { if (engine.StopServer()) Application.Exit(); });
@@ -1370,8 +1419,28 @@ namespace OpenTranslatorLauncher
             }
         }
 
+        internal void RestartServer()
+        {
+            Show();
+            WindowState = FormWindowState.Normal;
+            Activate();
+            if (diagnosisRunning) return;
+            if (engine.StopServer())
+            {
+                webInterfaceOpened = false;
+                StartDiagnosis(true);
+            }
+            else
+            {
+                ShowLogsView();
+                MessageBox.Show(this, "The backend has not finished shutting down. Check the diagnostic log before restarting.", "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
         private void StartDiagnosis(bool startBackend)
         {
+            if (diagnosisRunning) return;
+            diagnosisRunning = true;
             diagListPanel.Visible = true;
             recoveryPanel.Visible = false;
             runningPanel.Visible = false;
@@ -1395,12 +1464,20 @@ namespace OpenTranslatorLauncher
             {
                 bool ok = engine.RunAllChecks(startBackend, null, (step, title, cause, details) =>
                 {
-                    this.BeginInvoke(new Action(() => ShowFailureUI(step, title, cause, details)));
+                    this.BeginInvoke(new Action(() =>
+                    {
+                        diagnosisRunning = false;
+                        ShowFailureUI(step, title, cause, details);
+                    }));
                 });
 
                 if (ok)
                 {
-                    this.BeginInvoke(new Action(() => ShowSuccessUI()));
+                    this.BeginInvoke(new Action(() =>
+                    {
+                        diagnosisRunning = false;
+                        ShowSuccessUI();
+                    }));
                 }
             });
         }
@@ -1437,11 +1514,11 @@ namespace OpenTranslatorLauncher
                 engine.ServerPort, engine.ServerPid);
 
             OpenWebInterface();
+            WatchBackendLifetime();
             if (webInterfaceOpened && !isDebugMode && trayIcon != null && trayIcon.Visible)
             {
                 // Keep diagnostics available in the tray, with only the app window visible.
                 this.Hide();
-                WatchBackendLifetime();
             }
         }
 
@@ -1470,9 +1547,41 @@ namespace OpenTranslatorLauncher
 
         private bool webInterfaceOpened;
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindow(string className, string windowName);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindowAsync(IntPtr window, int command);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr window);
+
+        internal static IntPtr FindInterfaceWindow()
+        {
+            return FindWindow("Chrome_WidgetWin_1", "OpenTranslator");
+        }
+
+        internal void ReopenInterface()
+        {
+            if (diagnosisRunning) return;
+            webInterfaceOpened = false;
+            OpenWebInterface();
+        }
+
         private void OpenWebInterface()
         {
             if (webInterfaceOpened) return;
+            var existingWindow = FindInterfaceWindow();
+            if (existingWindow != IntPtr.Zero)
+            {
+                if (IsIconic(existingWindow)) ShowWindowAsync(existingWindow, 9);
+                SetForegroundWindow(existingWindow);
+                webInterfaceOpened = true;
+                return;
+            }
             string url = "http://localhost:" + engine.ServerPort;
             try
             {

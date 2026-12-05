@@ -23,12 +23,35 @@ class ProviderGatewayBlockedError extends Error {
 
 class ProviderGateway {
   static async executeRequest(providerKey, requestFn, options = {}) {
+    if (providerKey === 'papago') {
+      const previous = this.papagoQueue || Promise.resolve();
+      const task = previous.catch(() => {}).then(async () => {
+        const check = GlobalCircuitBreaker.getInstance().canExecute(providerKey, { reserveProbe: false });
+        if (!check.allowed) throw new ProviderGatewayBlockedError(providerKey, check);
+        const minimum = this.papagoMinIntervalMs ?? 1000;
+        const wait = Math.max(0, (this.papagoLastStart || 0) + minimum - Date.now());
+        if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+        this.papagoLastStart = Date.now();
+        return this._executeRequest(providerKey, requestFn, options);
+      });
+      this.papagoQueue = task.then(() => {}, () => {});
+      return task;
+    }
     if (String(providerKey).startsWith('google:')) {
       const previous = this.googleQueue || Promise.resolve();
       const task = previous.catch(() => {}).then(async () => {
-        const wait = Math.max(0, (this.googleLastStart || 0) + (this.googleMinIntervalMs ?? 1000) - Date.now());
+        const cb = GlobalCircuitBreaker.getInstance();
+        const check = cb.canExecute(providerKey, { reserveProbe: false });
+        if (!check.allowed) throw new ProviderGatewayBlockedError(providerKey, check);
+        const minimum = this.googleMinIntervalMs ?? 3000;
+        const wait = Math.max(0, (this.googleLastStart || 0) + (this.googleSpacingMs ?? minimum) - Date.now());
         if (wait) await new Promise(resolve => setTimeout(resolve, wait));
         this.googleLastStart = Date.now();
+        const health = cb.getProviderHealth(providerKey);
+        const pressure = Math.min(5, 1 + Math.max(health.requests429, health.consecutive429));
+        // This is a conservative application budget, not a provider quota.
+        const textDelay = Math.max(0, Number(options.requestCharacters) || 0) * 1000 / 200;
+        this.googleSpacingMs = Math.max(minimum * pressure, textDelay);
         return this._executeRequest(providerKey, requestFn, options);
       });
       this.googleQueue = task.then(() => {}, () => {});

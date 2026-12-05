@@ -47,6 +47,36 @@ async function test(name, fn) { try { await fn(); pass++; console.log('ok ' + na
     assert(fs.existsSync(ready.backup + '.restored')); assert(fs.existsSync(path.join(temp, 'job.done')));
     assert(!fs.existsSync(path.join(temp, 'data', 'server.pid')));
   });
+  await test('only closing the last browser page shuts down; refresh and launcher probes are distinguished', async () => {
+    child = spawn(process.execPath, ['-e', code, '--', '--no-browser'], {
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true,
+    });
+    const exited = new Promise(resolve => child.once('exit', resolve));
+    const { port } = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('server did not start')), 10000);
+      child.once('message', message => { clearTimeout(timer); resolve(message); });
+      child.once('error', reject);
+    });
+    const ids = ['first', 'second', 'reloaded'].map(() => require('crypto').randomUUID());
+    const open = id => request(port, '/api/ping?page=' + id);
+    const close = id => request(port, '/api/close_app?page=' + id, 'POST', token);
+    const token = JSON.parse((await open(ids[0])).body).token;
+    await open(ids[1]);
+    await close(ids[0]);
+    await close(ids[1]);
+    await open(ids[2]);
+    await new Promise(resolve => setTimeout(resolve, 3900));
+    assert.strictEqual((await open(ids[2])).status, 200);
+    await close(ids[2]);
+    await open(ids[2]); // A delayed heartbeat from the closed page.
+    await request(port, '/api/ping'); // Launcher health probe.
+    let timer;
+    try {
+      assert.strictEqual(await Promise.race([exited,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('last-page shutdown hung')), 12000); })
+      ]), 0);
+    } finally { clearTimeout(timer); }
+  });
 })().catch(e => { fail++; console.error(e); }).finally(async () => {
   if (child && child.exitCode === null) { child.kill(); await new Promise(resolve => child.once('exit', resolve)); }
   fs.rmSync(temp, { recursive: true, force: true }); console.log(`pass=${pass} fail=${fail}`); process.exitCode = fail ? 1 : 0;

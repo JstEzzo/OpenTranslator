@@ -35,6 +35,7 @@ const ALLOWED_ROOT_FILES = new Set([
   'OpenTranslator.exe',
   'OpenTranslator.png',
   'server.js',
+  'opentranslator.cmd',
   'PHASE4A_RESULTS.md',
   'RELEASE_MANIFEST.json',
 ]);

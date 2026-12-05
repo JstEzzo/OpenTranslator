@@ -73,10 +73,12 @@ class GDevelopAdapter extends BaseEngineAdapter {
         if(!data||(!Array.isArray(data.layouts)&&!Array.isArray(data.objects))){acc.skip(file,'No recognized GDevelop project');continue;}
         const objects=(list,keys,scene)=>{if(!Array.isArray(list))return;list.forEach((obj,index)=>{
           if(obj?.type!=='TextObject::Text')return;
-          // Project versions store text either directly or in content.
-          const at=typeof obj.text==='string'?keys.concat(index,'text'):typeof obj.content?.text==='string'?keys.concat(index,'content','text'):null;
-          const value=typeof obj.text==='string'?obj.text:obj.content?.text;
-          if(!at||!value.trim())return;
+          // The legacy serializer used "string" and newer projects can carry both fields.
+          const field = typeof obj.content?.text === 'string' ? ['content', 'text']
+            : typeof obj.text === 'string' ? ['text'] : ['string'];
+          const value = field.length === 2 ? obj.content.text : obj[field[0]];
+          if (typeof value !== 'string' || !value.trim()) return;
+          const at = keys.concat(index, field);
           const {protectedText,tokens}=this.codeProtector.protect(value,'gdevelop');
           texts.push({id:'gd_'+file+'_'+JSON.stringify(at),file,keySegments:at,scene,objectName:obj.name,original:value,clean:value,protectedText,tokens,engine:'gdevelop'});
         })};
@@ -93,6 +95,11 @@ class GDevelopAdapter extends BaseEngineAdapter {
     return { valid: true, errors: [], warnings: [] };
   }
 
+  planApply(gameDir, texts, translations) {
+    const Json = require('../../core/structuredJsonTranslation');
+    return Json.prepare(gameDir, texts, translations, this.codeProtector).updates.map(update => update.relative);
+  }
+
   async apply(gameDir, texts, translations, options = {}) {
     const Json = require('../../core/structuredJsonTranslation');
     const plan = Json.prepare(gameDir, texts, translations, this.codeProtector);
@@ -105,7 +112,9 @@ class GDevelopAdapter extends BaseEngineAdapter {
   }
 
   async rollback(gameDir, options = {}) {
-    const res = this.backupManager.restoreOldestBackup(gameDir);
+    const res = options.sessionId
+      ? this.backupManager.restoreSessionBackup(gameDir, { sessionId: options.sessionId })
+      : this.backupManager.restoreOldestBackup(gameDir);
     return rollbackResult(res, this.id || this.engineId || "unknown");
   }
 }

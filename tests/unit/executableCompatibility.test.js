@@ -29,6 +29,22 @@ async function main() {
     const arbitrary = await Detector.detect(dir); assert.notStrictEqual(arbitrary.engine,"mv"); passed++;
     fs.mkdirSync(path.join(dir,"js")); fs.writeFileSync(path.join(dir,"js","rmmz_core.js"), 'Utils.RPGMAKER_VERSION = "1.8.1";');
     const mz = await Detector.detect(dir); assert.strictEqual(mz.engine,"mz"); assert.strictEqual(mz.engineVersion,"MZ 1.8.1"); passed++;
+    const packaged = path.join(dir, 'nw-fixture');
+    const content = path.join(packaged, 'package.nw');
+    fs.mkdirSync(path.join(content, 'js'), { recursive: true });
+    fs.writeFileSync(path.join(content, 'js', 'rmmz_core.js'), 'Utils.RPGMAKER_VERSION = "1.10.0";');
+    fs.writeFileSync(path.join(packaged, 'v8_context_snapshot.bin'), '');
+    assert.strictEqual((await Detector.detect(packaged)).detectedSubdir, content);
+    assert.strictEqual((await Detector.detect(packaged)).engine, 'mz');
+    fs.writeFileSync(path.join(packaged, 'game.dcp'), 'fixture');
+    fs.writeFileSync(path.join(content, 'js', 'DCP_AssetProtection.bin'), '');
+    for (const folder of [packaged, content]) {
+      const protectedGame = await Detector.detect(folder);
+      assert.strictEqual(protectedGame.engineVersion, 'MZ 1.10.0');
+      assert.strictEqual(protectedGame.protectedArchive, 'game.dcp');
+      assert.strictEqual(protectedGame.capabilities.staticFiles, false);
+      passed++;
+    }
     const unityDir = path.join(dir, 'unity-fixture'); fs.mkdirSync(path.join(unityDir, 'Game_Data'), { recursive: true });
     const player = Buffer.alloc(256); player.write('MZ'); player.writeUInt32LE(128,60); player.write('PE\0\0',128); player.writeUInt16LE(0x8664,132);
     player.write('2018.3.0a1',200); fs.writeFileSync(path.join(unityDir,'UnityPlayer.dll'),player); fs.writeFileSync(path.join(unityDir,'Game.exe'),player);

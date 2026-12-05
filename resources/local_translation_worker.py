@@ -8,6 +8,30 @@ os.environ['HF_HUB_OFFLINE']='1'
 os.environ['TRANSFORMERS_OFFLINE']='1'
 os.environ['HF_HUB_DISABLE_TELEMETRY']='1'
 
+def load_marian_tokenizer(tokenizer_type, folder):
+    options = {'local_files_only': True}
+    if os.name != 'nt' or str(folder).isascii():
+        return tokenizer_type.from_pretrained(str(folder), **options)
+
+    # Native SentencePiece path loading can fail on Windows for valid Unicode
+    # filenames. Read the same model bytes via Python's Unicode-aware filesystem.
+    module = sys.modules[tokenizer_type.__module__]
+    original_loader = getattr(module, 'load_spm', None)
+    if not callable(original_loader):
+        return tokenizer_type.from_pretrained(str(folder), **options)
+
+    from sentencepiece import SentencePieceProcessor
+
+    def load_spm_bytes(filename, sp_model_kwargs):
+        return SentencePieceProcessor(model_proto=Path(filename).read_bytes(), **sp_model_kwargs)
+
+    # This worker runs one job in its own Python process.
+    module.load_spm = load_spm_bytes
+    try:
+        return tokenizer_type.from_pretrained(str(folder), **options)
+    finally:
+        module.load_spm = original_loader
+
 def main(request_file,response_file,config_file):
     config=json.loads(Path(config_file).read_text(encoding='utf-8-sig'))
     handles=[]
@@ -22,10 +46,14 @@ def main(request_file,response_file,config_file):
         identifier=LanguageIdentifier.from_modelstring(language_model,norm_probs=True);identifier.set_languages(['en','pt'])
     except ImportError:identifier=None
     request=json.loads(Path(request_file).read_text(encoding='utf-8-sig'))
+    recovery = request.get('decodeProfile') == 'recovery-v1'
     cache_dir=Path(config['cacheDirectory']);cache_dir.mkdir(parents=True,exist_ok=True)
     journal_path=cache_dir/'segments.jsonl';cache={};models={};encoders={};plans=[];pending={}
     def identity(language,source):
-        return hashlib.sha256(json.dumps([config['models'][language]['revision'],request.get('targetLanguage','pt-BR'),language,source],ensure_ascii=False).encode()).hexdigest()
+        parts = [config['models'][language]['revision'], request.get('targetLanguage','pt-BR'), language, source]
+        if recovery:
+            parts.append('recovery-v1')
+        return hashlib.sha256(json.dumps(parts,ensure_ascii=False).encode()).hexdigest()
     def clean_output(value,source):
         return bool(value) and not re.search(r'>>\s*(?:pob|por|pt(?:[_-]br)?)\s*<<|<unk>|⁇',value) and len(value)<max(100,len(source)*4)
     if journal_path.exists():
@@ -35,15 +63,23 @@ def main(request_file,response_file,config_file):
                 if clean_output(item['translation'],item['source']):cache[item['key']]=item['translation']
             except (KeyError,json.JSONDecodeError):continue
     canonical={'Recollection':'Recordações','Yes':'Sim','No':'Não','New Game':'Novo jogo','Continue':'Continuar','Shutdown':'Sair','End Game':'Sair do jogo','Options':'Opções','Save':'Salvar','Load':'Carregar','Attack':'Atacar','Guard':'Defender','Fight':'Lutar','Escape':'Fugir','Item':'Item','Items':'Itens','Skill':'Habilidade','Skills':'Habilidades','Equip':'Equipamento','Equipment':'Equipamento','Optimize':'Otimizar','Clear':'Remover','Cancel':'Cancelar','Back':'Voltar','On':'Ativado','Off':'Desativado','スキル':'Habilidades','ステータス':'Estado','並び替え':'Formação','セーブ':'Salvar','ロード':'Carregar','ゲーム終了':'Sair do jogo','ニューゲーム':'Novo jogo','コンティニュー':'Continuar','オプション':'Opções','装備':'Equipamento','アイテム':'Itens','武器':'Armas','防具':'Armaduras','戦う':'Lutar','逃げる':'Fugir','攻撃':'Atacar','防御':'Defender','キャンセル':'Cancelar','はい':'Sim','いいえ':'Não'}
+    if request.get('targetLanguage') == 'pt-BR':
+        for term in request.get('glossary') or []:
+            if isinstance(term, dict) and isinstance(term.get('term'), str) and isinstance(term.get('translation'), str):
+                source = term['term'].strip()
+                translated = term['translation'].strip()
+                if source and translated:
+                    canonical[source] = translated
     def language_of(text):
         if re.search(r'[\u3040-\u30ff]',text):return 'ja'
         if re.search(r'[\u3400-\u9fff]',text):
-            hint=str(request.get('sourceLanguage','auto')).lower().split('-')[0]
+            hint=re.split(r'[-_]', str(request.get('sourceLanguage','auto')).lower(), maxsplit=1)[0]
             if hint in ('zh','en'):return 'zh' # No implicit Japanese fallback for Chinese or mismatched English input.
             return 'ja'
         return 'en'
     def encoder(language):
-        if language not in encoders:encoders[language]=MarianTokenizer.from_pretrained(config['models'][language]['source'],local_files_only=True)
+        if language not in encoders:
+            encoders[language] = load_marian_tokenizer(MarianTokenizer, config['models'][language]['source'])
         return encoders[language]
     detected_sources={}
     for item in request['texts']:
@@ -83,15 +119,28 @@ def main(request_file,response_file,config_file):
                 if key not in cache:pending[key]=(language,body,tokens)
         plans.append((item,plan,reason))
     started=time.perf_counter();done=0
+    requested_device = config.get('device', 'cpu')
+    device = requested_device
+    if pending and device == 'cuda':
+        try:
+            if 'int8_float16' not in ctranslate2.get_supported_compute_types('cuda'):
+                device = 'cpu'
+        except (RuntimeError, OSError):
+            device = 'cpu'
     with journal_path.open('a',encoding='utf-8',buffering=1) as journal:
         for language in ('en','ja','zh'):
             subset=[(key,*values[1:]) for key,values in pending.items() if values[0]==language]
             if not subset:continue
-            device=config.get('device','cpu')
-            models[language]=ctranslate2.Translator(config['models'][language]['converted'],device=device,compute_type='int8_float16' if device=='cuda' else 'int8',intra_threads=config.get('threads',6))
+            try:
+                models[language]=ctranslate2.Translator(config['models'][language]['converted'],device=device,compute_type='int8_float16' if device=='cuda' else 'int8',intra_threads=config.get('threads',6))
+            except (RuntimeError, OSError):
+                if device != 'cuda':
+                    raise
+                device = 'cpu'
+                models[language]=ctranslate2.Translator(config['models'][language]['converted'],device=device,compute_type='int8',intra_threads=config.get('threads',6))
             for index in range(0,len(subset),32):
                 batch=subset[index:index+32]
-                outputs=models[language].translate_batch([tokens for _,_,tokens in batch],beam_size=4,no_repeat_ngram_size=3,repetition_penalty=1.1,max_decoding_length=512,max_input_length=0)
+                outputs=models[language].translate_batch([tokens for _,_,tokens in batch],beam_size=1 if recovery else 4,no_repeat_ngram_size=3,repetition_penalty=1.2 if recovery else 1.1,max_decoding_length=512,max_input_length=0)
                 for (key,body,_),output in zip(batch,outputs):
                     tokens=[token for token in output.hypotheses[0] if token not in ['>>pob<<','>>por<<','>>pt<<']]
                     value=encoder(language).spm_target.decode(tokens).strip()
@@ -105,7 +154,9 @@ def main(request_file,response_file,config_file):
         value=''.join(cache[value] if kind=='segment' else value for kind,value in plan)
         source=item.get('clean') or item.get('original') or ''
         if value!=source:translations.append({'id':item['id'],'translated':value})
-    response={'translations':translations,'pending':unresolved,'stats':{'device':config.get('device','cpu'),'segmentsGenerated':done,'seconds':time.perf_counter()-started,'externalTextSent':False}}
+        elif any(kind == 'segment' for kind, _ in plan):
+            unresolved.append({'id':item['id'],'reason':'MODEL_OUTPUT_UNCHANGED'})
+    response={'translations':translations,'pending':unresolved,'stats':{'device':device,'requestedDevice':requested_device,'segmentsGenerated':done,'seconds':time.perf_counter()-started,'externalTextSent':False}}
     temporary=str(response_file)+'.tmp';Path(temporary).write_text(json.dumps(response,ensure_ascii=False),encoding='utf-8');os.replace(temporary,response_file)
 
 if __name__=='__main__':
