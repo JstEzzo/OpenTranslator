@@ -23,18 +23,22 @@ class ProviderGatewayBlockedError extends Error {
 
 class ProviderGateway {
   static async executeRequest(providerKey, requestFn, options = {}) {
-    if (providerKey === 'papago') {
-      const previous = this.papagoQueue || Promise.resolve();
+    // Papago and Bing: one request at a time with a minimum spacing, so the
+    // free endpoints are not hammered (Bing had no limit and took almost all
+    // of the rotation's work in the limiter benchmark).
+    if (providerKey === 'papago' || providerKey === 'bing') {
+      const name = providerKey;
+      const previous = this[name + 'Queue'] || Promise.resolve();
       const task = previous.catch(() => {}).then(async () => {
         const check = GlobalCircuitBreaker.getInstance().canExecute(providerKey, { reserveProbe: false });
         if (!check.allowed) throw new ProviderGatewayBlockedError(providerKey, check);
-        const minimum = this.papagoMinIntervalMs ?? 1000;
-        const wait = Math.max(0, (this.papagoLastStart || 0) + minimum - Date.now());
+        const minimum = this[name + 'MinIntervalMs'] ?? (name === 'bing' ? 500 : 1000);
+        const wait = Math.max(0, (this[name + 'LastStart'] || 0) + minimum - Date.now());
         if (wait) await new Promise(resolve => setTimeout(resolve, wait));
-        this.papagoLastStart = Date.now();
+        this[name + 'LastStart'] = Date.now();
         return this._executeRequest(providerKey, requestFn, options);
       });
-      this.papagoQueue = task.then(() => {}, () => {});
+      this[name + 'Queue'] = task.then(() => {}, () => {});
       return task;
     }
     if (String(providerKey).startsWith('google:')) {

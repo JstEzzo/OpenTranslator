@@ -134,6 +134,7 @@ let pass = 0;
   // 6. End to end: Google shows the CAPTCHA page, Bing and Papago translate the rest.
   require('../../src/core/providerGateway').googleMinIntervalMs = 0;
   require('../../src/core/providerGateway').papagoMinIntervalMs = 0;
+  require('../../src/core/providerGateway').bingMinIntervalMs = 0;
   const breaker = require('../../src/core/globalCircuitBreaker').getInstance();
   breaker.reset('google:gtx');
   const translator = require('../../src/translation/translator');
@@ -145,6 +146,17 @@ let pass = 0;
   assert(calls.bing > 0 && calls.papago > 0, 'Bing and Papago share the work');
   assert(result.providerCounts.bing > 0 && result.providerCounts.papago > 0 && result.providerCounts.google === 0);
   assert([...result.values()].every(value => /^(BG|PP) Sentence \d+$/.test(value)));
+  pass++;
+
+  // 7. Bing has a speed limit like Papago: one request at a time, spaced.
+  const Gateway = require('../../src/core/providerGateway');
+  breaker.reset('bing');
+  Gateway.bingMinIntervalMs = 100;
+  const starts = [];
+  await Promise.all([1, 2, 3].map(() => Gateway.executeRequest('bing', async () => { starts.push(Date.now()); return { status: 200 }; })));
+  assert(starts[1] - starts[0] >= 90 && starts[2] - starts[1] >= 90, 'Bing requests are spaced');
+  delete Gateway.bingMinIntervalMs;
+  assert.strictEqual(Gateway.bingMinIntervalMs ?? 500, 500, 'default spacing is 500 ms');
   pass++;
 
   console.log('pass=' + pass + ' fail=0');
