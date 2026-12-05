@@ -11,4 +11,14 @@ function plan(entries, {maxCharacters=3000,maxBytes=12000,maxItems=32}={}) {
     const separator=batch.length?SEPARATOR.length:0;batch.push(entry);characters+=separator+length;bytes+=separator+size;
   }flush();return {batches,oversized};
 }
-module.exports={plan,SEPARATOR};
+// How many entries from the start of the queue fit in one request. Always at
+// least one, so a single long text still goes alone when the limit is small.
+function take(entries, {maxCharacters=3000,maxBytes=12000,maxItems=32}={}) {
+  let count=0,characters=0,bytes=0;
+  for(const entry of entries){const length=[...entry[0]].length,size=Buffer.byteLength(entry[0],'utf8');
+    const extra=count?SEPARATOR.length:0;
+    if(count && (characters+extra+length>maxCharacters||bytes+extra+size>maxBytes||count>=maxItems))break;
+    count++;characters+=extra+length;bytes+=extra+size;
+  }return count;
+}
+module.exports={plan,take,SEPARATOR};

@@ -11,8 +11,13 @@ class ProviderErrorClassifier {
     const body = (response.body || (err && err.body) || "").toString();
     const msg = (err && err.message) || "";
 
+    // Google answers a blocked connection with HTTP 429 *and* a "Sorry..." /
+    // "unusual traffic" CAPTCHA page. That is a block of the connection, not a
+    // request-size limit, so it is classified as CAPTCHA_OR_BLOCK below.
+    const blockPage = body.includes("CAPTCHA") || body.includes("unusual traffic") || body.includes("Sorry...");
+
     // 1. RATE LIMIT (429)
-    if (status === 429 || msg.includes("429") || msg.toLowerCase().includes("too many requests") || body.includes("Too Many Requests")) {
+    if (!blockPage && (status === 429 || msg.includes("429") || msg.toLowerCase().includes("too many requests") || body.includes("Too Many Requests"))) {
       let retryAfterMs = 15 * 1000; // 15s adaptive default, NOT 10 minutes!
       let retryAfterProvided = false;
       const headers = response.headers || (err && err.headers);
@@ -44,7 +49,7 @@ class ProviderErrorClassifier {
     }
 
     // 2. CAPTCHA / BLOCK (302)
-    if (status === 302 || body.includes("CAPTCHA") || body.includes("unusual traffic") || body.includes("Sorry...")) {
+    if (status === 302 || blockPage) {
       const headers = response.headers || (err && err.headers);
       let eventId;
       if (headers && typeof headers === 'object') {

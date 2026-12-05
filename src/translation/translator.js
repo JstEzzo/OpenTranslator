@@ -793,7 +793,6 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     `Dividido em ${unique.length} textos únicos em ${batches.length} lotes para tradução.`
   );
 
-  const CONCURRENCY_LIMIT = 1;
   let completedUniqueTexts = 0;
   let completedBatchesCount = 0;
   const startTime = Date.now();
@@ -859,6 +858,13 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
           body: rawRes.body,
         });
 
+        if (rawRes.status === 429 && classified.type === "CAPTCHA_OR_BLOCK") {
+          // 429 with the "Sorry..." CAPTCHA page: the connection is blocked.
+          // Smaller requests do not help; the job pauses (long cooldown).
+          breaker.recordError("google:gtx", classified);
+          LogDeduplicator.getInstance().logRateLimit("google:gtx", "HTTP 429 | CAPTCHA / Unusual Traffic page");
+          throw Object.assign(new Error("Google bloqueou as requisições (página de CAPTCHA / unusual traffic)"), { code: "PROVIDER_BLOCKED" });
+        }
         if (rawRes.status === 429) {
           const retryAfter = (rawRes.headers && rawRes.headers["retry-after"]) || "desconhecido";
           breaker.recordError("google:gtx", classified);
@@ -866,7 +872,8 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
             "google:gtx",
             `HTTP 429 | Retry-After: ${retryAfter} | Cooldown: ${classified.retryAfterSec || 15}s`
           );
-          throw new Error(`HTTP 429 Rate Limit`);
+          // Plain 429: the caller makes the next requests smaller and continues.
+          throw Object.assign(new Error(`HTTP 429 Rate Limit`), { code: "GOOGLE_RATE_LIMITED" });
         }
 
         if (rawRes.status === 302) {
@@ -912,8 +919,10 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     }
   };
 
+  // Returns "ok", "rate" (plain 429: retry smaller), "stop" (block/cooldown),
+  // "failed" (this batch only) or "cancelled".
   const processBatch = async (batch, bIdx) => {
-    if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled=true; return; }
+    if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled=true; return "cancelled"; }
     await new Promise((r) => setTimeout(r, 200 + Math.floor(Math.random() * 100)));
     const joined = batch.map(([clean]) => clean).join(SEP);
     try {
@@ -954,14 +963,16 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
       completedUniqueTexts += batch.length;
       completedBatchesCount++;
       const pct = ((completedUniqueTexts / unique.length) * 100).toFixed(1);
-      if (completedBatchesCount % 20 === 0 || completedBatchesCount === batches.length) {
+      if (completedBatchesCount % 20 === 0 || completedUniqueTexts === unique.length) {
         global.log(
           "info",
-          `Lote ${completedBatchesCount}/${batches.length} (${batch.length} textos) traduzido com sucesso. Progresso: ${completedUniqueTexts}/${unique.length} (${pct}%)`
+          `Lote ${completedBatchesCount} (${batch.length} textos) traduzido com sucesso. Progresso: ${completedUniqueTexts}/${unique.length} (${pct}%)`
         );
       }
+      return "ok";
     } catch (e) {
-      if (e.code === "TRANSLATION_CANCELLED") { results.cancelled=true; return; }
+      if (e.code === "TRANSLATION_CANCELLED") { results.cancelled=true; return "cancelled"; }
+      if (e.code === "GOOGLE_RATE_LIMITED") return "rate";
       if (e.code === 'GOOGLE_SEGMENT_ALIGNMENT') {
         results.pendingTranslations = (results.pendingTranslations || []).concat(
           batch.flatMap(([, related]) => related.map(item => ({ id: item.id, reason: e.code })))
@@ -971,12 +982,13 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
         results.rateLimited = true;
         results.rateLimitError = e.message;
         // Não substitui texto por original; preserva textos como pendentes
-        return;
+        return "stop";
       }
       global.log(
         "warn",
         `Falha no lote ${bIdx + 1} (${e.message}). Falha pontual registrada.`
       );
+      return "failed";
     }
   };
 
@@ -990,14 +1002,49 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     return results;
   }
 
-  await limitConcurrency(
-    initCheck.isProbe ? 1 : CONCURRENCY_LIMIT,
-    batches.map((b, i) => ({ b, i })),
-    async ({ b, i }) => {
-      if (results.rateLimited || results.cancelled) return; // Se circuit abriu, descarta batches subsequentes
-      await processBatch(b, i);
+  // One request at a time. A plain 429 halves the request size, waits the
+  // short cooldown and sends the same texts again; after a run of successful
+  // requests the size grows back, so the job keeps its speed. A CAPTCHA page,
+  // repeated 429s at the smallest size, or a long cooldown pause the job and
+  // leave the rest pending (resume later; translated texts stay cached).
+  const adaptive = options.googleAdaptiveBatch || require("./googleAdaptiveBatch").shared;
+  const { take } = require("./googleBatchPlanner");
+  const queue = batches.flat();
+  const MAX_CONSECUTIVE_429 = 6, MAX_COOLDOWN_WAIT_MS = 120000;
+  let batchIndex = 0, consecutive429 = 0;
+  while (queue.length && !results.rateLimited && !results.cancelled) {
+    const count = take(queue, adaptive.current());
+    const outcome = await processBatch(queue.slice(0, count), batchIndex++);
+    if (outcome === "rate") {
+      consecutive429++;
+      const smaller = adaptive.shrink();
+      const health = breaker.canExecute("google:gtx", { reserveProbe: false });
+      const waitMs = health.allowed ? 0 : Math.max(0, health.remainingMs || 0);
+      if (!smaller || consecutive429 > MAX_CONSECUTIVE_429 || waitMs > MAX_COOLDOWN_WAIT_MS) {
+        results.rateLimited = true;
+        results.rateLimitError = "HTTP 429 Rate Limit";
+        global.log("warn", `[Google] HTTP 429 persiste mesmo com lotes pequenos; tradução pausada. Retome depois: o que já foi traduzido fica no cache.`);
+        break;
+      }
+      const limits = adaptive.current();
+      global.log("warn", `[Google] HTTP 429: lote reduzido para ${limits.maxCharacters} caracteres / ${limits.maxItems} textos; aguardando ${Math.ceil(waitMs / 1000)}s e continuando.`);
+      const deadline = Date.now() + waitMs;
+      while (Date.now() < deadline) {
+        if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled = true; break; }
+        await new Promise((r) => setTimeout(r, Math.min(250, Math.max(0, deadline - Date.now()))));
+      }
+      continue;
     }
-  );
+    if (outcome === "cancelled" || outcome === "stop") break;
+    queue.splice(0, count);
+    if (outcome === "ok") {
+      consecutive429 = 0;
+      if (adaptive.success()) {
+        const limits = adaptive.current();
+        global.log("info", `[Google] Sem novos 429: lote aumentado para ${limits.maxCharacters} caracteres / ${limits.maxItems} textos.`);
+      }
+    }
+  }
 
   if (results.cancelled || require("../core/shutdownCoordinator").isShuttingDown()) { const error=new Error("Translation cancelled during shutdown; completed translations remain in cache");error.code="TRANSLATION_CANCELLED";throw error; }
 
