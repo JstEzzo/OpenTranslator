@@ -52,7 +52,9 @@ class ProviderGateway {
         if (wait) await new Promise(resolve => setTimeout(resolve, wait));
         this.googleLastStart = Date.now();
         const health = cb.getProviderHealth(providerKey);
-        const pressure = Math.min(5, 1 + Math.max(health.requests429, health.consecutive429));
+        // Slow down while 429s keep coming; a successful request resets
+        // consecutive429, so one old 429 does not slow the rest of the job.
+        const pressure = Math.min(5, 1 + health.consecutive429);
         // This is a conservative application budget, not a provider quota.
         const textDelay = Math.max(0, Number(options.requestCharacters) || 0) * 1000 / 200;
         this.googleSpacingMs = Math.max(minimum * pressure, textDelay);
