@@ -79,6 +79,7 @@ const SUITES = [
   { group: 'unit', name: 'pipelineLanguageSelection', file: 'tests/unit/pipelineLanguageSelection.test.js', desc: 'English dialogue reaches the selected provider and is verified on disk' },
   { group: 'unit', name: 'translationMemoryLanguages', file: 'tests/unit/translationMemoryLanguages.test.js', desc: 'Separate source and target languages, games and engine scopes in SQLite and fallback memory' },
   { group: 'unit', name: 'backupSessionIntegrity', file: 'tests/unit/backupSessionIntegrity.test.js', desc: 'Real backup restoration, integrity failures, session identity, and retained recovery data' },
+  { group: 'unit', name: 'googleAdaptiveBatch', file: 'tests/unit/googleAdaptiveBatch.test.js', desc: 'Plain Google 429 shrinks requests and continues; 429 with CAPTCHA page pauses with the long cooldown' },
   { group: 'unit', name: 'offlineDisabled', file: 'tests/unit/offlineDisabled.test.js', desc: 'Offline translation removed: old settings read as Google, explicit OFFLINE_TRANSLATION_DISABLED everywhere' },
   { group: 'unit', name: 'uiLanguage', file: 'tests/unit/uiLanguage.test.js', desc: 'English/Portuguese UI language: phrase map, prefixes, coverage of images and compatibility tabs' },
   { group: 'unit', name: 'englishStartup', file: 'tests/unit/englishStartup.test.js', desc: 'English startup preserves game translation languages and other saved preferences' },
