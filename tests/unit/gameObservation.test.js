@@ -77,12 +77,13 @@ assert.equal(trace.navigation.status, 'REACHED');
 assert.equal(trace.scene, 'Scene_Options');
 async function checkScreenshotDeduplication() {
   const images = require('../../src/core/imageTranslationService');
-  const local = require('../../src/translation/localTranslation');
+  const local = require('../../src/translation/translator');
   const recognize = images.recognizeScreenshot;
   const translate = local.translateBatch;
   try {
     images.recognizeScreenshot = async () => [{ text: 'New Game' }, { text: 'New  Game' }, { text: '42%' }];
-    local.translateBatch = async (rows, source, target) => {
+    local.translateBatch = async (rows, source, target, engine) => {
+      assert.equal(engine, 'google', 'captured text goes to the online service');
       assert.deepEqual(rows.map(row => row.clean), ['New Game', '42%']);
       assert.equal(source, 'en');
       assert.equal(target, 'pt-BR');

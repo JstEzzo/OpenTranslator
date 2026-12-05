@@ -111,7 +111,7 @@ with sync_playwright() as playwright:
         add(job_fixture, name)
         page.locator("#modal.on").wait_for(state="hidden")
     page.locator('[data-t="cf"]').click()
-    page.locator("#cfgEngine").select_option("local_marian")
+    page.locator("#cfgEngine").select_option("google")
     page.locator('[data-t="gl"]').click()
     def run_job(enabled, name, label, expected=None):
         button = page.locator("[data-key]").filter(has_text=name).locator(".glTranslate").first

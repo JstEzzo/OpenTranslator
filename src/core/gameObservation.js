@@ -68,12 +68,14 @@ async function translateCapture(report, source, target) {
   const findings = await require('./imageTranslationService').recognizeScreenshot(report.screenshot, source);
   const unique = [...new Set(findings.map(({ text }) => normalize(text)).filter(Boolean))];
   const rows = unique.map((text, index) => ({ id: String(index), original: text, clean: text }));
+  // Offline translation was removed: captured text goes to the service chosen in Settings.
+  const engine = require('../services/cache').loadCfg().engine || require('../translation/offlineDisabled').DEFAULT_ENGINE;
   const translations = rows.length
-    ? await require('../translation/localTranslation').translateBatch(rows, source, target, [])
+    ? await require('../translation/translator').translateBatch(rows, source, target, engine, [], null, { allowProviderFallback: false })
     : new Map();
   const byText = new Map(rows.map(row => [row.clean, translations.get(row.id)]));
   const entries = findings.map(finding => ({ ...finding, translation: byText.get(normalize(finding.text)) ?? null }));
-  return { ...report, source, target, offline: true, state: 'PARTIAL',
+  return { ...report, source, target, provider: engine, offline: false, state: 'PARTIAL',
     coverage: 'CAPTURE_ONLY',
     counts: { observed: entries.length, unique: rows.length,
       translated: entries.filter(entry => entry.translation !== null).length },

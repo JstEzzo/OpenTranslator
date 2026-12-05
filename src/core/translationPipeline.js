@@ -122,10 +122,8 @@ class TranslationPipeline {
     const shutdown = require('./shutdownCoordinator');
     if (shutdown.isShuttingDown()) return cancellation;
     if (options.offline === true || (options.engine || options.provider) === 'local_marian') {
-      if (options.offline === true && (options.engine || options.provider || 'local_marian') !== 'local_marian') {
-        return { success: false, status: 'OFFLINE_PROVIDER_REQUIRED', error: 'Offline translation requires local_marian.' };
-      }
-      options = { ...options, engine: 'local_marian', allowNetworkFallback: false, allowProviderFallback: false };
+      const Offline = require('../translation/offlineDisabled');
+      return { success: false, status: Offline.CODE, error: Offline.MESSAGE };
     }
     if (options.dryRun === true) {
       return this.dryRun(gameDir, options);
