@@ -295,7 +295,9 @@ class CoverageGuarantor {
         fallbackSucceeded = false;
       } else if (!allowNetworkFallback || networkPending.length === 0) {
         // Sem rede: os textos seguem pendentes, e o relatório diz isso.
+        // Nenhum fallback foi tentado, então o certificado deve dizer NONE.
         fallbackSkippedNoNetwork = true;
+        fallbackAttempted = false;
         fallbackSucceeded = false;
         if (global.log) {
           global.log('info',
