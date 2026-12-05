@@ -21,6 +21,8 @@ import io
 import re
 import subprocess
 from shutil import copyfile
+# The embedded Python (._pth) does not put the script's folder on sys.path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from safe_archive import load_archive_index, archive_output
 
 # Force UTF-8 encoding for standard outputs
