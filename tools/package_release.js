@@ -49,7 +49,7 @@ function probeRuntime(dir) {
 function verifyBundle(dir) {
   const required = ['OpenTranslator.exe', 'bin/node.exe', 'server.js', 'opentranslator.cmd', 'src/cli/main.js', 'package.json', 'package-lock.json',
     'src/services/httpServer.js', 'src/core/shutdownCoordinator.js', 'resources/stop-owned-process.ps1',
-    'ui/index.html', 'ui/app.js', 'ui/xssGuard.js',
+    'ui/index.html', 'ui/i18n.js', 'ui/app.js', 'ui/xssGuard.js',
     'node_modules/better-sqlite3/package.json', 'node_modules/ws/package.json', 'node_modules/exceljs/package.json'];
   const missing = required.filter(rel => !fs.existsSync(path.join(dir, rel)) || !fs.statSync(path.join(dir, rel)).isFile() || fs.statSync(path.join(dir, rel)).size === 0);
   if (missing.length) throw new Error('Pacote incompleto: ' + missing.join(', '));

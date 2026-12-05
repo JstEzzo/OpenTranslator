@@ -217,7 +217,7 @@ test('W9 o job só é declarado concluído quando o servidor diz completed', () 
     'conclusão tem de vir do estado do job, não da ausência de erro');
   assert.ok(/status === ['"]failed['"]/.test(bloco),
     'e falha tem de ser tratada separadamente');
-  assert.ok(/Acompanhamento interrompido/.test(bloco),
+  assert.ok(/Tracking interrupted/.test(bloco),
     'timeout de polling não pode virar sucesso nem sumir');
 });
 

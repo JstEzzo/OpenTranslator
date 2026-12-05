@@ -11,7 +11,7 @@ function write(root, rel, content = 'fixture') { const file = path.join(root, re
 function fixture() {
   const root = fs.mkdtempSync(path.join(temp, 'source-'));
   for (const rel of ['server.js','opentranslator.cmd','src/cli/main.js','package-lock.json','README.md','src/services/httpServer.js','src/core/shutdownCoordinator.js',
-    'resources/stop-owned-process.ps1','ui/index.html','ui/app.js','ui/xssGuard.js','node_modules/better-sqlite3/package.json','node_modules/ws/package.json','node_modules/exceljs/package.json',
+    'resources/stop-owned-process.ps1','ui/index.html','ui/i18n.js','ui/app.js','ui/xssGuard.js','node_modules/better-sqlite3/package.json','node_modules/ws/package.json','node_modules/exceljs/package.json',
     'data/private.json','src/data/private.json','src/services/cache.js.bak_old','tools/patch.js']) write(root, rel);
   write(root, 'package.json', JSON.stringify({ version: '9.8.7' })); write(root, 'launcher.exe', 'MZfixture'); write(root, 'node.exe', 'MZnode');
   return root;
