@@ -46,8 +46,8 @@ const duplicated = ids.filter((id, index) => ids.indexOf(id) !== index);
 assert.deepStrictEqual(duplicated, []);
 pass++;
 
-// 5. The application UI is English (owner decision of 2026-11-01, see
-// englishStartup); visible strings must not fall back to Portuguese.
+// 5. app.js keeps English base text; Portuguese comes only from ui/i18n.js
+// (owner decision of 2026-12-05: English and Portuguese, see uiLanguage).
 const start = source.indexOf('const LANG = {');
 const end = source.indexOf('\n  };', start) + 4;
 const LANG = vm.runInNewContext('(' + source.slice(start + 'const LANG = '.length, end) + ')');
@@ -57,7 +57,8 @@ for (const key of ['ok', 'tabImages', 'tabCheats', 'tabCompatibility', 'cfgEngin
 pass++;
 const visible = source.split('\n').filter(line => !/^\s*(\/\/|\*)/.test(line)).join('\n');
 for (const mixed of ['Traduzir imagens', 'Aplicar textos validados', 'Pausar etapa', 'Aplicar Atalhos', 'Medindo Throughput',
-  'Pausa solicitada', 'Digite o caminho', 'Por favor, selecione', 'Fontes detectadas', 'Origem:', 'Destino:', 'Reconectando']) {
+  'Pausa solicitada', 'Digite o caminho', 'Por favor, selecione', 'Fontes detectadas', 'Origem:', 'Destino:', 'Reconectando',
+  'Velocidade &amp; Atalhos', 'Executando QA', 'Usar API Gratuita', 'Executar Self-Test', 'Acompanhamento interrompido', 'Extraindo', '>🌐 Trad<']) {
   assert(!visible.includes(mixed), 'Portuguese UI string left: ' + mixed);
 }
 pass++;

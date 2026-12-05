@@ -198,9 +198,9 @@
       "id": "bakin",
       "name": "RPG Developer Bakin",
       "versions": "Detected by the signed data/data.rbpack (BKNPAK); no text adapter",
-      "coverage": "MTool reference; no verified dedicated coverage",
+      "coverage": "Detection only: game data is inside the signed data.rbpack package",
       "cheats": "Not implemented",
-      "commonIssue": "A feature listed by MTool is not evidence of OpenTranslator support.",
+      "commonIssue": "The signed package is protected; OpenTranslator does not bypass this protection.",
       "missing": [
         "Detection reports the signed package as BLOCKED_PROTECTED_ARCHIVE; protections are not bypassed",
         "A resource parser would require an editable project or a developer localization export",
