@@ -23,15 +23,16 @@ class StagingPolicy {
   /**
    * Gera manifesto de hashes de arquivos de um diretório
    */
-  generateManifest(dirPath, maxDepth = 4) {
+  generateManifest(dirPath, maxDepth = Infinity) {
     const manifest = new Map();
     const scan = (current, depth = 0) => {
-      if (depth > maxDepth) return;
+      if (depth > maxDepth) throw Error('Manifest depth limit would omit game files');
       try {
         const entries = fs.readdirSync(current, { withFileTypes: true });
         for (const ent of entries) {
           const full = path.join(current, ent.name);
-          if (ent.isDirectory() && !ent.name.startsWith('.')) {
+          if(ent.isSymbolicLink())throw Error('Linked resources require an explicit staging policy: '+full);
+          if (ent.isDirectory()) {
             scan(full, depth + 1);
           } else if (ent.isFile()) {
             const buf = fs.readFileSync(full);
@@ -40,7 +41,7 @@ class StagingPolicy {
             manifest.set(rel, hash);
           }
         }
-      } catch (e) {}
+      } catch (e) { throw new Error('Could not completely inventory '+current+': '+e.message); }
     };
     scan(dirPath);
     return manifest;
@@ -50,6 +51,7 @@ class StagingPolicy {
    * Prepara cópia isolada de staging para um jogo
    */
   createStaging(originalGameDir, sessionId = `stage_${Date.now()}`) {
+    if(typeof sessionId!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(sessionId))throw Error('Invalid staging session identifier');
     const absOrig = path.resolve(originalGameDir);
     if (!fs.existsSync(absOrig)) {
       throw new Error(`Diretório original não encontrado: ${absOrig}`);
@@ -57,6 +59,8 @@ class StagingPolicy {
 
     const folderName = path.basename(absOrig);
     const targetStagingDir = path.join(this.stagingBase, `${sessionId}_${folderName}`);
+    const sourceRelative=path.relative(absOrig,targetStagingDir);
+    if(sourceRelative===''||(!sourceRelative.startsWith('..'+path.sep)&&sourceRelative!=='..'&&!path.isAbsolute(sourceRelative)))throw Error('Staging destination cannot be inside the source game');
 
     // 1. Gera manifesto prévio do original
     const originalManifest = this.generateManifest(absOrig);
@@ -106,7 +110,7 @@ class StagingPolicy {
   cleanupStaging(stagingDir) {
     const absStaging = path.resolve(stagingDir);
     // Trava de segurança: somente deleta se estiver dentro da base de staging
-    if (!absStaging.startsWith(this.stagingBase)) {
+    if (!require('./applyContract').resolveInsideRoot(this.stagingBase,path.relative(this.stagingBase,absStaging))) {
       throw new Error(`SAFETY ALERT: Tentativa de apagar diretório fora da base de staging: ${absStaging}`);
     }
 

@@ -195,16 +195,9 @@ class WolfAdapter extends BaseEngineAdapter {
 
   async rollback(gameDir, options = {}) {
     const res = this.backupManager.restoreSessionBackup(gameDir, options);
-    const backupBase = path.join(gameDir, ".opent_wolf_backup");
-    try {
-      if (fs.existsSync(backupBase)) {
-        fs.rmSync(backupBase, { recursive: true, force: true });
-      }
-    } catch (_) {}
-    if (!res || !res.success) {
-      const oldRes = this.backupManager.restoreOldestBackup(gameDir);
-      return rollbackResult(oldRes, this.id || this.engineId || "unknown");
-    }
+    // Recovery does not own retention. Keep both good and damaged sessions
+    // available for inspection, and never substitute a different session
+    // after an explicit identity or integrity check failed.
     return rollbackResult(res, this.id || this.engineId || "unknown", {
       // FASE 7 — success:true era literal, mesmo sem saber se algum arquivo
       // foi restaurado. Um rollback que "deu certo" sem tocar em nada é pior

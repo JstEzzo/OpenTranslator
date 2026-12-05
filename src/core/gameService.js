@@ -19,11 +19,14 @@ const BackupManager = require("./backupManager");
 const SelfTest = require("./selfTest");
 const DiagnosticBundle = require("./diagnosticBundle");
 const translationMemory = require("./translationMemory");
+const mutationLock = require('./gameMutationLock');
 
 class GameService {
   constructor() {
     this.pipeline = new TranslationPipeline();
     this.backupManager = new BackupManager();
+    this.activeTranslationJobs = new Map();
+    this.restoringGames = new Set();
   }
 
   /**
@@ -67,16 +70,21 @@ class GameService {
   }
 
   /**
-   * Aplica a tradução diretamente via adapter ou pipeline.
+   * Executa a tradução pelo fluxo com validação e verificação em disco.
    */
   async applyTranslation(gamePath, options = {}) {
-    const detection = await EngineDetector.detect(gamePath);
-    const targetDir = detection.detectedSubdir || (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath));
-    const adapter = defaultRegistry.resolveAdapter(detection);
-    if (adapter) {
-      return await adapter.apply(targetDir, options.texts || [], options.translations || new Map(), options);
+    if (options.texts !== undefined || options.translations !== undefined) {
+      return { success: false, status: 'PREPARED_TRANSLATIONS_UNSUPPORTED',
+        error: 'Prepared translations must go through a validated import workflow.' };
     }
-    return await this.pipeline.run(gamePath, options);
+    const detection = await EngineDetector.detect(gamePath);
+    const release = mutationLock.acquire(detection.detectedSubdir ||
+      (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath)));
+    try {
+      return await this.pipeline.run(gamePath, options);
+    } finally {
+      release();
+    }
   }
 
   /**
@@ -84,45 +92,130 @@ class GameService {
    */
   async startTranslationJob(gamePath, options = {}) {
     if (require('./shutdownCoordinator').isShuttingDown()) return { ok: false, error: 'Aplicacao encerrando' };
-    const job = jobSystem.createJob(gamePath, options);
-    jobSystem.updateProgress(job.id, "analyzing", 0, 0, { status: "running" });
+    if (!gamePath || !fs.existsSync(gamePath)) return { ok: false, error: 'Game directory is unavailable.' };
+    const target = fs.realpathSync(gamePath);
+    if (this.activeTranslationJobs.has(target) || this.restoringGames.has(target)) {
+      return { ok: false, error: 'A translation or recovery operation is already running for this game.' };
+    }
+    const job = jobSystem.createJob(target, options);
+    return this.runTranslationJob(job, target, options);
+  }
 
+  canResume(job) {
+    return job.resultStatus !== 'TRANSLATION_SOURCE_ALREADY_MODIFIED' &&
+      job.applyStarted === false && Boolean(job.translationOptions) &&
+      ['CREATED', 'INSPECTING', 'EXTRACTING', 'TRANSLATING', 'PAUSED', 'RATE_LIMITED', 'FAILED', 'CANCELLED'].includes(job.state) &&
+      ![...this.activeTranslationJobs.values()].includes(job.id);
+  }
+
+  resumeTranslationJob(jobId) {
+    if (require('./shutdownCoordinator').isShuttingDown()) return { ok: false, error: 'Application is shutting down.' };
+    const job = jobSystem.getJob(jobId);
+    if (!job || !this.canResume(job)) return { ok: false, error: 'This job cannot be resumed safely.' };
+    if (!fs.existsSync(job.gameDir)) return { ok: false, error: 'The original game directory is unavailable.' };
+    const target = fs.realpathSync(job.gameDir);
+    if (this.activeTranslationJobs.has(target) || this.restoringGames.has(target)) {
+      return { ok: false, error: 'A translation or recovery operation is already running for this game.' };
+    }
+    return this.runTranslationJob(job, target, job.translationOptions);
+  }
+
+  runTranslationJob(job, gamePath, options) {
+    jobSystem.updateProgress(job.id, "analyzing", 0, 0, { status: "running" });
+    this.activeTranslationJobs.set(gamePath, job.id);
+
+    // Hold the same on-disk lock for CLI and desktop jobs, including nested exports.
     const operation = (async () => {
+      let release;
       try {
         const detection = await EngineDetector.detect(gamePath);
+        release = mutationLock.acquire(detection.detectedSubdir || gamePath);
         jobSystem.updateProgress(job.id, "extracting", 0, 0, { engine: detection.engine });
 
         const res = await this.pipeline.run(gamePath, {
           ...options,
+          sessionId: options.sessionId || job.id,
           onProgress: (stage, current, total) => {
             jobSystem.updateProgress(job.id, stage, current, total);
           }
+        }).catch(error => {
+          if (options.translateImages !== true || error.code === 'TRANSLATION_CANCELLED') throw error;
+          return { success: false, status: 'FAILED', error: error.message };
         });
 
-        if (res.success) {
-          jobSystem.updateProgress(job.id, "completed", res.totalStrings || 0, res.totalStrings || 0, { status: "completed" });
-          jobSystem.saveCheckpoint(job.id, { result: res, completedAt: new Date().toISOString() });
+        if (options.translateImages === true && res.status !== 'CANCELLED' &&
+            !require('./shutdownCoordinator').isShuttingDown()) {
+          jobSystem.updateProgress(job.id, 'translating', 0, 0, { imagePhase: 'ANALYZING' });
+          try {
+            const images = await require('./imageTranslationService').runGame(detection.detectedSubdir || gamePath,
+              { ...options, onImageProgress: progress => jobSystem.updateJobState(job.id, 'TRANSLATING',
+                { imagePhase: progress.phase, imageTranslation: progress.counts }),
+              applyReviewedImages: Boolean(res.success || (res.appliedCount && res.certificate?.verificationStatus === 'VERIFIED')) });
+            res.imageTranslation = images.counts;
+            res.imagePhase = images.phase;
+          } catch (error) {
+            res.imageTranslation = { warning: error.message };
+          }
+          jobSystem.updateProgress(job.id, 'translating', 0, 0, { imageTranslation: res.imageTranslation, imagePhase: res.imagePhase || 'BLOCKED' });
+        }
+        const certificate = res.certificate;
+        jobSystem.saveCheckpoint(job.id, { result: res, finishedAt: new Date().toISOString() });
+        const extractedTextsApplied = res.status === 'INCOMPLETE' &&
+          certificate?.universeUnknown === true && certificate.universeSource === 'EXTRACTED_ONLY' &&
+          certificate.pendingCount === 0 && certificate.failedCount === 0 &&
+          certificate.coveredTexts === certificate.translatableTexts &&
+          certificate.verificationStatus === 'VERIFIED' && certificate.verification?.missing === 0 &&
+          certificate.verification.present > 0 &&
+          (!certificate.runtimeRequired || certificate.runtimeStatus === 'RUNTIME_VERIFIED') &&
+          res.appliedCount > 0;
+        if (res.success || extractedTextsApplied) {
+          const resultStatus = extractedTextsApplied ? 'EXTRACTED_TEXTS_APPLIED' : (res.status || 'COMPLETED');
+          jobSystem.updateProgress(job.id, "completed", res.appliedCount || 0, res.totalStrings || 0,
+            { resultStatus, appliedCount: res.appliedCount || 0 });
+          globalThis.log?.('info', `Translation job ${job.id}: ${resultStatus}, ${res.appliedCount || 0} texts applied.`);
+        } else if (res.status === 'CANCELLED') {
+          jobSystem.updateProgress(job.id, 'cancelled', 0, res.totalStrings || 0,
+            { resultStatus: 'CANCELLED', appliedCount: 0, warning: res.error });
+        } else if (res.status === 'TRANSLATION_SOURCE_ALREADY_MODIFIED') {
+          jobSystem.updateProgress(job.id, 'skipped', 0, 0,
+            { resultStatus: res.status, appliedCount: 0, warning: res.error });
+          globalThis.log?.('info', `Translation job ${job.id} skipped: ${res.error}`);
         } else {
-          jobSystem.updateProgress(job.id, "failed", 0, 0, { status: "failed", error: res.error });
+          const applied = res.appliedCount || 0;
+          const counts = applied ? `${applied} texts applied${Number.isInteger(res.pending) ? `, ${res.pending} pending` : ''}. ` : '';
+          const error = counts + (res.error || res.message || 'Translation failed.');
+          jobSystem.updateProgress(job.id, "failed", applied, res.totalStrings || 0,
+            { resultStatus: res.status, appliedCount: applied, pendingCount: res.pending,
+              partialAvailable: res.partialAvailable === true, error });
+          const incomplete = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(res.status);
+          globalThis.log?.(incomplete ? 'warn' : 'error', `Translation job ${job.id}: ${res.status || 'FAILED'} — ${error}`);
         }
       } catch (err) {
-        jobSystem.updateProgress(job.id, "failed", 0, 0, { status: "failed", error: err.message });
+        const cancelled = err.code === 'TRANSLATION_CANCELLED';
+        jobSystem.updateProgress(job.id, cancelled ? 'cancelled' : 'failed', 0, 0,
+          { resultStatus: cancelled ? 'CANCELLED' : 'FAILED', error: err.message });
+        globalThis.log?.('error', `Translation job ${job.id}: FAILED — ${err.message}`);
+      } finally {
+        this.activeTranslationJobs.delete(gamePath);
+        if (release) release();
       }
     })();
 
     require('./shutdownCoordinator').trackOperation(operation);
 
-    return { ok: true, jobId: job.id };
+    return { ok: true, jobId: job.id, job };
   }
 
   getJob(jobId) {
     const job = jobSystem.getJob(jobId);
     if (!job) return { ok: false, error: "Job não encontrado." };
-    return { ok: true, job };
+    return { ok: true, job: { ...job, resumable: this.canResume(job) } };
   }
 
-  listJobs() {
-    return { ok: true, jobs: jobSystem.listJobs() };
+  listJobs(gamePath) {
+    const target = gamePath && fs.existsSync(gamePath) ? fs.realpathSync(gamePath) : gamePath;
+    const jobs = jobSystem.listRecentJobs().filter(job => !target || job.gameDir === target);
+    return { ok: true, jobs: jobs.map(job => ({ ...job, resumable: this.canResume(job) })) };
   }
 
   /**
@@ -150,10 +243,38 @@ class GameService {
    * restauração é conferida por hash contra o backup.
    */
   async rollback(gamePath, options = {}) {
+    if (!gamePath || !fs.existsSync(gamePath)) return { ok: false, error: 'Game directory is unavailable.' };
+    const target = fs.realpathSync(gamePath);
+    if (this.activeTranslationJobs.has(target) || this.restoringGames.has(target)) {
+      return { ok: false, status: 'GAME_BUSY', error: 'Wait for the active game operation before restoring.' };
+    }
+    this.restoringGames.add(target);
+    let release;
+    try {
+      const detected = await EngineDetector.detect(target);
+      release = mutationLock.acquire(detected.detectedSubdir ||
+        (fs.statSync(target).isDirectory() ? target : path.dirname(target)));
+      return await this.restoreGame(target, options);
+    } finally {
+      this.restoringGames.delete(target);
+      if (release) release();
+    }
+  }
+
+  async restoreGame(gamePath, options) {
     const detection = await EngineDetector.detect(gamePath);
     const targetDir = detection.detectedSubdir
       || (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath));
     const adapter = defaultRegistry.resolveAdapter(detection);
+
+    if (options.backupStore !== undefined) {
+      const manager = this.getBackupStores(adapter).get(options.backupStore);
+      if (!manager || !manager.listSessions(targetDir).some(session => session.sessionId === options.sessionId)) {
+        return { ok: false, success: false, error: 'The selected backup session is unavailable.' };
+      }
+      const result = manager.restoreSessionBackup(targetDir, { sessionId: options.sessionId });
+      return { ...result, ok: result.success === true };
+    }
 
     if (adapter) {
       let res;
@@ -204,6 +325,19 @@ class GameService {
             + 'em estado parcial.',
         };
       }
+      const integrityRejected = res && typeof res === 'object'
+        && ['verified', 'isPerfectRestore', 'clean', 'restored'].some(flag => res[flag] === false);
+      if (integrityRejected) {
+        return {
+          ok: false,
+          status: 'ROLLBACK_UNCONFIRMED',
+          restored: false,
+          clean: false,
+          adapterResult: res,
+          error: 'The adapter did not confirm a complete restoration.',
+          warning: 'Keep the backup and inspect the recovery evidence before continuing.',
+        };
+      }
       return {
         ok: true,
         status: 'ROLLED_BACK',
@@ -244,6 +378,33 @@ class GameService {
       warning: restored ? null
         : 'A restauração não foi confirmada. O jogo pode estar em estado parcial.',
     };
+  }
+
+  getBackupStores(adapter) {
+    const stores = new Map([['default', this.backupManager]]);
+    const engineBackup = adapter?.backupManager;
+    if (engineBackup instanceof BackupManager && engineBackup.backupDirName !== this.backupManager.backupDirName) {
+      stores.set('engine', engineBackup);
+    }
+    return stores;
+  }
+
+  async listRecoveryBackups(gamePath) {
+    if (!gamePath || !fs.existsSync(gamePath)) return { ok: false, error: 'Game directory is unavailable.' };
+    const root = fs.realpathSync(gamePath);
+    const detection = await EngineDetector.detect(root);
+    const target = detection.detectedSubdir || (fs.statSync(root).isDirectory() ? root : path.dirname(root));
+    const adapter = defaultRegistry.resolveAdapter(detection);
+    const sessions = [];
+    for (const [store, manager] of this.getBackupStores(adapter)) {
+      for (const backup of manager.listSessions(target)) sessions.push({ ...backup, store });
+    }
+    const interrupted = this.listJobs(root).jobs.filter(job =>
+      job.applyStarted && job.state !== 'COMPLETED' && ![...this.activeTranslationJobs.values()].includes(job.id));
+    const interruptedIds = new Set(interrupted.map(job => job.id));
+    return { ok: true, interruptedCount: interrupted.length, backups: sessions
+      .map(backup => ({ ...backup, interrupted: interruptedIds.has(backup.sessionId) }))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
   }
 
   /**

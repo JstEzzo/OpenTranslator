@@ -14,7 +14,7 @@ const TextClassifier = require("../../core/textClassifier");
 const { rollbackResult } = require('../rollbackResult.js');
 const { PartialReport } = require('../../core/partialApply');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
-const { startApplyContract } = require('../../core/applyContract');
+const { startApplyContract, resolveInsideRoot } = require('../../core/applyContract');
 
 class GenericAdapter extends BaseEngineAdapter {
   constructor() {
@@ -70,7 +70,9 @@ class GenericAdapter extends BaseEngineAdapter {
   async extract(gameDir, options = {}) {
     // Scripts need a parser that identifies display text. Scanning code line
     // by line confuses commands and literals with dialogue.
-    const textExts = new Set([".json", ".txt", ".csv", ".po", ".xml", ".ini", ".yaml", ".yml"]);
+    const textExts = new Set([".json", ".txt"]);
+    const needsParser = new Set([".csv", ".po", ".xml", ".ini", ".yaml", ".yml"]);
+    const unsupportedFiles=[];
     const ignoredDirectories = new Set(["node_modules", "readme", "readmes", "doc", "docs", "documentation"]);
     const rawExtracted = [];
     // FASE 9 / PASSO 59 — o relatorio decide o `success`.
@@ -90,6 +92,10 @@ class GenericAdapter extends BaseEngineAdapter {
             }
           } else if (entry.isFile()) {
             const ext = path.extname(entry.name).toLowerCase();
+            if(needsParser.has(ext)) {
+              unsupportedFiles.push(path.relative(gameDir,fullPath).replace(/\\/g,'/'));
+              continue;
+            }
             const stem = path.basename(entry.name, ext).toLowerCase();
             if (textExts.has(ext) && !/^(readme|license|licence|changelog|credits)(?:[._ -]|$)/.test(stem)) {
               try {
@@ -101,18 +107,20 @@ class GenericAdapter extends BaseEngineAdapter {
                   if (ext === ".json") {
                     try {
                       const parsed = JSON.parse(content);
-                      const parseJson = (obj, pathKey = "") => {
+                      const parseJson = (obj, keys = []) => {
                         if (typeof obj === "string") {
                           rawExtracted.push({
                             id: `gen_json_${rawExtracted.length}`,
                             file: relPath,
-                            key: pathKey,
+                            key: keys.join('.'),
+                            keys,
+                            sourceValue: obj,
                             original: obj.trim(),
                             clean: obj.trim(),
                             engine: "generic"
                           });
                         } else if (typeof obj === "object" && obj !== null) {
-                          for (const [k, v] of Object.entries(obj)) parseJson(v, pathKey ? `${pathKey}.${k}` : k);
+                          for (const [k, v] of Object.entries(obj)) parseJson(v, [...keys,k]);
                         }
                       };
                       parseJson(parsed);
@@ -170,6 +178,7 @@ class GenericAdapter extends BaseEngineAdapter {
     return accApply.report({
       texts: finalTexts,
       count: finalTexts.length,
+      diagnostics:{unsupportedFiles,warning:unsupportedFiles.length?'Structured files require a format-specific engine parser and were preserved.':null},
       filteredOutCount: filteredOut.length
 });
   }
@@ -185,12 +194,15 @@ class GenericAdapter extends BaseEngineAdapter {
     const byFile = new Map();
     for (const t of texts) {
       if (!t.file) continue;
+      if (!resolveInsideRoot(gameDir,t.file)) return {success:false,count:0,modifiedFiles:[],error:'Source path escapes game directory'};
+      if(!['.json','.txt'].includes(path.extname(t.file).toLowerCase()))return {success:false,count:0,modifiedFiles:[],error:'Structured files require a format-specific parser; no files were modified'};
       if (!byFile.has(t.file)) byFile.set(t.file, []);
       byFile.get(t.file).push(t);
     }
 
     const filesToBackup = Array.from(byFile.keys()).map(rel => path.join(gameDir, rel)).filter(p => fs.existsSync(p));
-    this.backupManager.createBackup(gameDir, filesToBackup, { engine: "generic" });
+    const backup=this.backupManager.createBackup(gameDir, filesToBackup, { engine: "generic" });
+    if(!backup?.success)return {success:false,count:0,modifiedFiles:[],error:'Backup failed; no files were modified'};
 
     const modifiedFiles = new Set();
     const applyErrors = [];
@@ -205,27 +217,35 @@ class GenericAdapter extends BaseEngineAdapter {
         if (ext === ".json") {
           try {
             const content = fs.readFileSync(fullPath, "utf8");
-            const parsed = JSON.parse(content);
+            let parsed = JSON.parse(content);
 
-            const setNestedKey = (obj, keyPath, val) => {
-              if (!keyPath) return;
-              const parts = keyPath.split(".");
+            const setNestedKey = (obj, text, val) => {
+              const parts = text.keys || (text.key ? text.key.split('.') : []);
+              if(!parts.length){
+                if(typeof parsed!=='string'||parsed!==(text.sourceValue??text.original))throw Error('JSON source changed');
+                return val;
+              }
               let cur = obj;
               for (let i = 0; i < parts.length - 1; i++) {
-                if (cur[parts[i]] === undefined || cur[parts[i]] === null) return;
+                if (!cur || typeof cur!=='object' || !Object.hasOwn(cur,parts[i])) throw Error('JSON source location missing');
                 cur = cur[parts[i]];
               }
-              cur[parts[parts.length - 1]] = val;
+              const leaf=parts[parts.length-1];
+              if(!cur||typeof cur!=='object'||!Object.hasOwn(cur,leaf)||cur[leaf]!==(text.sourceValue??text.original))throw Error('JSON source changed');
+              cur[leaf] = val;
+              return obj;
             };
 
             let fileModified = false;
+            let fileCount = 0;
             for (const t of fileTexts) {
               const tr = translations.get ? translations.get(t.id) : translations[t.id];
               if (tr && tr !== t.original) {
                 const restored = this.codeProtector.restore(tr, t.tokens || []);
-                setNestedKey(parsed, t.key, restored.restoredText);
+                if(!restored.valid)throw Error('Protected tokens were not preserved');
+                parsed=setNestedKey(parsed, t, restored.restoredText);
                 fileModified = true;
-                appliedCount++;
+                fileCount++;
               }
             }
 
@@ -241,26 +261,29 @@ class GenericAdapter extends BaseEngineAdapter {
               fs.writeFileSync(fullPath, saida, "utf8");
               ac.wrote(path.relative(gameDir, fullPath).replace(/\\/g, "/"), saida);
               modifiedFiles.add(fullPath);
+              appliedCount += fileCount;
             }
-          } catch (e) {}
+          } catch (e) { applyErrors.push({file:relPath,error:e.message}); }
         } else {
           try {
             const rawContent = fs.readFileSync(fullPath, "utf8");
             const lines = rawContent.split("\n");
             let fileModified = false;
+            let fileCount = 0;
 
             for (const t of fileTexts) {
               const tr = translations.get ? translations.get(t.id) : translations[t.id];
               if (tr && tr !== t.original && t.line && t.line <= lines.length) {
                 const restored = this.codeProtector.restore(tr, t.tokens || []);
+                if(!restored.valid)throw Error('Protected tokens were not preserved');
                 const lIdx = t.line - 1;
                 if (lines[lIdx].includes(t.original)) {
                   lines[lIdx] = lines[lIdx].replace(t.original, restored.restoredText);
                 } else {
-                  lines[lIdx] = restored.restoredText;
+                  throw Error('Text source changed; extract again before applying');
                 }
                 fileModified = true;
-                appliedCount++;
+                fileCount++;
               }
             }
 
@@ -271,6 +294,7 @@ class GenericAdapter extends BaseEngineAdapter {
               fs.writeFileSync(fullPath, saida, "utf8");
               ac.wrote(path.relative(gameDir, fullPath).replace(/\\/g, "/"), saida);
               modifiedFiles.add(fullPath);
+              appliedCount += fileCount;
             }
           } catch (e) {
             // FASE 9 / PASSO 43 — patch parcial não é patch completo.

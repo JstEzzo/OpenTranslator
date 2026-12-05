@@ -38,6 +38,38 @@ async function main() {
   vm.runInNewContext(statuses + ';this.status = engineSupportStatus;', context);
   assert.strictEqual(context.status('unity'), 'partial');
   assert.strictEqual(context.status('bakin'), 'planned');
-  console.log('pass=6 fail=0');
+  const sessionCode = source.slice(source.indexOf('  let SESSION_TOKEN'), source.indexOf('  function basename('));
+  let currentToken = 'before-restart';
+  let deniedReason = 'TOKEN_INVALID';
+  let pings = 0;
+  const attempts = [];
+  const response = (status, body) => ({ ok: status === 200, status, json: async () => body });
+  const client = {
+    window: {}, crypto: require('crypto'), setInterval() {}, setTimeout, console,
+    async fetch(url, request) {
+      if (url.startsWith('/api/ping?page=')) {
+        pings++;
+        return response(200, { token: currentToken });
+      }
+      const token = request.headers['X-OpenTranslator-Token'];
+      attempts.push(token);
+      return token === currentToken
+        ? response(200, { ok: true, data: JSON.parse(request.body) })
+        : response(403, { ok: false, reason: deniedReason });
+    }
+  };
+  vm.runInNewContext(sessionCode + ';this.refreshSession = pingServer;', client);
+  await client.refreshSession();
+  currentToken = 'after-restart';
+  const requests = await Promise.all([client.window.rpc('first'), client.window.rpc('second')]);
+  assert.deepStrictEqual(requests.map(result => result.method), ['first', 'second']);
+  assert.deepStrictEqual(attempts, ['before-restart', 'before-restart', 'after-restart', 'after-restart']);
+  assert.strictEqual(pings, 2);
+  currentToken = 'different-token';
+  deniedReason = 'ORIGIN_NOT_ALLOWED';
+  await assert.rejects(client.window.rpc('third'), error => error.reason === 'ORIGIN_NOT_ALLOWED');
+  assert.strictEqual(pings, 2);
+  assert.strictEqual(attempts.length, 5);
+  console.log('pass=8 fail=0');
 }
 main().catch(err => { console.error(err); console.log('pass=0 fail=1'); process.exitCode = 1; });

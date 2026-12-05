@@ -52,15 +52,25 @@
   }
 
   let SESSION_TOKEN = "";
+  let sessionPing = null;
+  let pageId = crypto.randomUUID();
 
   // Heartbeat para manter o servidor ativo enquanto a UI estiver aberta.
   // Tambem e' o canal de bootstrap do X-OpenTranslator-Token exigido pelo RPC.
-  async function pingServer() {
-    try {
-      const r = await fetch("/api/ping", { method: "GET", cache: "no-store" });
-      const j = await r.json();
-      if (j && j.token) SESSION_TOKEN = j.token;
-    } catch (e) { console.warn(`app.js: ${e.message}`); }
+  function pingServer() {
+    if (!sessionPing) {
+      sessionPing = (async () => {
+        try {
+          const response = await fetch(`/api/ping?page=${pageId}`, { method: "GET", cache: "no-store" });
+          if (!response.ok) return;
+          const session = await response.json();
+          if (typeof session?.token === "string" && session.token) SESSION_TOKEN = session.token;
+        } catch (error) {
+          console.warn(`app.js: ${error.message}`);
+        }
+      })().finally(() => { sessionPing = null; });
+    }
+    return sessionPing;
   }
   setInterval(pingServer, 2500);
   pingServer();
@@ -85,17 +95,28 @@
   }
 
   async function rpc(method, params) {
-    if (!SESSION_TOKEN) await waitForToken(5000);
-    const r = await fetch("/api/rpc", {
+    const token = SESSION_TOKEN || await waitForToken(5000);
+    if (!token) throw new Error("Could not connect to the OpenTranslator session.");
+    const body = JSON.stringify({ method, params });
+    const send = credential => fetch("/api/rpc", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-OpenTranslator-Token": SESSION_TOKEN || "",
+        "X-OpenTranslator-Token": credential,
       },
       cache: "no-store",
-      body: JSON.stringify({ method, params }),
+      body,
     });
-    const j = await r.json();
+    const response = await send(token);
+    let j = await response.json();
+    // A token rejection happens before the server dispatches the operation.
+    if (response.status === 403 && j.reason === "TOKEN_INVALID") {
+      if (SESSION_TOKEN === token) SESSION_TOKEN = "";
+      if (!SESSION_TOKEN) await pingServer();
+      if (SESSION_TOKEN && SESSION_TOKEN !== token) {
+        j = await (await send(SESSION_TOKEN)).json();
+      }
+    }
     if (!j.ok) {
       const e = new Error(j.error || "RPC failed");
       e.requestId = j.requestId;
@@ -127,6 +148,7 @@
     wsReady: false,
     gameState: null,
     telemetryHandlers: new Map(),
+    runtimeSessions: new Map(),
   };
 
   function connectDualHook() {
@@ -571,7 +593,7 @@
       cfgDst: "Target Lang",
       langLabel: "App Language",
       cfgDiagnostics: "Diagnostics",
-      cfgTest: "Test Google Translate",
+      cfgTest: "Test translation service",
       cfgTestRes: "Result",
       cfgCache: "History",
       cfgClearHistory: "Clear all translations saved in the global cache",
@@ -592,7 +614,7 @@
       cfgEngineOff: "Google",
       cfgEngineGoogle: "Google 🌐",
       cfgEngineBing: "Bing 🔍",
-      cfgEngineMulti: "Multi-Engine (Google+Bing) 🔁",
+      cfgEngineMulti: "Automatic fallback 🔁",
       cfgEngineLlm: "AI / LLM Translator 🤖",
       cfgEngineDeepl: "DeepL Translator 📄",
       glossary: "Glossary",
@@ -694,17 +716,12 @@
   }
 
   // ==================== TRANSLATION ENGINES ====================
-  const ENG = {
-    google: async (t, f, to) => rpc("translate", { text: t, sl: f, tl: to }),
-    bing: async (t, f, to) =>
-      rpc("translateWithEngine", { text: t, sl: f, tl: to, engine: "bing" }),
-    multi: async (t, f, to) =>
-      rpc("translateWithEngine", { text: t, sl: f, tl: to, engine: "multi" }),
-  };
   const ENG_NAMES = {
     google: "Google",
     bing: "Bing",
-    multi: "Multi-Engine (Google+Bing)",
+    multi: "Automatic fallback",
+    llm: "AI / LLM",
+    deepl: "DeepL",
   };
 
   // ==================== PRE-TRANSLATION PIPELINE ====================
@@ -819,12 +836,14 @@
 
     updateLoadingState(15, t("launchPhaseInit"), "[OpenTranslator Engine Started]");
 
+    let launchLogId = lastLogId;
     let logPollTimer = setInterval(async () => {
       try {
-        const logs = await rpc("getLogs", { afterId: lastLogId });
+        const logs = await rpc("getLogs", { afterId: launchLogId });
         if (logs && logs.length > 0) {
           for (const lastLog of logs) {
-            if (lastLog.id > lastLogId) lastLogId = lastLog.id;
+            if (lastLog.id <= launchLogId) continue;
+            launchLogId = lastLog.id;
             const txt = lastLog.message || "";
             if (txt.includes("Descompactando") || txt.includes("Escaneando") || txt.includes("extraindo")) {
               updateLoadingState(35, t("launchPhaseUnpack") || "Scanning files...", txt);
@@ -996,6 +1015,7 @@
   </div>
   <div id="ly">
     <div id="sd">
+      <button data-t="im"><span class="sl">Traduzir imagens</span></button>
       <button class="on" data-t="gl"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="3"></rect><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"></rect></svg><span class="sl">${t("uiGames")}</span></button>
       <button data-t="sv"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg><span class="sl">${t("uiSaves")}</span></button>
       <button data-t="cf"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg><span class="sl">${t("tabConfig")}</span></button>
@@ -1004,6 +1024,7 @@
       <button data-t="pf" id="btn-performance"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg><span class="sl">Compatibility</span></button>
     </div>
     <div id="mc">
+      <section id="tb-im" class="tb"></section>
 
       <!-- GAMES -->
       <div id="tb-gl" class="tb on"><div class="library-heading"><div><h1>Library</h1><p>Your games and translations in one place.</p></div><button id="glAdd" class="btn primary">+ Add game</button></div>
@@ -1540,6 +1561,8 @@
     if (b.dataset.t === "gl") renderGames();
     if (b.dataset.t === "sv") renderSaves();
     if (b.dataset.t === "pf") renderPerformance();
+    if (b.dataset.t === "im") window.mountImageTranslation($("tb-im"), rpc,
+      S.gameKeys.map(key => ({ key, title: S.games[key]?.libConf?.title || key })));
   });
 
   function updSB() {
@@ -1633,7 +1656,7 @@
         esc(engLabel) +
         ` <span class="${attr(engStatus.cls)}" title="${attr(engStatus.text)}" style="font-size:9px;padding:1px 4px;border-radius:3px">${engStatus.s === "partial" ? "Partial" : engStatus.s === "planned" ? "Pending" : "?"}</span>` +
         '</div>' + (S.cfg.showGamePaths ? '<div class="game-path">' + esc(exe) + '</div>' : '') + '</div><div class="ga">' +
-        playBtn +
+        '<button class="btn xs pri glTranslate" title="Translate game">Translate</button>' + playBtn +
         "<button class=\"btn xs glEdit\" title=\"Edit game\">Edit</button><button class=\"btn xs dgr glDel\" title=\"Remove from library\">Remove</button></div></div>";
     }
     g.innerHTML = html;
@@ -1649,6 +1672,12 @@
     if (glList && !glList.dataset.bound) {
       glList.dataset.bound = "true";
       glList.addEventListener("click", async function (e) {
+        const translateBtn = e.target.closest(".glTranslate");
+        if (translateBtn) {
+          const key = translateBtn.closest(".gc")?.dataset.key;
+          if (key) openEdit(key, true);
+          return;
+        }
         const playBtn = e.target.closest(".glPlay");
         if (playBtn) {
           e.stopPropagation();
@@ -1678,7 +1707,7 @@
     updSB();
   }
 
-  function openEdit(key) {
+  function openEdit(key, translationFirst = false) {
     const g = S.games[key];
     const lc = g?.libConf || {};
     const ca = g?.constArgs || {};
@@ -1692,9 +1721,36 @@
       ? new Date(lc.lastLaunch).toLocaleString()
       : "-";
     const firstLaunch = lc.added ? new Date(lc.added).toLocaleString() : "-";
+    function languageOptions(preference, includeAuto) {
+      const choices = Object.entries(LANGS).filter(([code]) => includeAuto || code !== 'auto');
+      const selected = [preference, preference.split(/[-_]/)[0], includeAuto ? 'auto' : 'pt']
+        .find(value => choices.some(([code]) => code === value));
+      return choices.map(([code, label]) =>
+        `<option value="${attr(code)}"${code === selected ? ' selected' : ''}>${esc(label)}</option>`).join('');
+    }
     m.innerHTML = `
 <div id="modal-inner">
-  <div class="mh">${key ? t("editGame") : t("addGame")}</div>
+  <div class="mh">${translationFirst ? 'Translate ' + esc(lc.title || basename(exePath)) : key ? t("editGame") : t("addGame")}</div>
+  ${key ? `<section class="translation-start" aria-label="Game translation">
+    <div class="translation-languages">
+      <label for="mJobSource">From <select id="mJobSource">${languageOptions(S.cfg.sl || 'auto', true)}</select></label>
+      <label for="mJobTarget">To <select id="mJobTarget">${languageOptions(S.cfg.tl || 'pt', false)}</select></label>
+    </div>
+    <p class="section-description">Provider: ${esc($("cfgEngine")?.selectedOptions?.[0]?.textContent || S.cfg.engine || 'Google')}. Change it in Settings.</p>
+    <label><input id="mTranslateImages" type="checkbox"> Traduzir imagens automaticamente</label>
+    <label><input id="mAllowPartial" type="checkbox"> Aplicar textos validados mesmo com pendências (preserva os textos pendentes)</label>
+    <button id="mPauseImages" type="button" class="btn">Pausar etapa gráfica após o lote</button>
+    <div class="translation-actions">
+      <button id="mTranslateJob" class="btn pri">Start translation</button>
+      <button id="mDryRun" class="btn">Preview text</button>
+      <button id="mResumeJob" class="btn">Saved jobs</button>
+      <button id="mRollbackGame" class="btn">Recovery</button>
+    </div>
+    <p id="mJobStatus" role="status"></p>
+    <div id="mSavedJobs" hidden></div>
+    <div id="mRecoveryBackups" hidden></div>
+  </section>` : ''}
+  ${key ? `<details class="game-details"${translationFirst ? '' : ' open'}><summary>Game details</summary>` : ''}
   <div class="mg">
     <div class="mc2">
       <div class="f"><label>${t("origName")}</label>
@@ -1730,16 +1786,14 @@
       <div class="fi"><label>${t("keyLabel")}:</label><span class="fv" style="font-size:9px;color:var(--txt3)">${esc(key || "-")}</span></div>
     </div>
   </div>
+  ${key ? '</details>' : ''}
   <div class="fb" style="display:flex;flex-wrap:wrap;justify-content:space-between;width:100%;gap:10px">
     <details class="game-tools"><summary>Advanced translation and recovery tools</summary><div>
       <button id="mPreTranslate" class="btn sm pri">${t("mPreTranslate") || "Translate Files 🌐"}</button>
       <button id="mTestRenpyCompat" class="btn sm" style="background:#e84393;color:#fff" title="Test sample extraction and validation for Ren'Py">Test Ren'Py compatibility 🎭</button>
-      <button id="mDryRun" class="btn sm" style="background:#2b8a3e;color:#fff" title="Preview extraction without running the apply stage; extractors may create staging files">Preview extraction (Dry run) 🧪</button>
       <button id="mDiagGame" class="btn sm" title="Engine, confidence, and capability diagnostics">Diagnostics 🔍</button>
-      <button id="mRollbackGame" class="btn sm" title="Restore original files from the available backup and verify SHA-256 hashes">Restore original (Rollback) 🛡️</button>
+      <button id="mLegacyRollback" class="btn sm">Legacy recovery</button>
       <button id="mUntranslatedGame" class="btn sm" style="background:#0984e3;color:#fff" title="Find untranslated texts and pending work by script/language">Untranslated texts 🔎</button>
-      <button id="mTranslateJob" class="btn sm pri" style="background:var(--accent);color:#fff" title="Start a translation job with checkpoints on disk">Translate (Job) 🛠️</button>
-      <button id="mResumeJob" class="btn sm" style="background:var(--accent2);color:#fff" title="List saved jobs and resume an interrupted job">Resume job ♻️</button>
       <button id="mVisualQAGame" class="btn sm" style="background:#6c5ce7;color:#fff" title="Run the available automated visual QA checks">Visual QA 👁️</button>
       <button id="mRuntimeTextsGame" class="btn sm" style="background:#e17055;color:#fff" title="Manage captured runtime texts and promote them to translation memory">Runtime texts ⚡</button>
       <button id="mRuntimeStart" class="btn sm" style="background:#00b894;color:#fff" title="Start a runtime session with isolated staging to capture texts during play">Start runtime session ▶</button>
@@ -1764,6 +1818,19 @@
 </div>`;
     m.classList.add("on");
     m.dataset.key = key || "";
+    const jobOptions = () => ({
+      sl: $("mJobSource")?.value || S.cfg.sl || "auto",
+      tl: $("mJobTarget")?.value || S.cfg.tl || "pt",
+      provider: S.cfg.engine || "google",
+      translateImages: $("mTranslateImages")?.checked === true,
+      allowPartial: $("mAllowPartial")?.checked === true
+    });
+    $("mPauseImages")?.addEventListener("click", async () => {
+      try {
+        const queue = await rpc("imageTranslation", { action: "cancelQueue", gameKey: key });
+        showToast(queue ? "Pausa solicitada para a fila gráfica." : "A etapa gráfica ainda não começou.", "info");
+      } catch (error) { showToast(error.message, "error"); }
+    });
 
     if (!key) {
       const tools = m.querySelector(".game-tools");
@@ -1774,15 +1841,21 @@
     $("mDryRun")?.addEventListener("click", async () => {
       const btn = $("mDryRun");
       btn.disabled = true;
-      btn.textContent = "Simulando... ⏳";
+      btn.textContent = "Reading texts...";
       log("info", "Starting extraction preview (Dry run)...");
       try {
-        const res = await rpc("dryRunGame", { gameKey: key });
+        const res = await rpc("dryRunGame", { gameKey: key, options: jobOptions() });
         if (res && res.success) {
           const excluded = res.extractionReview?.excluded || 0;
-          const review = excluded ? `\nTechnical or empty entries excluded: ${excluded}` : '';
-          const msg = `Preview complete!\n\nEngine: ${res.engine} (${res.engineVersion || 'Nativa'})\nConfidence: ${Math.round((res.confidence || 0) * 100)}%\nExtracted strings: ${res.totalStrings}${review}\nArquivos modificados: ${res.filesModified} (100% SEGURO)\nTokens protegidos: ${res.protectedTokensCount || 0}`;
-          alert(msg);
+          const review = excluded ? ` · ${excluded} technical or empty entries excluded` : '';
+          const diagnostic = res.extractionDiagnostics;
+          const incomplete = diagnostic && (diagnostic.failedAssets?.length ||
+            diagnostic.unreadableUIObjects?.length || diagnostic.unhandledScriptTypes?.length ||
+            diagnostic.unsupportedBundles?.length || diagnostic.typeTreeGeneratorError || diagnostic.managedTextError);
+          const coverage = incomplete ? ' Some resources require additional support. Full-game coverage is unknown.' : '';
+          const msg = `${res.engine} ${res.engineVersion || ''} · ${res.totalStrings} texts found${review}.${coverage} The apply stage was skipped.`;
+          const status = $("mJobStatus");
+          if (status && m.dataset.key === key) status.textContent = msg;
           log("success", `Dry Run: ${res.totalStrings} strings detected; the apply stage was not run.`);
         } else {
           alert("Preview failed: " + (res?.error || "Unknown error"));
@@ -1791,7 +1864,7 @@
         alert("Dry-run error: " + e.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Preview extraction (Dry run) 🧪";
+        btn.textContent = "Preview text";
       }
     });
 
@@ -1857,17 +1930,89 @@
     });
 
     $("mRollbackGame")?.addEventListener("click", async () => {
+      const panel = $("mRecoveryBackups");
+      if (!panel) return;
+      panel.hidden = false;
+      panel.textContent = "Loading backup sessions…";
+      try {
+        const result = await rpc("listRecoveryBackups", { gameKey: key });
+        if (!result?.ok) throw new Error(result?.error || "Could not read backup sessions.");
+        if (!panel.isConnected) return;
+        panel.replaceChildren();
+        const status = document.createElement("p");
+        status.className = "section-description";
+        status.textContent = result.interruptedCount
+          ? `${result.interruptedCount} unfinished jobs reached application. Check the backup dates and files before restoring.`
+          : "Close the game before restoring a backup.";
+        panel.append(status);
+        if (!result.backups?.length) {
+          status.textContent += " No selectable sessions were found. Older backups may be available under Legacy recovery.";
+          return;
+        }
+        for (const backup of result.backups) {
+          const details = document.createElement("details");
+          details.className = "backup-session";
+          const heading = document.createElement("summary");
+          heading.textContent = `${new Date(backup.createdAt).toLocaleString()} · ${backup.engine} · ${backup.fileCount} files` +
+            (backup.interrupted ? " · Interrupted job" : "");
+          const identity = document.createElement("p");
+          identity.textContent = backup.sessionId;
+          const files = document.createElement("ul");
+          for (const [entries, action] of [[backup.files, "Restore"], [backup.createdFiles, "Remove generated file"]]) {
+            for (const file of entries) {
+              const item = document.createElement("li");
+              item.textContent = `${action} · ${file}`;
+              files.append(item);
+            }
+          }
+          const omitted = backup.fileCount + backup.createdFileCount - files.children.length;
+          if (omitted > 0) {
+            const item = document.createElement("li");
+            item.textContent = `… and ${omitted} more files`;
+            files.append(item);
+          }
+          const restore = document.createElement("button");
+          restore.className = "btn";
+          restore.textContent = "Restore this session";
+          restore.addEventListener("click", async () => {
+            if (!confirm(`Restore session ${backup.sessionId}? This replaces ${backup.fileCount} backed-up files and removes ${backup.createdFileCount} generated files. Close the game first.`)) return;
+            restore.disabled = true;
+            try {
+              const restored = await rpc("rollbackGame", { gameKey: key, options: { backupStore: backup.store, sessionId: backup.sessionId } });
+              if (restored?.success !== true) throw new Error(restored?.error || "The selected backup could not be restored.");
+              const message = `Backup restored · ${restored.restoredCount ?? 0} files verified`;
+              status.textContent = message;
+              details.remove();
+              showToast(message, "success");
+            } catch (error) {
+              status.textContent = error.message;
+              showToast(error.message, "error");
+            } finally {
+              restore.disabled = false;
+            }
+          });
+          details.append(heading, identity, files, restore);
+          panel.append(details);
+        }
+      } catch (error) {
+        panel.textContent = error.message;
+      }
+    });
+
+    $("mLegacyRollback")?.addEventListener("click", async () => {
       if (!confirm("Restore the original files from the available backup? Check the backup and close the game before continuing.")) return;
-      const btn = $("mRollbackGame");
+      const btn = $("mLegacyRollback");
       btn.disabled = true;
       const origText = btn.textContent;
       btn.textContent = "Restoring... ⏳";
       try {
         const res = await rpc("rollbackGame", { gameKey: key });
-        if (res && (res.success || res.ok !== false)) {
-          const count = res.restoredCount || res.restored || 0;
-          alert(`Original files restored (${count} files processed).`);
-          log("success", `Rollback completed (${count} files).`);
+        if (res?.success === true || (res?.ok === true && (res.restored === true || res.restored > 0))) {
+          const count = res.restoredCount || res.adapterResult?.restoredCount ||
+            res.adapterResult?.restoredFiles?.length || (Number.isInteger(res.restored) ? res.restored : 0);
+          const message = count > 0 ? `Backup restored · ${count} files` : "The recovery service confirmed restoration.";
+          showToast(message, "success");
+          log("success", message);
         } else {
           alert("Aviso: " + (res?.error || res?.message || "No pending backup to restore."));
         }
@@ -1993,7 +2138,7 @@
     // da sessão exposto e honesta: o botão de parada só aparece quando há
     // sessão, e o encerramento só é declarado quando o servidor confirma.
     // ======================================================================
-    let runtimeSessaoAtual = null;
+    let runtimeSessaoAtual = S.runtimeSessions.get(key) || null;
 
     async function atualizarSessaoRuntime() {
       const badge = $("rtSessaoBadge");
@@ -2038,11 +2183,21 @@
           log("debug", `routerRecommend unavailable: ${e.message}`);
         }
 
+        const requestedSessionId = crypto.randomUUID();
+        const st = await rpc("stagingPrepare", {
+          gameDir: dirname(exePath), sessionId: requestedSessionId
+        });
+        if (!st?.ok || !st.res?.success || !st.res?.stagingDir) {
+          throw new Error(st?.res?.error || st?.error || "Could not prepare an isolated game copy.");
+        }
+        const stagingDir = st.res.stagingDir;
         const res = await rpc("runtimeStartSession", {
+          sessionId: requestedSessionId,
           gameId: key,
           gameDir: exePath ? (exePath.replace(/[\\/][^\\/]+$/, "") || exePath) : undefined,
           engine: curEng,
-          stagingDir: undefined,
+          stagingDir,
+          executablePath: stagingDir.replace(/[\\/]+$/, "") + "/" + basename(exePath),
         });
 
         if (res && res.ok && res.sessionId) {
@@ -2051,23 +2206,13 @@
             pid: res.pid,
             strategy: (recomendado && (recomendado.strategy || recomendado.recommended))
               || undefined,
-            stagingDir: null,
+            stagingDir,
           };
+          S.runtimeSessions.set(key,runtimeSessaoAtual);
           log("success", `Runtime session ${res.sessionId} iniciada (PID ${res.pid}).`);
           showToast(`Runtime session started (PID ${res.pid || '?'}).`, "success");
 
-          // Staging: cópia isolada para que o jogo original não seja tocado.
-          try {
-            const st = await rpc("stagingPrepare", { gameDir: exePath.replace(/[\\/][^\\/]+$/, ""), sessionId: res.sessionId });
-            if (st && st.ok && st.res && st.res.success && st.res.stagingDir) {
-              runtimeSessaoAtual.stagingDir = st.res.stagingDir;
-              log("success", `Staging ready at ${st.res.stagingDir}.`);
-            } else {
-              log("warn", `Staging was not prepared: ${st?.res?.error || st?.error || 'sem retorno'}`);
-            }
-          } catch (e) {
-            log("warn", "Staging failed: " + e.message);
-          }
+          log("success", `Staging ready at ${stagingDir}.`);
 
           await atualizarSessaoRuntime();
         } else {
@@ -2104,6 +2249,7 @@
           log("success", `Session ${alvo.sessionId} encerrada.`);
           showToast("Runtime session ended.", "success");
           runtimeSessaoAtual = null;
+          S.runtimeSessions.delete(key);
 
         // ----------------------------------------------------------------
         // FASE 10 / D3 — O STAGING TEM ROTINA DE LIMPEZA
@@ -2240,50 +2386,33 @@
     // responde `completed`; qualquer outro estado final é reportado como o
     // que é.
     // ======================================================================
-    let jobPollTimer = null;
-
-    async function pollJob(jobId, btn) {
-      clearInterval(jobPollTimer);
-      return new Promise((resolve) => {
-        let tentativas = 0;
-        const MAX = 3600; // 1h de polling a 1s
-        jobPollTimer = setInterval(async () => {
-          tentativas++;
-          if (tentativas > MAX) {
-            clearInterval(jobPollTimer);
-            resolve({ status: 'timeout', jobId });
-            return;
+    async function pollJob(jobId) {
+      const status = $("mJobStatus");
+      let failures = 0;
+      for (let attempt = 0; attempt < 3600; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        if (!status?.isConnected) return { status: 'closed' };
+        try {
+          const res = await rpc("getJobStatus", { jobId });
+          const job = res?.ok ? res.job : null;
+          if (!job) return { status: 'notfound', jobId };
+          failures = 0;
+          const stage = String(job.currentStage || job.state || 'Running').toLowerCase();
+          if (m.classList.contains("on") && m.dataset.key === key) {
+            status.textContent = job.imagePhase === 'RUNNING'
+              ? 'Imagens · ' + Object.entries(job.imageTranslation || {}).map(([state, count]) => state + ': ' + count).join(' · ')
+              : job.total ? `${stage} · ${job.progress}%` : stage;
           }
-          try {
-            const res = await rpc("getJobStatus", { jobId });
-            const job = res && res.ok ? res.job : null;
-            if (!job) {
-              if (tentativas > 3) {
-                clearInterval(jobPollTimer);
-                resolve({ status: 'notfound', jobId });
-              }
-              return;
-            }
-            const pct = job.total ? Math.round(((job.current || 0) / job.total) * 100) : 0;
-            if (btn) {
-              btn.textContent = `${job.stage || 'processando'} ${pct}%`;
-            }
-            if (job.status === 'completed') {
-              clearInterval(jobPollTimer);
-              resolve({ status: 'completed', job });
-            } else if (job.status === 'failed') {
-              clearInterval(jobPollTimer);
-              resolve({ status: 'failed', job });
-            }
-          } catch (e) {
-            // Falha de polling não é o job falhando: só para de acompanhar.
-            if (tentativas > 5) {
-              clearInterval(jobPollTimer);
-              resolve({ status: 'pollError', jobId, error: e.message });
-            }
+          if (job.state === 'COMPLETED') return { status: 'completed', job };
+          if (job.resultStatus === 'TRANSLATION_SOURCE_ALREADY_MODIFIED' || job.state === 'SKIPPED') {
+            return { status: 'skipped', job };
           }
-        }, 1000);
-      });
+          if (['FAILED', 'PAUSED', 'RATE_LIMITED', 'CANCELLED'].includes(job.state)) return { status: 'failed', job };
+        } catch (error) {
+          if (++failures >= 5) return { status: 'pollError', jobId, error: error.message };
+        }
+      }
+      return { status: 'timeout', jobId };
     }
 
     $("mTranslateJob")?.addEventListener("click", async () => {
@@ -2293,21 +2422,42 @@
       btn.textContent = "Starting job... ⏳";
       log("info", `Starting translation job for ${key}...`);
       try {
-        const res = await rpc("startTranslationJob", { gameKey: key });
+        const res = await rpc("startTranslationJob", { gameKey: key, options: jobOptions() });
         // FASE 8 — `ok:true` sem `jobId` não é um job iniciado.
         if (res && res.ok && res.jobId) {
           log("success", `Job ${res.jobId} created; tracking progress.`);
-          const fim = await pollJob(res.jobId, btn);
+          const fim = await pollJob(res.jobId);
+          if (fim.status === 'closed') return;
+          if (fim.job?.imageTranslation) {
+            const imageSummary = Object.entries(fim.job.imageTranslation).map(([state, count]) => state + ': ' + count).join(' · ');
+            showToast('Imagens · ' + imageSummary, 'info');
+          }
 
           if (fim.status === 'completed') {
             const j = fim.job;
-            log("success", `Job completed: ${j.current ?? '?'} de ${j.total ?? '?'}.`);
-            showToast(`Job completed (${j.current ?? '?'}/${j.total ?? '?'}). `
-              + "Check the translation certificate for the actual status.", "success");
+            const message = j.resultStatus === 'EXTRACTED_TEXTS_APPLIED'
+              ? `${j.appliedCount} changes applied · ${j.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.`
+              : `${j.resultStatus || j.state} · ${j.appliedCount ?? 0} texts applied`;
+            const status = $("mJobStatus");
+            if (status && m.dataset.key === key) status.textContent = message;
+            showToast(message, j.resultStatus === 'COMPLETED' ? 'success' : 'info');
+          } else if (fim.status === 'skipped') {
+            const message = `Translation skipped to preserve the current game files. Selected folder: ${fim.job.gameDir || 'unavailable'}. To translate a fresh installation, select its folder.`;
+            const status = $("mJobStatus");
+            if (status && m.dataset.key === key) status.textContent = message;
+            showToast(message, 'info');
           } else if (fim.status === 'failed') {
-            const motivo = fim.job?.error || fim.job?.state || "no error details";
-            log("error", `Job failed: ${motivo}`);
-            showToast("Job failed: " + motivo, "error");
+            const motivo = fim.job?.errors?.at(-1) || fim.job?.state || "No error details";
+            const status = $("mJobStatus");
+            const partial = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(fim.job?.resultStatus);
+            const canRetryPartial = fim.job?.resultStatus === 'INCOMPLETE' && fim.job?.partialAvailable === true;
+            const message = canRetryPartial
+              ? `${fim.job.pendingCount} textos pendentes. Nenhum texto foi aplicado. Para instalar os textos validados, marque a opção de aplicação parcial e inicie a tradução novamente.`
+              : motivo;
+            if (status && m.dataset.key === key) status.textContent = message;
+            const title = partial ? "Tradução incompleta" : "Job failed";
+            log(partial ? "warn" : "error", `${title}: ${motivo}`);
+            showToast(title + ": " + message, partial ? "warn" : "error");
           } else if (fim.status === 'timeout') {
             log("warn", `Job ${res.jobId} continua rodando; parei de acompanhar. `
               + 'Use "Resume job" to inspect the saved state.');
@@ -2328,7 +2478,6 @@
         log("error", "Could not start job: " + e.message);
         showToast("Could not start job: " + e.message, "error");
       } finally {
-        clearInterval(jobPollTimer);
         btn.disabled = false;
         btn.textContent = label;
       }
@@ -2336,39 +2485,51 @@
 
     $("mResumeJob")?.addEventListener("click", async () => {
       try {
-        const res = await rpc("listTranslationJobs");
+        const panel = $("mSavedJobs");
+        if (!panel) return;
+        const res = await rpc("listTranslationJobs", { gameKey: key });
+        if (!res?.ok) throw new Error(res?.error || "Could not load saved jobs.");
+        if (!panel.isConnected) return;
         const jobs = res && res.ok && Array.isArray(res.jobs) ? res.jobs : [];
+        panel.hidden = false;
+        panel.replaceChildren();
         if (jobs.length === 0) {
-          showToast("No saved jobs found.", "info");
+          panel.textContent = "No saved jobs for this game.";
           return;
         }
-        const linhas = jobs.slice(0, 20).map((j, i) => {
-          const quando = j.createdAt ? new Date(j.createdAt).toLocaleString() : '?';
-          return `${i + 1}. ${j.id || j.jobId} — ${j.state || j.status || '?'} `
-            + `(${j.current ?? 0}/${j.total ?? 0}) — ${quando}`;
-        });
-        const escolha = prompt(
-          `Saved jobs (${jobs.length}):\n\n${linhas.join('\n')}\n\n`
-          + "Enter the NUMBER of the job to resume (or cancel):",
-          '1',
-        );
-        if (escolha === null) return;
-        const idx = parseInt(escolha, 10) - 1;
-        if (Number.isNaN(idx) || idx < 0 || idx >= jobs.length) {
-          showToast("Invalid number.", "error");
-          return;
-        }
-        const alvo = jobs[idx];
-        const jobId = alvo.id || alvo.jobId;
-        const rr = await rpc("resumeTranslationJob", { jobId });
-        // FASE 8 — retomar precisa devolver o job; sem isso, nada retomou.
-        if (rr && rr.ok && rr.job) {
-          log("success", `Job ${jobId} resumed.`);
-          showToast(`Job ${jobId} resumed.`, "success");
-        } else {
-          const motivo = rr?.error || "resposta sem job";
-          log("error", `Job ${jobId} NOT resumed: ${motivo}`);
-          showToast("Job not resumed: " + motivo, "error");
+        for (const job of jobs.slice(0, 20)) {
+          const row = document.createElement("div");
+          row.className = "saved-job";
+          const label = document.createElement("span");
+          const jobLabel = job.resultStatus === 'TRANSLATION_SOURCE_ALREADY_MODIFIED' ? 'Skipped to preserve game files'
+            : job.resultStatus === 'EXTRACTED_TEXTS_APPLIED' ? 'Extracted texts applied' : (job.resultStatus || job.state);
+          label.textContent = `${jobLabel} · ${job.targetLang || '—'} · ${new Date(job.createdAt).toLocaleString()}`;
+          row.append(label);
+          if (job.resumable) {
+            const retry = document.createElement("button");
+            retry.className = "btn sm";
+            retry.textContent = "Resume";
+            retry.addEventListener("click", async () => {
+              retry.disabled = true;
+              try {
+                const result = await rpc("resumeTranslationJob", { jobId: job.id });
+                if (!result?.ok || result.jobId !== job.id || result.job?.id !== job.id) {
+                  throw new Error(result?.error || "Could not resume job.");
+                }
+                const end = await pollJob(result.jobId);
+                label.textContent = end.job?.resultStatus || end.job?.state || end.status;
+                retry.hidden = ['completed', 'skipped'].includes(end.status);
+                if (end.status === 'skipped') label.textContent = 'Skipped to preserve game files';
+                if (end.status === 'failed') showToast(end.job?.errors?.at(-1) || "Job failed.", "error");
+              } catch (error) {
+                showToast(error.message, "error");
+              } finally {
+                retry.disabled = false;
+              }
+            });
+            row.append(retry);
+          }
+          panel.append(row);
         }
       } catch (e) {
         showToast("Could not list jobs: " + e.message, "error");
@@ -2427,20 +2588,23 @@
       document.body.appendChild(progressOverlay);
 
       btn.disabled = true;
+      let active = true;
+      let progressPoll;
       try {
         const rPromise = rpc("translateRpgMaker", {
           gameKey: key,
           overlay: true,
         });
 
-        let active = true;
-        const progressPoll = setInterval(async () => {
+        let translationLogId = lastLogId;
+        progressPoll = setInterval(async () => {
           if (!active) return;
           try {
-            const logs = await rpc("getLogs", { afterId: lastLogId });
+            const logs = await rpc("getLogs", { afterId: translationLogId });
             if (logs && logs.length > 0) {
               logs.forEach((l) => {
-                if (l.id > lastLogId) lastLogId = l.id;
+                if (l.id <= translationLogId) return;
+                translationLogId = l.id;
 
                 const msg = l.message;
                 const msgDiv = $("translateProgressMsg");
@@ -2490,7 +2654,11 @@
         log("error", "Translation error: " + e.message);
         alert("Translation error: " + e.message);
       } finally {
+        active = false;
+        if (progressPoll !== undefined) clearInterval(progressPoll);
+        progressOverlay.remove();
         btn.disabled = false;
+        btn.textContent = origText;
       }
     });
 
@@ -2717,13 +2885,29 @@
     $("mCancel").addEventListener("click", () => m.classList.remove("on"));
     $("mSave").addEventListener("click", async () => {
       let k = m.dataset.key;
-      const exeVal = $("mExe").value.trim();
+      let exeVal = $("mExe").value.trim();
       if (!exeVal) { showToast("Informe o caminho completo do jogo.", "error"); $("mExe").focus(); return; }
       if (!k) {
         try {
           const added = await rpc("addGameByPath", { exePath: exeVal, title: $("mTitle").value });
+          if (added?.candidates?.length) {
+            let menu = $("mGameCandidates");
+            if (!menu) {
+              menu = document.createElement("select");
+              menu.id = "mGameCandidates";
+              menu.setAttribute("aria-label", "Escolha o jogo encontrado");
+              $("mExe").after(menu);
+              menu.addEventListener("change", () => { if (menu.value) $("mExe").value = menu.value; });
+            }
+            menu.replaceChildren(new Option("Escolha o jogo encontrado", ""));
+            added.candidates.forEach(candidate => menu.add(new Option(candidate.gameDir, candidate.exePath)));
+            menu.focus();
+            return;
+          }
           if (!added?.ok) { showToast(added?.error || "Could not add the game.", "error"); return; }
           k = added.key;
+          exeVal = added.data?.constArgs?.gameExe || exeVal;
+          $("mExe").value = exeVal;
         } catch (error) { showToast(error.message || "Could not add the game.", "error"); return; }
       }
       const meng = await detectEngine(exeVal);
@@ -2759,8 +2943,7 @@
         const sl = S.cfg.sl || "ja",
           tl = S.cfg.tl || "pt";
         const eng = S.cfg.engine || "google";
-        const engFn = ENG[eng] || ENG.google;
-        const r = await engFn(title, sl, tl);
+        const r = await rpc("translateWithEngine", {text:title,sl,tl,engine:eng});
         if (r !== title) {
           const tr = $("mTitleTr");
           if (tr) tr.value = r;
@@ -2907,7 +3090,6 @@
   // ==================== CONFIG ====================
   $("cfgAppLang")?.addEventListener("change", async function () {
     S.cfg.lang = "en";
-    window.isReloading = true;
     try {
       await saveCfg();
       location.reload();
@@ -3013,9 +3195,18 @@
       log("warn", "No games in library");
       return null;
     }
-    // Se houver jogo lançado, prioriza ele; senão, pega o primeiro da lista
+    // An active game is an explicit session. Multiple idle games need a choice.
     if (S.launchedKey && keys.includes(S.launchedKey)) return S.launchedKey;
-    return keys[0];
+    if (keys.length === 1) return keys[0];
+    const choice = prompt("Choose a game for this tool:\n" + keys.map((key,index) =>
+      `${index+1}. ${S.games[key]?.libConf?.title || key}`).join("\n"));
+    if (choice === null) return null;
+    const index = Number(choice.trim()) - 1;
+    if (!Number.isInteger(index) || index < 0 || index >= keys.length) {
+      showToast("Choose a valid game number.", "error");
+      return null;
+    }
+    return keys[index];
   }
 
   // RPA Extract
@@ -3325,12 +3516,11 @@
     const eng = S.cfg.engine || "google";
     const el = $("testTrRes");
     if (el) {
-      el.textContent = "Translating (" + ENG_NAMES[eng] + ")...";
+      el.textContent = "Translating (" + (ENG_NAMES[eng] || eng) + ")...";
       el.style.color = "var(--orange)";
     }
     try {
-      const engFn = ENG[eng] || ENG.google;
-      const r = await engFn(txt, sl, tl);
+      const r = await rpc("translateWithEngine", {text:txt,sl,tl,engine:eng});
       const ok = r !== txt && r !== "[Local] " + txt;
       if (el) {
         el.textContent = ok
@@ -3483,7 +3673,8 @@
       const b = $("lb");
       if (b && logs && logs.length > 0) {
         for (const l of logs) {
-          if (l.id > lastLogId) lastLogId = l.id;
+          if (l.id <= lastLogId) continue;
+          lastLogId = l.id;
           const lvlText = (l.level || "info").toUpperCase();
           const originText = l.origin ? ` [${l.origin}]` : "";
           const singleLineMsg = (l.message || "").replace(/\r?\n/g, " ");
@@ -3886,7 +4077,10 @@
     if (target.id === "cheatOpenAppDataBtn") {
       const fullPath = $("renpy-appdata-full-path")?.textContent;
       if (fullPath && fullPath !== "-" && !fullPath.includes("Waiting")) {
-        await rpc("openSaveFolder", { path: fullPath });
+        try {
+          const opened = await rpc("openSaveFolder", {gameKey:S.launchedKey});
+          if (!opened) showToast("The save folder could not be opened.", "error");
+        } catch(error) { showToast(error.message,"error"); }
       } else {
         showToast("No save/AppData folder resolved yet.", "info");
       }
@@ -3896,7 +4090,7 @@
       if (S.launchedKey && S.games[S.launchedKey]) {
         const g = S.games[S.launchedKey];
         const exe = g.constArgs?.gameExe || "";
-        if (g.engine === "renpy") { await refreshAppDataCard(S.launchedKey, dirname(exe), g.libConf?.title || S.launchedKey); }
+        if (["renpy","python"].includes(g.constArgs?.engine)) { await refreshAppDataCard(S.launchedKey, dirname(exe), g.libConf?.title || S.launchedKey); }
         showToast("Dados do AppData atualizados!", "success");
       } else {
         showToast("Inicie um jogo para inspecionar os dados de AppData.", "info");
@@ -4111,15 +4305,17 @@
     }
   });
 
-  window.addEventListener("beforeunload", function () {
-    if (!window.isReloading) {
-      try {
-        fetch('/api/close_app', {
-          method: 'POST', keepalive: true,
-          headers: { 'Content-Type': 'application/json', 'X-OpenTranslator-Token': SESSION_TOKEN },
-          body: JSON.stringify({ close: true }),
-        }).catch(() => {});
-      } catch (e) { console.warn(`app.js: ${e.message}`); }
+  window.addEventListener("pagehide", () => {
+    if (!SESSION_TOKEN) return;
+    fetch(`/api/close_app?page=${pageId}`, {
+      method: 'POST', keepalive: true,
+      headers: { 'X-OpenTranslator-Token': SESSION_TOKEN },
+    }).catch(() => {});
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) {
+      pageId = crypto.randomUUID();
+      pingServer();
     }
   });
 

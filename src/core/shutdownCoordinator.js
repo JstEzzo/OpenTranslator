@@ -24,6 +24,13 @@ function getShutdownReport() {
 }
 function isShuttingDown() { return state !== 'IDLE'; }
 
+function requestCancellation(requestedReason) {
+  if (state === 'IDLE') {
+    state = 'CANCELLING';
+    reason = requestedReason;
+  }
+}
+
 function trackOperation(operation) {
   const promise = Promise.resolve(operation);
   operations.add(promise);
@@ -157,5 +164,5 @@ function installSignalHandlers() {
 }
 module.exports = {
   performShutdown, requestShutdown, installSignalHandlers, getShutdownReport,
-  isShuttingDown, trackOperation, restorePendingGame, scheduleGameRestore,
+  isShuttingDown, requestCancellation, trackOperation, restorePendingGame, scheduleGameRestore,
 };

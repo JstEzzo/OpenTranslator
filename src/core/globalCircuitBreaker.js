@@ -262,6 +262,7 @@ class GlobalCircuitBreaker {
       p.nextProbeAt = p.cooldownUntil;
       p.lastError = classifiedError.message || "HTTP 302 CAPTCHA / Unusual Traffic";
       p.concurrency = 0;
+      this._persistCooldowns();
       return;
     }
 

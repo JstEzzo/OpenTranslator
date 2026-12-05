@@ -597,4 +597,19 @@ test('T19 backup com bytes corrompidos impede apply antes da escrita no jogo', a
   } finally { fs.copyFileSync = copy; cleanupDir(game); }
 });
 
+test('transaction rejects a backup plan outside the game before application', async () => {
+  const game = makeGame(ORIG);
+  let called = false;
+  try {
+    const result = await TX.applyTransaction({
+      adapter: { async apply() { called = true; return { success: true }; } },
+      gameDir: game, texts: [], translations: new Map(),
+      options: { filesToBackup: ['../outside.json'] }
+    });
+    assert.strictEqual(result.stage, 'BACKUP');
+    assert.strictEqual(result.committed, false);
+    assert.strictEqual(called, false);
+  } finally { cleanupDir(game); }
+});
+
 runAll();

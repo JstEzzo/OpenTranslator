@@ -174,6 +174,11 @@ function classifyDisplayText(raw) {
         reason: 'palavra única sem sinal de prosa (pode ser rótulo de UI)',
       };
     }
+    const hasNonAsciiLetter = Array.from(s).some(character =>
+      /\p{L}/u.test(character) && !/[A-Za-z]/.test(character));
+    if (hasNonAsciiLetter) {
+      return { display: true, kind: 'label', reason: 'texto Unicode sem padrão técnico reconhecido' };
+    }
     return { display: false, kind: 'identifier', reason: 'identificador de código' };
   }
 

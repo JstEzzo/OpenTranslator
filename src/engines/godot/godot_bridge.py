@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import csv
 import io
+from godot_binary_scene import visible_scene_strings, apply_scene_strings
 
 # Force UTF-8 on Windows stdout/stderr
 if sys.platform == "win32":
@@ -45,13 +46,13 @@ def parse_pck(pck_path):
                 return {'error': 'Invalid PCK magic', 'code': 'PCK_INVALID_HEADER'}
         version = u32()
         major, minor, patch = u32(), u32(), u32()
-        if version not in (1, 2, 3):
+        if version not in (1, 2, 3, 4):
             return {'error': 'Unsupported PCK format version', 'code': 'PCK_UNSUPPORTED_VERSION'}
         flags = u32() if version >= 2 else 0
         file_base = struct.unpack('<Q', take(8))[0] if version >= 2 else 0
-        if version == 3 or (version == 2 and flags & 2):
+        if version >= 3 or (version == 2 and flags & 2):
             file_base += pack_start
-        if version == 3:
+        if version >= 3:
             directory = pack_start + struct.unpack('<Q', take(8))[0]
             if not pack_start + 40 <= directory <= archive_size - 4:
                 raise ValueError('Invalid PCK directory offset')
@@ -113,15 +114,17 @@ def localization_columns(header):
 
 def select_column(columns, requested):
     requested = requested.casefold().replace('_', '-')
-    preferred = ('en', 'ja') if requested in ('', 'auto') else (requested,)
-    for locale in preferred:
+    if requested not in ('', 'auto'):
+        selected = select_locale(set(columns.values()), requested)
+        return next((column for column, locale in columns.items() if locale == selected), None)
+    for locale in ('en', 'ja'):
         for column, language in columns.items():
             if language == locale:
                 return column
         for column, language in columns.items():
             if language.split('-')[0] == locale:
                 return column
-    return next(iter(columns), None) if requested in ('', 'auto') else None
+    return next(iter(columns), None)
 
 
 def read_localization_table(fp, pack, entry):
@@ -186,6 +189,48 @@ def read_dialogic_timeline(fp, pack, entry):
     return raw, lines
 
 
+def read_scene(fp, pack, entry):
+    if entry['flags'] or not 4 <= entry['size'] <= 16 * 1024 * 1024:
+        return b''
+    fp.seek(pack['fileBase'] + entry['offset'])
+    return fp.read(entry['size'])
+
+
+locale_json_path = re.compile(r'(?:^|/)(?:i18n|l10n|locales|localization)/([a-z]{2,3}(?:[-_][a-z0-9]{2,8})*)\.json$', re.I)
+
+
+def select_locale(available, requested):
+    requested = requested.casefold().replace('_', '-')
+    if requested in ('', 'auto'):
+        for preferred in ('en', 'ja'):
+            if preferred in available:
+                return preferred
+        return next(iter(available)) if len(available) == 1 else None
+    if requested in available:
+        return requested
+    base = requested.split('-', 1)[0]
+    if requested != base:
+        return base if base in available else None
+    variants = [locale for locale in available if locale.startswith(base + '-')]
+    return variants[0] if len(variants) == 1 else None
+
+
+def read_locale_json(source, pack, entry):
+    if entry['flags'] or entry['size'] > 16 * 1024 * 1024:
+        return None
+    source.seek(pack['fileBase'] + entry['offset'])
+    raw = source.read(entry['size'])
+    if hashlib.md5(raw).hexdigest() != entry['md5']:
+        raise ValueError('PCK JSON localization checksum mismatch')
+    try:
+        data = json.loads(raw)
+    except (UnicodeError, json.JSONDecodeError):
+        return None
+    if isinstance(data, dict) and all(isinstance(value, str) for value in data.values()):
+        return data
+    return None
+
+
 def extract_texts(pck_path, out_json_path, source_language='auto'):
     pck = parse_pck(pck_path)
     if "error" in pck:
@@ -200,9 +245,51 @@ def extract_texts(pck_path, out_json_path, source_language='auto'):
                        for entry in pck['files'])
     
     with open(pck_path, "rb") as fp:
+        addon_scenes = set()
+        for entry in pck['files']:
+            name = entry['path'].lower().removeprefix('res://')
+            if name.startswith('addons/') and name.endswith('.tscn.remap') and entry['size'] <= 4096:
+                remap = re.search(rb'(?m)^path="([^"\r\n]+\.scn)"', read_scene(fp, pck, entry))
+                if remap:
+                    addon_scenes.add(remap[1].decode('utf-8', errors='replace').removeprefix('res://'))
+        locale_entries = [
+            (entry, match[1].lower().replace('_', '-'))
+            for entry in pck['files']
+            if not entry['flags'] and (match := locale_json_path.search(entry['path']))
+        ] if pck['pckVersion'] >= 2 else []
+        requested = select_locale({locale for _, locale in locale_entries}, source_language)
+        for entry, locale in locale_entries:
+            if locale != requested:
+                continue
+            data = read_locale_json(fp, pck, entry)
+            for index, (key, value) in enumerate((data or {}).items()):
+                if value.strip():
+                    translatable_texts.append({
+                        'id': f"godot_locale_json_{entry['path']}_{index}",
+                        'file': os.path.basename(pck_path), 'subPath': entry['path'],
+                        'rowIndex': index, 'localeKey': key, 'original': value, 'clean': value,
+                        'sourceLanguage': locale, 'engine': 'godot', 'format': 'godot_pck_locale_json'
+                    })
         for f in pck["files"]:
             p = f["path"]
             if f['flags']:
+                continue
+            if pck['pckVersion'] >= 2 and p.lower().endswith('.scn'):
+                name = p.removeprefix('res://')
+                if name.startswith('addons/') or name in addon_scenes:
+                    continue
+                raw = read_scene(fp, pck, f)
+                try:
+                    visible = visible_scene_strings(raw) if raw.startswith(b'RSRC') else {}
+                except (ValueError, TypeError, IndexError):
+                    continue
+                for index, (value, _, _) in visible.items():
+                    translatable_texts.append({
+                        'id': f'godot_scene_{os.path.basename(pck_path)}_{p}_{index}',
+                        'file': os.path.basename(pck_path), 'subPath': p,
+                        'rowIndex': index, 'original': value, 'clean': value,
+                        'engine': 'godot', 'format': 'godot_pck_scene'
+                    })
                 continue
             if has_dialogic and pck['pckVersion'] >= 2 and p.lower().endswith('.dtl'):
                 timeline = read_dialogic_timeline(fp, pck, f)
@@ -242,7 +329,7 @@ def extract_texts(pck_path, out_json_path, source_language='auto'):
                             'format': f'godot_pck_{kind}'
                         })
                     continue
-            if pck['pckVersion'] == 3:
+            if pck['pckVersion'] >= 3:
                 continue
             # Legacy PCK formats have extraction only.
             if p.endswith(".json") and any(k in p.lower() for k in ["dialog", "text", "story", "event", "scenario", "script", "locale", "translat"]):
@@ -298,7 +385,8 @@ def extract_texts(pck_path, out_json_path, source_language='auto'):
                     pass
 
     writable = [row for row in translatable_texts if row['format'] in (
-        'godot_pck_tsv', 'godot_pck_csv_table', 'godot_pck_dialogic')]
+        'godot_pck_tsv', 'godot_pck_csv_table', 'godot_pck_dialogic', 'godot_pck_scene',
+        'godot_pck_locale_json')]
     if writable:
         translatable_texts = writable
     with open(out_json_path, "w", encoding="utf-8") as out_fp:
@@ -369,6 +457,27 @@ def apply_localization_tables(pck_path, pack, edits):
     changed = []
     with open(pck_path, 'rb') as source:
         for name, table_edits in grouped.items():
+            if name in entries and locale_json_path.search(name):
+                entry = entries[name]
+                data = read_locale_json(source, pack, entry)
+                if data is None:
+                    raise ValueError('Unsupported PCK JSON localization dictionary')
+                for edit in table_edits:
+                    key, value = edit['localeKey'], edit['translated']
+                    if key not in data or data[key] != edit['original']:
+                        raise ValueError('PCK JSON localization source changed')
+                    if not value.strip() or '\0' in value:
+                        raise ValueError('Invalid PCK JSON localization value')
+                    data[key] = value
+                changed.append((entry, json.dumps(data, ensure_ascii=False, indent=2).encode('utf-8')))
+                continue
+            if name in entries and name.lower().endswith('.scn'):
+                entry = entries[name]
+                raw = read_scene(source, pack, entry)
+                if not raw or hashlib.md5(raw).hexdigest() != entry['md5']:
+                    raise ValueError('PCK scene checksum mismatch')
+                changed.append((entry, apply_scene_strings(raw, table_edits)))
+                continue
             if name in entries and name.lower().endswith('.dtl'):
                 entry = entries[name]
                 changed.append((entry, edit_dialogic_timeline(source, pack, entry, table_edits)))

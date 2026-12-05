@@ -10,8 +10,8 @@ let pass = 0, fail = 0;
 function write(root, rel, content = 'fixture') { const file = path.join(root, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, content); }
 function fixture() {
   const root = fs.mkdtempSync(path.join(temp, 'source-'));
-  for (const rel of ['server.js','package-lock.json','README.md','src/services/httpServer.js','src/core/shutdownCoordinator.js',
-    'ui/index.html','ui/app.js','ui/xssGuard.js','node_modules/better-sqlite3/package.json','node_modules/ws/package.json','node_modules/exceljs/package.json',
+  for (const rel of ['server.js','opentranslator.cmd','src/cli/main.js','package-lock.json','README.md','src/services/httpServer.js','src/core/shutdownCoordinator.js',
+    'resources/stop-owned-process.ps1','ui/index.html','ui/app.js','ui/xssGuard.js','node_modules/better-sqlite3/package.json','node_modules/ws/package.json','node_modules/exceljs/package.json',
     'data/private.json','src/data/private.json','src/services/cache.js.bak_old','tools/patch.js']) write(root, rel);
   write(root, 'package.json', JSON.stringify({ version: '9.8.7' })); write(root, 'launcher.exe', 'MZfixture'); write(root, 'node.exe', 'MZnode');
   return root;
@@ -45,6 +45,21 @@ try {
     const result = buildRelease({ root, outputDir: path.join(temp, 'complete'), profile: 'complete', nodeBinary: path.join(root, 'node.exe'), launcherBinary: path.join(root, 'launcher.exe'), probeRuntime: () => ({ sqlite: true }) });
     assert(fs.existsSync(path.join(result.outputDir, 'loaders/inject.exe')));
     assert.throws(() => buildRelease({ root, outputDir: path.join(temp, 'invalid'), profile: 'invalid' }), /Perfil invalido/);
+  });
+  test('CLI profile keeps the Windows process helper and skips only optional vendor dependencies', () => {
+    const root = fixture();
+    write(root, 'third-party/python/UnityPy/__init__.py');
+    write(root, 'third-party/licenses/NOTICE.txt');
+    const standard = build(root, path.join(temp, 'standard-unity'));
+    assert(fs.existsSync(path.join(standard.outputDir, 'third-party/python/UnityPy/__init__.py')));
+    const result = buildRelease({ root, outputDir: path.join(temp, 'portable-cli'), profile: 'cli',
+      nodeBinary: path.join(root, 'node.exe'), launcherBinary: path.join(root, 'launcher.exe'),
+      probeRuntime: () => ({ sqlite: true }) });
+    assert(!fs.existsSync(path.join(result.outputDir, 'third-party/python')));
+    assert(fs.existsSync(path.join(result.outputDir, 'third-party/licenses/NOTICE.txt')));
+    assert(fs.existsSync(path.join(result.outputDir, 'resources/stop-owned-process.ps1')));
+    assert(result.manifest.excluded.some(row =>
+      row.path === 'third-party/python' && row.reason === 'optional-cli-python-assets'));
   });
   test('existing destination and source ancestors are refused without deletion', () => {
     const root = fixture(); const existing = path.join(temp, 'existing'); write(existing, 'keep.txt', 'KEEP');

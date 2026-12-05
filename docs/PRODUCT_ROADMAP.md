@@ -1,0 +1,14 @@
+# OpenTranslator product roadmap
+
+The core flow is add a game, choose languages, preview text, translate, verify in game and restore if needed. A stable release should make that sequence predictable for a new user.
+
+| Priority | Work available in this revision | Remaining implementation | Acceptance check |
+| --- | --- | --- | --- |
+| P0 · First translation | Library action and translation panel with source/target languages, provider, preview and applied count. | Show the required in-game locale, estimated coverage, unsupported resources and tool prerequisites before application. | A first-time user can preview and apply a known game and identify the menu language that displays the result. |
+| P0 · Recovery | Saved jobs reuse persisted options and cached translations. Recovery lists standard and engine backup sessions, shows the affected files, marks sessions linked to interrupted jobs and restores the selected session. | Connect recovery to the transaction journal, cover legacy backup formats and validate restart during each write phase on game copies. | Stop the application during extraction, translation and application. The first two reuse cached work, while the third identifies the correct verified backup. |
+| P0 · Distribution | The portable build already runs checks and smoke tests. The workflow now produces a SHA-256 manifest alongside the ZIP. | Test the portable package on clean Windows 10 and 11 machines, including dependency diagnostics and migration of existing user data. Publish a stable build after those checks. | Extract and use the package on a clean machine, verify its ZIP and retain configuration across an update. |
+| P1 · Compatibility | Engine diagnostics and extraction previews are available. Unity now distinguishes zero recognized texts from a successful job. | Record separate results for detection, extraction, application, rendered text and restoration by version and package type. Validate representative games with reusable fixtures. | Each supported claim links to a reproducible check and records which stage was exercised. |
+| P1 · Review | Translation validation and glossary tools already exist. | Show source, target, reason for rejection and relevant context. Allow a correction to one entry and reapply it with a backup. | Fix a single line and verify that unrelated translations and protected tokens survive the operation. |
+| P1 · Product organization | Translation is reachable from the library. Game details and advanced tools can be expanded independently. | Consolidate advanced controls into dedicated pages for runtime, cheats and save editing. | A user completes the primary flow without entering the advanced pages. |
+
+Keep release claims aligned with the acceptance checks. Structural inspection and test fixtures help isolate failures, while gameplay checks establish whether a game actually displays translated text.

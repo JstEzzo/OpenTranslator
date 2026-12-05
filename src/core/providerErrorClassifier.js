@@ -45,8 +45,15 @@ class ProviderErrorClassifier {
 
     // 2. CAPTCHA / BLOCK (302)
     if (status === 302 || body.includes("CAPTCHA") || body.includes("unusual traffic") || body.includes("Sorry...")) {
+      const headers = response.headers || (err && err.headers);
+      let eventId;
+      if (headers && typeof headers === 'object') {
+        if (!responseEvents.has(headers)) responseEvents.set(headers, ++nextEvent);
+        eventId = responseEvents.get(headers);
+      }
       return {
         type: "CAPTCHA_OR_BLOCK",
+        eventId,
         statusCode: status || 302,
         isBlock: true,
         message: "Bloqueio ou redirecionamento para CAPTCHA detectado"

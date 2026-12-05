@@ -560,17 +560,43 @@ async function translateMultiBatch(texts, sl, tl, glossary, onBatchTranslated) {
 }
 
 const TranslationQuality = require('../core/translationQuality');
+const CodeProtector = require('../core/codeProtector');
+
+function readGoogleSegments(response, submittedText) {
+  const segments = response?.[0];
+  if (!Array.isArray(segments) || !segments.length ||
+      segments.some(segment => !Array.isArray(segment) || typeof segment[0] !== 'string')) {
+    throw Object.assign(new Error('Google returned incomplete translation segments'), { code: 'GOOGLE_SEGMENT_ALIGNMENT' });
+  }
+  if (segments.every(segment => typeof segment[1] === 'string')) {
+    const comparable = value => value.normalize('NFC').replace(/\s+/gu, '');
+    const echoed = segments.map(segment => segment[1]).join('');
+    if (comparable(echoed) !== comparable(submittedText)) {
+      throw Object.assign(new Error('Google response did not match the submitted text'), { code: 'GOOGLE_SEGMENT_ALIGNMENT' });
+    }
+  }
+  return segments.map(segment => segment[0]).join('');
+}
 
 async function translateBatch(texts, sl, tl, engine, glossary, onBatchTranslated, options = {}) {
   const rejected = new Map();
+  const rowsById = new Map(texts.map(item => [item.id, item]));
+  const protector = new CodeProtector();
+  const rowsByProtectedText = new Map();
+  for (const row of texts) {
+    if (!row.protectedText || !row.tokens?.length) continue;
+    if (!rowsByProtectedText.has(row.protectedText)) rowsByProtectedText.set(row.protectedText, []);
+    rowsByProtectedText.get(row.protectedText).push(row);
+  }
   const sourceById = new Map(texts.map(item => [item.id, item.clean || item.original || '']));
   const idsBySource = new Map();
   for (const [id, source] of sourceById) {
     if (!idsBySource.has(source)) idsBySource.set(source, []);
     idsBySource.get(source).push(id);
   }
-  const check = (source, translation, id) => {
-    const quality = TranslationQuality.inspect(source, translation);
+  const check = (source, translation, id, tokensValid = true) => {
+    const quality = tokensValid ? TranslationQuality.inspect(source, translation, tl)
+      : { valid: false, issues: ['MISSING_PROTECTED_TOKEN'] };
     if (!quality.valid) {
       const ids = id !== null && id !== undefined ? [id] : (idsBySource.get(source) || [null]);
       for (const rejectedId of ids) rejected.set(rejectedId ?? source, { id:rejectedId, issues:quality.issues });
@@ -578,7 +604,20 @@ async function translateBatch(texts, sl, tl, engine, glossary, onBatchTranslated
     return quality.valid;
   };
   const saveValid = typeof onBatchTranslated === 'function' ? chunk => {
-    const valid = chunk.filter(item => Array.isArray(item)
+    const normalized = chunk.flatMap(item => {
+      if (Array.isArray(item) && rowsByProtectedText.has(item[0])) {
+        return rowsByProtectedText.get(item[0]).flatMap(row => {
+          const restored = protector.restore(item[1], row.tokens);
+          const source = row.clean || row.original;
+          const value = TranslationQuality.normalize(source, restored.restoredText, tl);
+          return check(source, value, row.id, restored.valid) ? [[source, value]] : [];
+        });
+      }
+      if (Array.isArray(item)) return [[item[0], TranslationQuality.normalize(item[0], item[1], tl), ...item.slice(2)]];
+      const source = item.clean || item.original || sourceById.get(item.id);
+      return [{ ...item, translated: TranslationQuality.normalize(source, item.translated, tl) }];
+    });
+    const valid = normalized.filter(item => Array.isArray(item)
       ? check(item[0], item[1], null)
       : check(item.clean || item.original || sourceById.get(item.id), item.translated, item.id));
     if (valid.length) onBatchTranslated(valid);
@@ -586,9 +625,18 @@ async function translateBatch(texts, sl, tl, engine, glossary, onBatchTranslated
   const result = await translateBatchUnchecked(texts, sl, tl, engine, glossary, saveValid, options);
   if (result instanceof Map) {
     for (const [id, value] of result) {
-      if (!check(sourceById.get(id), value, id)) result.delete(id);
+      const source = sourceById.get(id);
+      const tokens = rowsById.get(id)?.tokens;
+      const restored = protector.restore(value, tokens);
+      const corrected = TranslationQuality.normalize(source, restored.restoredText, tl);
+      if (!check(source, corrected, id, restored.valid)) result.delete(id);
+      else {
+        rejected.delete(id);
+        if (corrected !== value) result.set(id, corrected);
+      }
     }
-    const combined = [...(result.rejectedTranslations || []), ...rejected.values()];
+    const combined = [...(result.rejectedTranslations || []), ...rejected.values()]
+      .filter(item => !result.has(item.id));
     result.rejectedTranslations = [...new Map(combined.map(item => [item.id ?? JSON.stringify(item.issues), item])).values()];
   }
   return result;
@@ -647,71 +695,76 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     return translateDeepLBatchUnique(unique, sl, tl, actualCfg);
   }
   if (engine === "papago") {
-    const PAPAGO_BATCH_SIZE = 5;
-    const SEP = "\n---\n";
-    const papagoBatches = [];
-    for (let i = 0; i < unique.length; i += PAPAGO_BATCH_SIZE) {
-      papagoBatches.push(unique.slice(i, i + PAPAGO_BATCH_SIZE));
-    }
-
-    let completedTexts = 0;
-    const startTime = Date.now();
-    if (global.log) {
-      global.log("info", `[Papago] Processando ${unique.length} textos únicos em ${papagoBatches.length} lotes rápidos...`);
-    }
-
-    await limitConcurrency(3, papagoBatches, async (batch) => {
-      const items = batch.map(([clean]) => clean);
-      const joined = items.join(SEP);
-      let success = false;
+    const separator = "\n---\n";
+    const batches = require('./papagoBatchPlan')(unique, sl);
+    const breaker = GlobalCircuitBreaker.getInstance();
+    results.unchangedIds = [];
+    results.attemptedIds = [];
+    const save = (clean, related, translated) => {
+      if (typeof translated !== 'string' || !translated.trim()) return;
+      if (translated.trim() === clean.trim()) {
+        results.unchangedIds.push(...related.map(row => row.id));
+        return;
+      }
+      for (const row of related) results.set(row.id, translated);
+      onBatchTranslated?.([[clean, translated]]);
+    };
+    let processed = 0;
+    let attempted = 0;
+    let lastProgress = Date.now();
+    const errors = new Set();
+    await limitConcurrency(2, batches, async batch => {
+      if (results.rateLimited || results.cancelled) return;
+      if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled = true; return; }
+      const health = breaker.canExecute("papago", { reserveProbe: false });
+      if (!health.allowed) {
+        results.rateLimited = true;
+        results.rateLimitError = health.reason;
+        results.cooldownUntil = health.cooldownUntil;
+        return;
+      }
       try {
-        const rawTr = await translatePapagoSingle(joined, sl, tl);
-        if (rawTr && rawTr !== joined) {
-          const parts = rawTr.split(/\s*---\s*/);
-          if (parts.length === batch.length) {
-            const toSave = [];
-            for (let j = 0; j < batch.length; j++) {
-              const [clean, related] = batch[j];
-              const tr = parts[j] ? parts[j].trim() : clean;
-              const hasSource = /[\u3041-\u3096\u30a1-\u30fa\u4e00-\u9faf]/.test(clean);
-              if (tr && (tr !== clean || !hasSource)) {
-                for (const t of related) results.set(t.id, tr);
-                if (tr !== clean) toSave.push([clean, tr]);
-              }
-            }
-            if (toSave.length > 0 && typeof onBatchTranslated === "function") {
-              try { onBatchTranslated(toSave); } catch (e) {}
-            }
-            success = true;
+        results.attemptedIds.push(...batch.flatMap(([, related]) => related.map(row => row.id)));
+        const joined = batch.map(([clean]) => clean).join(separator);
+        const translated = await translatePapagoSingle(joined, batch.source, tl, true);
+        const parts = translated.split(/\s*---\s*/);
+        if (parts.length === batch.length && parts.every(part => part.trim())) {
+          for (let i = 0; i < batch.length; i++) save(batch[i][0], batch[i][1], parts[i].trim());
+        } else {
+          // Split retries are only for successful responses with ambiguous alignment.
+          for (const [clean, related] of batch) {
+            const value = await translatePapagoSingle(clean, batch.source, tl, true);
+            save(clean, related, value);
           }
         }
-      } catch (e) {}
-
-      // Fallback individual pontual se a divisão em lote não alinhou
-      if (!success) {
-        for (const [clean, related] of batch) {
-          try {
-            const tr = await translatePapagoSingle(clean, sl, tl);
-            const hasSource = /[\u3041-\u3096\u30a1-\u30fa\u4e00-\u9faf]/.test(clean);
-            if (tr && typeof tr === "string" && (tr !== clean || !hasSource)) {
-              for (const t of related) results.set(t.id, tr);
-            }
-          } catch (e) {}
+        processed += batch.length;
+      } catch (error) {
+        errors.add(error.code || error.message);
+        const health = breaker.canExecute("papago", { reserveProbe: false });
+        if (!health.allowed || error.code === 'PAPAGO_UNAVAILABLE' || error.code === 'GATEWAY_BLOCKED') {
+          results.rateLimited = true;
+          results.rateLimitError = error.message;
+          results.cooldownUntil = health.cooldownUntil;
         }
-      }
-
-      completedTexts += batch.length;
-      if (completedTexts % 50 === 0 || completedTexts === unique.length) {
-        const pct = ((completedTexts / unique.length) * 100).toFixed(1);
-        if (global.log) {
-          global.log("info", `[Papago] Progresso: ${completedTexts}/${unique.length} textos (${pct}%)...`);
+      } finally {
+        attempted += batch.length;
+        if (global.log && (Date.now() - lastProgress >= 5000 || attempted === unique.length)) {
+          lastProgress = Date.now();
+          global.log('info', `[Papago] ${attempted}/${unique.length} unique items attempted; ${results.size}/${texts.length} changed responses. Unchanged or failed responses remain pending.`);
         }
       }
     });
-
-    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    if (results.cancelled) {
+      throw Object.assign(new Error('Translation cancelled during shutdown'), { code: 'TRANSLATION_CANCELLED' });
+    }
+    results.pendingTranslations = texts.filter(row => !results.has(row.id)).map(row => ({
+      id: row.id, reason: results.rateLimited ? 'PROVIDER_UNAVAILABLE' : 'NO_VALID_PROVIDER_RESPONSE'
+    }));
     if (global.log) {
-      global.log("success", `[Papago] Concluído: ${results.size}/${texts.length} textos traduzidos em ${elapsed}s.`);
+      global.log(results.pendingTranslations.length ? "warn" : "info",
+        "[Papago] " + results.size + "/" + texts.length + " changed responses received; " +
+        results.pendingTranslations.length + " pending; " + processed + "/" + unique.length + " unique items processed." +
+        (errors.size ? " Errors: " + [...errors].join(', ') : ''));
     }
     return results;
   }
@@ -723,7 +776,10 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
         const pending = new Map(); pending.rateLimited = true; return pending;
       }
       if (global.log) global.log("info", `[SmartSwitch] Google GTX em cooldown/limitado (${initCheck.reason}). Ativando fallback automático para Papago...`);
-      return translateBatch(texts, sl, tl, "papago", glossary, onBatchTranslated);
+      const fallback = await translateBatch(texts, sl, tl, "papago", glossary, onBatchTranslated,
+        { ...options, allowProviderFallback: false });
+      fallback.fallbackAttempted = true;
+      return fallback;
     }
   }
 
@@ -737,7 +793,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     `Dividido em ${unique.length} textos únicos em ${batches.length} lotes para tradução.`
   );
 
-  const CONCURRENCY_LIMIT = 2; // Concorrência controlada e segura para Google GTX
+  const CONCURRENCY_LIMIT = 1;
   let completedUniqueTexts = 0;
   let completedBatchesCount = 0;
   const startTime = Date.now();
@@ -834,7 +890,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
         throw new Error("Resposta inválida (não JSON)");
       } catch (err) {
         // Se for rate limit ou circuit breaker aberto, NUNCA executa retry
-        if (err.message.includes("429") || err.message.includes("Rate Limit") || err.message.includes("CIRCUIT_BREAKER_OPEN")) {
+        if (err.message.includes("429") || err.message.includes("302") || err.message.includes("Rate Limit") || err.message.includes("CIRCUIT_BREAKER_OPEN")) {
           throw err;
         }
         if (attempt < maxRetries) {
@@ -854,7 +910,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     try {
       const gCheck = breaker.canExecute("google:gtx", { reserveProbe: false });
       if (!gCheck.allowed) {
-        throw new Error(`Google GTX temporariamente limitado (${gCheck.reason}).`);
+        throw Object.assign(new Error(`Google GTX temporariamente limitado (${gCheck.reason}).`), { code: 'PROVIDER_UNAVAILABLE' });
       }
       const postData = querystring.stringify({
         client: "gtx",
@@ -865,20 +921,15 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
       });
       const postUrl = "https://translate.googleapis.com/translate_a/single";
       const j = await fetchGoogleBatchWithRetry(postUrl, 3, postData);
-      const translated = j[0]
-        .map((x) => x[0])
-        .filter(Boolean)
-        .join("");
+      const translated = readGoogleSegments(j, joined);
       const parts = translated.split(/\s*\[\s*\|\s*\]\s*/).map((p) => p.trim());
-      if (parts.length !== batch.length) {
-        throw new Error(
-          `Alinhamento de lote incorreto (esperado: ${batch.length}, obtido: ${parts.length})`
-        );
+      if (parts.length !== batch.length || parts.some(part => !part)) {
+        throw Object.assign(new Error('Google returned a missing or extra batch item'), { code: 'GOOGLE_SEGMENT_ALIGNMENT' });
       }
       const toSaveBatch = [];
       for (let j = 0; j < batch.length; j++) {
         const [clean, related] = batch[j];
-        const tr = parts[j] || clean;
+        const tr = parts[j];
         for (const t of related) results.set(t.id, tr);
         if (tr && tr !== clean && tr.length > 0) {
           toSaveBatch.push([clean, tr]);
@@ -902,7 +953,12 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
       }
     } catch (e) {
       if (e.code === "TRANSLATION_CANCELLED") { results.cancelled=true; return; }
-      if (e.message.includes("Rate Limit") || e.message.includes("CIRCUIT_BREAKER_OPEN") || e.message.includes("429")) {
+      if (e.code === 'GOOGLE_SEGMENT_ALIGNMENT') {
+        results.pendingTranslations = (results.pendingTranslations || []).concat(
+          batch.flatMap(([, related]) => related.map(item => ({ id: item.id, reason: e.code })))
+        );
+      }
+      if (e.code === 'PROVIDER_UNAVAILABLE' || e.message.includes("302") || e.message.includes("Rate Limit") || e.message.includes("CIRCUIT_BREAKER_OPEN") || e.message.includes("429")) {
         results.rateLimited = true;
         results.rateLimitError = e.message;
         // Não substitui texto por original; preserva textos como pendentes
@@ -926,7 +982,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
   }
 
   await limitConcurrency(
-    CONCURRENCY_LIMIT,
+    initCheck.isProbe ? 1 : CONCURRENCY_LIMIT,
     batches.map((b, i) => ({ b, i })),
     async ({ b, i }) => {
       if (results.rateLimited || results.cancelled) return; // Se circuit abriu, descarta batches subsequentes
@@ -949,13 +1005,18 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
         global.log("info", `[SmartSwitch] Ativando fallback automático para Papago (${uncompleted.length} textos restantes)...`);
       }
       try {
-        const fallbackResults = await translateBatch(uncompleted, sl, tl, "papago", glossary, onBatchTranslated);
+        results.fallbackAttempted = true;
+        const fallbackResults = await translateBatch(uncompleted, sl, tl, "papago", glossary, onBatchTranslated, { ...options, allowProviderFallback: false });
+        results.unchangedIds = fallbackResults.unchangedIds || [];
+        results.attemptedIds = fallbackResults.attemptedIds || [];
+        results.rejectedTranslations = fallbackResults.rejectedTranslations || [];
+        // The active fallback can respond successfully while leaving text unchanged.
+        // Keep the Google cooldown in the breaker, independently of this batch result.
+        results.rateLimited = fallbackResults.rateLimited === true;
+        if (!results.rateLimited) delete results.rateLimitError;
         if (fallbackResults && fallbackResults.size > 0) {
           for (const [id, tr] of fallbackResults.entries()) {
             results.set(id, tr);
-          }
-          if (texts.every(t => results.has(t.id))) {
-            results.rateLimited = false; // Recuperado com sucesso via fallback!
           }
         }
       } catch (fbErr) {
@@ -1050,8 +1111,9 @@ async function translateGoogleMobileBatch(texts, sl, tl) {
     const joined = items.map(t => t.clean).join(SEP);
     const tr = await translateGoogleMobileSingle(joined, sl, tl);
     if (tr && tr !== joined) {
-      const parts = tr.split(SEP);
-      items.forEach((t, i) => results.set(t.id, (parts[i] && parts[i].length > 0) ? parts[i].trim() : t.clean));
+      const parts = tr.split(SEP).map(part => part.trim());
+      if (parts.length !== items.length || parts.some(part => !part)) return;
+      items.forEach((t, i) => results.set(t.id, parts[i]));
     } else {
       items.forEach((t) => results.set(t.id, t.clean));
     }
@@ -1071,9 +1133,9 @@ async function translateGoogleMobileBatch(texts, sl, tl) {
 }
 
 async function translateSingle(text, sl, tl, engine) {
-  const result = await translateSingleUnchecked(text, sl, tl, engine);
+  const result = TranslationQuality.normalize(text, await translateSingleUnchecked(text, sl, tl, engine), tl);
   if (typeof text === 'string' && text.trim()) {
-    const quality = TranslationQuality.inspect(text, result);
+    const quality = TranslationQuality.inspect(text, result, tl);
     if (!quality.valid) {
       const error = new Error('Translation quality rejected: ' + quality.issues.join(', '));
       error.code = 'INVALID_TRANSLATION_QUALITY'; throw error;
@@ -1241,13 +1303,7 @@ async function translateSingleRawGoogle(text, sl, tl, strict = false) {
 
     breaker.recordSuccess("google:gtx");
 
-    const j = JSON.parse(raw);
-    return j && j[0]
-      ? j[0]
-          .map((x) => x[0])
-          .filter(Boolean)
-          .join("")
-      : text;
+    return readGoogleSegments(JSON.parse(raw), text);
   } catch (e) {
     if (strict) throw e;
     return text;
@@ -1259,13 +1315,29 @@ async function translateMultiSingle(text, sl, tl) {
 }
 
 // Papago (single) - real implementation
-async function translatePapagoSingle(text, sl, tl) {
+async function translatePapagoSingle(text, sl, tl, strict = false, pivoted = false) {
   if (!text || text.trim().length < 2) return text;
-  if (engineBans["papago"] && engineBans["papago"] > Date.now()) return text;
+  if (engineBans["papago"] && engineBans["papago"] > Date.now()) {
+    if (strict) throw Object.assign(new Error('Papago is cooling down'), { code: 'PAPAGO_UNAVAILABLE' });
+    return text;
+  }
   try {
-    const src = sl === "auto" ? detectLang(text) : sl;
+    const src = !sl || sl === "auto" ? "auto" : sl;
+    // Papago's Portuguese pairs require English as the other language.
+    // https://help.naver.com/service/16448/contents/17747?lang=en&osType=PC
+    const target = /^pt(?:[-_]|$)/i.test(tl) ? 'pt' : tl;
+    const source = /^pt(?:[-_]|$)/i.test(src) ? 'pt' : src;
+    if (!pivoted && ((target === 'pt' && !['auto', 'en', 'pt'].includes(source)) ||
+      (source === 'pt' && !['en', 'pt'].includes(target)))) {
+      const intermediate = await translatePapagoSingle(text, source, 'en', true, true);
+      if (!intermediate || intermediate.trim() === text.trim()) {
+        if (strict) throw Object.assign(new Error('Papago pivot returned unchanged source'), {code:'PAPAGO_PIVOT_UNCHANGED'});
+        return text;
+      }
+      return await translatePapagoSingle(intermediate, 'en', target, strict, true);
+    }
     const body = new URLSearchParams({
-      source: src, target: tl, text: text,
+      source, target, text: text,
       dict: "true", useGlossary: "false", honorific: "false", dictDisplay: "30"
     }).toString();
     // G1/G2 ponto 8/10 — Papago. Endpoint, headers e body preservados; só o
@@ -1274,6 +1346,7 @@ async function translatePapagoSingle(text, sl, tl) {
     const raw = await ProviderHttp.post({
       url: "https://papago.naver.com/api/text/translation",
       providerKey: "papago",
+      rejectOnErrorStatus: true,
       body: body,
       timeoutMs: 15000,
       headers: {
@@ -1285,14 +1358,26 @@ async function translatePapagoSingle(text, sl, tl) {
     });
     if (raw.status === 429 || raw.status === 302) {
       engineBans["papago"] = Date.now() + 30 * 1000;
+      if (strict) throw Object.assign(new Error('Papago temporarily unavailable: HTTP ' + raw.status), { code: 'PAPAGO_UNAVAILABLE' });
       return text;
     }
-    if (raw.status !== 200) return text;
+    if (raw.status !== 200) {
+      if (strict) throw new Error('Papago returned HTTP ' + raw.status);
+      return text;
+    }
     const j = JSON.parse(raw.body);
+    const detected = j && j.srcLangType;
+    if (!pivoted && source === 'auto' && target === 'pt' &&
+      typeof detected === 'string' && /^[a-z]{2}(?:-[A-Za-z]+)?$/.test(detected) &&
+      !['en', 'pt', 'auto'].includes(detected)) {
+      return await translatePapagoSingle(text, detected, target, strict, false);
+    }
     const tr = j && j.translatedText;
+    if (strict && (typeof tr !== 'string' || !tr.trim())) throw new Error('Papago returned no translated text');
     if (tr && tr !== text) return fixTranslation(text, tr);
     return text;
   } catch (e) {
+    if (strict) throw e;
     if (global.log) global.log("debug", "[Papago] Erro: " + e.message);
     return text;
   }

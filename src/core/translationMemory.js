@@ -12,8 +12,8 @@ const TranslationQuality = require("./translationQuality");
 function canonicalLanguage(value, fallback) {
   return String(value || fallback).trim().replace(/_/g, '-').toLowerCase();
 }
-function memoryKey(hash, source, target, scope, scopeId) {
-  return JSON.stringify([hash, source, target, scope, scopeId]);
+function memoryKey(hash, source, target, scope, scopeId, exactSource) {
+  return JSON.stringify([hash, source, target, scope, scopeId, exactSource]);
 }
 
 class TranslationMemory2 {
@@ -65,7 +65,7 @@ class TranslationMemory2 {
    * Gera um StringIdentity único e estável.
    */
   generateIdentity(engine, filePath, label, speaker, sourceText) {
-    const norm = (sourceText || "").trim().toLowerCase();
+    const norm = (sourceText || "").trim();
     const hash = crypto.createHash("sha256").update(norm).digest("hex").substring(0, 16);
     return [
       engine || "generic",
@@ -93,6 +93,7 @@ class TranslationMemory2 {
         const stmt = this.db.prepare(`
           SELECT translated_text, scope FROM translations
           WHERE source_hash = ?
+            AND trim(source_text) = ? COLLATE BINARY
             AND lower(replace(lang_source, '_', '-')) = ?
             AND lower(replace(lang_target, '_', '-')) = ? AND (
             (scope = 'game' AND game_id = ?) OR
@@ -107,7 +108,7 @@ class TranslationMemory2 {
           END ASC
           LIMIT 1
         `);
-        const row = stmt.get(hash, langSource, langTarget, gameId, engine);
+        const row = stmt.get(hash, sourceText.trim(), langSource, langTarget, gameId, engine);
         if (row && row.translated_text && typeof row.translated_text === "string" && row.translated_text.trim().length > 0 && row.translated_text.trim() !== sourceText.trim() && TranslationQuality.inspect(sourceText, row.translated_text).valid) {
           this.cacheStats.hits++;
           return row.translated_text;
@@ -116,7 +117,7 @@ class TranslationMemory2 {
     }
 
     for (const [scope, scopeId] of [['game', gameId], ['engine', engine], ['global', '']]) {
-      const entry = this.inMemoryStore.get(memoryKey(hash, langSource, langTarget, scope, scopeId));
+      const entry = this.inMemoryStore.get(memoryKey(hash, langSource, langTarget, scope, scopeId, sourceText.trim()));
       if (entry && entry.translated_text && entry.translated_text.trim() !== sourceText.trim() && TranslationQuality.inspect(sourceText, entry.translated_text).valid) {
         this.cacheStats.hits++;
         return entry.translated_text;
@@ -150,6 +151,7 @@ class TranslationMemory2 {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET
             translated_text = excluded.translated_text,
+            source_text = excluded.source_text,
             updated_at = excluded.updated_at
         `);
         stmt.run(
@@ -158,12 +160,35 @@ class TranslationMemory2 {
           langSource, langTarget,
           now, now
         );
-      } catch (e) {}
+      } catch (e) {
+        // A batch must fail atomically, including its in-memory mirror.
+        if (this.batchActive) throw e;
+      }
     }
 
-    this.inMemoryStore.set(memoryKey(hash, langSource, langTarget, scope, scopeId), {
+    this.inMemoryStore.set(memoryKey(hash, langSource, langTarget, scope, scopeId, sourceText.trim()), {
       id, engine, scope, sourceText, translated_text: translatedText
     });
+  }
+
+  storeMany(entries) {
+    if (!Array.isArray(entries)) throw new TypeError('Translation batch must be an array');
+    if (!entries.length) return;
+    const previous = this.inMemoryStore;
+    this.inMemoryStore = new Map(previous);
+    this.batchActive = true;
+    try {
+      const write = () => {
+        for (const entry of entries) this.store(entry.source, entry.translated, entry.options);
+      };
+      if (this.hasSqlite) this.db.transaction(write)();
+      else write();
+    } catch (error) {
+      this.inMemoryStore = previous;
+      throw error;
+    } finally {
+      this.batchActive = false;
+    }
   }
 
   setGlossary(terms = []) {

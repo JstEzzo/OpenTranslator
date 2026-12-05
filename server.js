@@ -22,8 +22,8 @@ const path = require("path");
 // ==================== CONSTANTES GLOBAIS ====================
 global.ROOT     = __dirname;
 global.WWW_DIR  = fs.existsSync(path.join(__dirname, "ui")) ? path.join(__dirname, "ui") : path.join(__dirname, "www");
-global.GL_DIR   = path.join(__dirname, "gameLib");
-global.DATA_DIR = path.join(__dirname, "data");
+global.GL_DIR   = process.env.OPENT_GAME_LIB_DIR ? path.resolve(process.env.OPENT_GAME_LIB_DIR) : path.join(__dirname, "gameLib");
+global.DATA_DIR = process.env.OPENT_DATA_DIR ? path.resolve(process.env.OPENT_DATA_DIR) : path.join(__dirname, "data");
 if (!fs.existsSync(global.DATA_DIR)) fs.mkdirSync(global.DATA_DIR, { recursive: true });
 global.CFG_PATH = path.join(global.DATA_DIR, "openT.json");
 global.LOG_PATH = path.join(global.DATA_DIR, "openT.log");

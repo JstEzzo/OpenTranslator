@@ -95,6 +95,9 @@ function request({
   const key = providerKeyFor(providerKey || url);
   const isHttps = String(url).startsWith('https:');
   const agent = isHttps ? https : http;
+  const submittedText = key.startsWith('google:')
+    ? (new URLSearchParams(typeof options.body === 'string' ? options.body : '').get('q') ||
+       new URL(url).searchParams.get('q') || '') : '';
 
   return ProviderGateway.executeRequest(key, () => new Promise((resolve, reject) => {
     let settled = false;
@@ -135,7 +138,7 @@ function request({
       req.write(options.body);
     }
     req.end();
-  }));
+  }), { requestCharacters: [...submittedText].length });
 }
 
 /**
@@ -228,6 +231,8 @@ async function fetchGuarded({
       }
       return r;
     },
+    { requestCharacters: [...(new URLSearchParams(typeof init.body === 'string' ? init.body : '').get('q') ||
+        new URL(url).searchParams.get('q') || '')].length },
   );
 
   const body = await response.text();

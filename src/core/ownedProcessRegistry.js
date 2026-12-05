@@ -92,7 +92,7 @@ function readProcessExecutable(pid) {
     if (process.platform === 'win32') {
       const r = spawnSync('powershell', [
         '-NoProfile', '-NonInteractive', '-Command',
-        `(Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).Path`,
+        `[Console]::OutputEncoding = [Text.Encoding]::UTF8; (Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).Path`,
       ], { encoding: 'utf8', timeout: PROCESS_PROBE_TIMEOUT_MS, windowsHide: true });
       if (r.error || r.status !== 0) return null;
       const v = (r.stdout || '').trim();
@@ -129,9 +129,14 @@ function probeProcess(pid) {
   const startTime = readProcessStartTime(pid);
   const executable = readProcessExecutable(pid);
   const commandLine = readProcessCommandLine(pid);
+  // Failed PowerShell probes are not evidence that a process exited.
+  // Signal 0 only checks existence; it does not terminate the process.
+  let alive = true;
+  try { process.kill(Number(pid), 0); }
+  catch (error) { if (error.code === 'ESRCH') alive = false; }
   return {
     pid: Number(pid),
-    alive: Boolean(startTime !== null || executable !== null),
+    alive,
     startTime,
     executable,
     commandLine,
@@ -191,7 +196,7 @@ class OwnedProcessRegistry {
 
     const onExit = () => {
       const rec = this.processes.get(pid);
-      if (rec) {
+      if (rec === record) {
         rec.exited = true;
         rec.endedAt = new Date().toISOString();
         this.processes.delete(pid);
@@ -236,7 +241,7 @@ class OwnedProcessRegistry {
     if (!record.executable) {
       return { safe: false, reason: 'NO_EXECUTABLE_RECORDED', record };
     }
-    if (!record.startTimeReadable) {
+    if (!record.startTimeReadable || !record.startTime) {
       return { safe: false, reason: 'NO_START_TIME_ANCHOR', record };
     }
 
@@ -264,8 +269,11 @@ class OwnedProcessRegistry {
       return { safe: false, reason: 'EXECUTABLE_UNREADABLE', record, probe };
     }
 
-    // StartTime: mesmo executavel + startTime diferente => PID reusado.
-    if (record.startTime && probe.startTime && record.startTime !== probe.startTime) {
+    if (!probe.startTime) {
+      return { safe: false, reason: 'CURRENT_START_TIME_UNREADABLE', record, probe };
+    }
+    // Both identity anchors must be readable, even when executable matches.
+    if (record.startTime !== probe.startTime) {
       return {
         safe: false,
         reason: 'PID_REUSE_DETECTED_START_TIME',
@@ -316,17 +324,25 @@ class OwnedProcessRegistry {
     let killError = null;
     try {
       if (process.platform === 'win32') {
-        const r = spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
-          stdio: 'ignore', timeout: 5000, windowsHide: true,
+        const helper = path.resolve(__dirname, '../../resources/stop-owned-process.ps1');
+        const powershell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32',
+          'WindowsPowerShell', 'v1.0', 'powershell.exe');
+        const r = spawnSync(powershell, [
+          '-NoProfile', '-NonInteractive', '-File', helper,
+          '-ProcessId', String(pid), '-StartTicks', integrity.record.startTime
+        ], {
+          encoding: 'utf8', timeout: 15000, windowsHide: true,
+          env: { ...process.env, OPENT_OWNED_IMAGE: integrity.record.executable }
         });
-        // V5: verificar o codigo de saida.
-        if (r.error) {
-          killError = r.error.message;
-        } else if (r.status !== 0) {
-          killError = `taskkill saiu com codigo ${r.status}`;
-        } else {
-          killed = true;
+        if (r.status === 3) {
+          return { success: false, blocked: true, reason: 'PROCESS_IDENTITY_CHANGED' };
         }
+        if (r.status === 2) {
+          this.unregister(pid);
+          return { success: true, pid, alreadyExited: true, reason };
+        }
+        killed = r.status === 0;
+        killError = r.error?.message || r.stderr?.trim() || `Process helper exit code: ${r.status}`;
       } else {
         process.kill(pid, 'SIGKILL');
         killed = true;
@@ -336,11 +352,11 @@ class OwnedProcessRegistry {
     }
 
     // Confirmar que o processo morreu (evita sucesso falso).
-    if (killed) {
+    if (killed && process.platform !== 'win32') {
       const still = readProcessStartTime(pid);
       if (still !== null) {
         killed = false;
-        killError = killError || 'processo ainda existe apos taskkill';
+        killError = killError || 'processo ainda existe apos encerramento';
       }
     }
 
@@ -360,13 +376,17 @@ class OwnedProcessRegistry {
 
   /** Encerra todos os processos de uma sessao. */
   stopSession(sessionId, reason = 'Session Ended') {
+    if (typeof sessionId !== 'string' || !sessionId.trim()) {
+      return { success: false, stoppedPids: [], stoppedCount: 0, blocked: [], blockedCount: 0,
+        reason: 'SESSION_REQUIRED' };
+    }
     const stopped = [];
     const blocked = [];
     for (const [pid, rec] of Array.from(this.processes.entries())) {
       if (rec.sessionId === sessionId) {
         const res = this.stop(pid, reason);
         if (res.success) stopped.push(pid);
-        else blocked.push({ pid, reason: res.reason || res.error });
+        else blocked.push({ pid, reason: res.reason || res.error, error: res.error || null });
       }
     }
     return {

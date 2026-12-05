@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "skills": {
+    "architecture-audit": {
+      "source": "helderberto/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/architecture-audit/SKILL.md",
+      "computedHash": "1e9ae12b117b048f446aa8fe4235db2678a100c897f799694be3f7ff0ac27134"
+    },
+    "code-audit": {
+      "source": "pietz/skills",
+      "sourceType": "github",
+      "skillPath": "skills/code-audit/SKILL.md",
+      "computedHash": "9731b264c6a1af54e42c3442a90218e5cedcfab516b22b71d53dc5147271c1a8"
+    },
+    "repo-map": {
+      "source": "idaibin/skills",
+      "sourceType": "github",
+      "skillPath": "skills/repo-map/SKILL.md",
+      "computedHash": "f8a367cc2f3bd6d2b08157888f12a8700fcb3e081534eec76ab4829f60889679"
+    },
+    "security-audit": {
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "computedHash": "e6b2e317de75da97e9de18d842982994803f3a67a4a6d8154a82323dc3de8528"
+    },
+    "systematic-debugging": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "computedHash": "276fb0aadb002ab930cc2a56de89e16995a2e3e70b33587652bf0a5fb123148d"
+    }
+  }
+}
