@@ -309,7 +309,10 @@ class CoverageGuarantor {
       } else {
         try {
           const translator = require('../translation/translator');
-          const fallbackProvider = options.fallbackProvider || 'papago';
+          // Audit 2026-12-06: with the rotation selected, the second pass uses
+          // the rotation too. Papago alone took 676 s for 116 texts in a real
+          // job while Google sat idle.
+          const fallbackProvider = options.fallbackProvider || (options.provider === 'multi' ? 'multi' : 'papago');
           
           // Tenta traduzir via provedor secundário de fallback automático
           const fallbackResults = await translator.translateBatch(

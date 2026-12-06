@@ -108,6 +108,38 @@ const rows = () => Object.keys(good).map((clean, i) => ({ id: String(i + 1), cle
     assert.deepStrictEqual(result.rejectedTranslations, []);
   });
 
+  await check('texts whose markers Google lost are retried on Google between the markers', async () => {
+    const CodeProtector = require('../../src/core/codeProtector');
+    const B = String.fromCharCode(92);
+    const pieces = { 'Ghost': 'Fantasma', 'appeared!': 'apareceu!', 'Open the door.': 'Abra a porta.' };
+    const googleSent = [];
+    const before = http.post;
+    http.post = async request => {
+      if (!request.url.includes('googleapis')) return before(request);
+      const q = new URLSearchParams(String(request.body)).get('q');
+      googleSent.push(q);
+      // The whole text loses its markers; the pieces between them translate.
+      const out = q.split('\n[|]\n').map(part => /OT_/.test(part) ? part.replace(/⟦OT_[A-Z_]+_\d+⟧/g, '') : (pieces[part] || part)).join('\n[|]\n');
+      return { status: 200, headers: {}, body: JSON.stringify([[[out, q]]]) };
+    };
+    const papagoBefore = calls.papago;
+    try {
+      const source = B + 'C[2]Ghost' + B + 'C[0] appeared!';
+      const p = new CodeProtector().protect(source, 'rpgmaker');
+      const marked = [{ id: 'g0', original: source, clean: source, protectedText: p.protectedText, tokens: p.tokens },
+        { id: 'g1', original: 'Open the door.', clean: 'Open the door.' }];
+      logs.length = 0;
+      const result = await translator.translateBatch(marked, 'en', 'pt', 'multi', [], null, { rotationProviders: ['google', 'papago'] });
+      assert.strictEqual(result.get('g0'), B + 'C[2]Fantasma' + B + 'C[0] apareceu!');
+      assert.strictEqual(result.get('g1'), 'Abra a porta.');
+      assert.strictEqual(calls.papago, papagoBefore, 'Papago is not needed');
+      assert.ok(googleSent.length >= 2 && !/OT_/.test(googleSent.at(-1)), googleSent.join(' || '));
+      assert.ok(logs.some(line => /Google \(só o texto entre os códigos\): 1 enviados/.test(line)), logs.join('\n'));
+    } finally {
+      http.post = before;
+    }
+  });
+
   await check('the rotation summary says what each service did not translate and why', async () => {
     // Papago fails one text and returns another unchanged; both used to leave no line in the log.
     const summaryOf = async () => {
