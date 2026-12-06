@@ -39,8 +39,11 @@ Leia no resultado: engine e versão, quantidade de textos extraídos, idioma de 
 
 ### 3. Tradução
 ```powershell
-.\opentranslator.cmd translate --game $game --source ja --target pt-BR --provider google --allow-partial --json
+.\opentranslator.cmd translate --game $game --allow-partial --json
 ```
+- **Com o app aberto, o `translate` roda dentro dele** (mesmo job, opções salvas do app, log `data/openT.log`, aparece na janela); o stderr mostra `"event":"using_app"`. É o caminho preferido: o que funciona aqui funciona no programa. Sem app aberto ele roda sozinho (`"where":"cli"`) com as mesmas opções. Ctrl+C no modo app só para de acompanhar; cancele no app.
+- Sem `--provider/--source/--target` valem os do app (o dono usa `multi`); passe-os só se o dono pedir outro.
+- **Gargalo:** no fim, o evento `timing` do stderr (e `performance` no JSON) dá o tempo total, cada etapa (`até o fim` = etapa onde parou) e, no revezamento, textos/pedidos/segundos de cada serviço. Use isso para responder por que demorou.
 - `--strict` e `--allow-partial` não podem ser usados juntos.
 - Glossário de nomes e menus: `--glossary termos.json` com `[{"term":"New Game","translation":"Novo jogo"}]`.
 - Ctrl+C cancela; retome com `--resume ID_DO_JOB` na mesma pasta. A memória de tradução reaproveita o que já foi traduzido, então repetir é barato.
