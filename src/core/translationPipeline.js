@@ -161,11 +161,32 @@ class TranslationPipeline {
   }
 
   async run(gameDir, options = {}) {
-    return withOutcome(await this.runInner(gameDir, options));
+    // Audit 2026-12-06: time per translation service rides with the stage
+    // times, so a slow job shows which service it waited on.
+    // Every outcome carries them, including the early ones (nothing
+    // translated, failed QA), where a slow run needs explaining the most.
+    const providerStats = {};
+    const started = performance.now();
+    const { providerStatsStore } = require('../translation/translator');
+    const result = await providerStatsStore.run(providerStats, () => this.runInner(gameDir, options));
+    if (result && typeof result === 'object') {
+      const info = result.performanceInfo || providerStats.performanceInfo;
+      if (info) {
+        info.totalMs = Math.round(performance.now() - started);
+        if (providerStats.providers) {
+          info.providers = providerStats.providers;
+          info.rotationMs = providerStats.rotationMs;
+        }
+        result.performanceInfo = info;
+      }
+    }
+    return withOutcome(result);
   }
 
   async runInner(gameDir, options = {}) {
     const performanceInfo = { stagesMs: {}, nodePeakSampledRssBytes: process.memoryUsage.rss() };
+    const stats = require('../translation/translator').providerStatsStore.getStore();
+    if (stats) stats.performanceInfo = performanceInfo;
     let stageStart = performance.now();
     const finishStage = name => {
       const end = performance.now();
