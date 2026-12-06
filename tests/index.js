@@ -280,6 +280,7 @@ const SUITES = [
   { group: 'unit', name: 'jobFinishMessage', file: 'tests/unit/jobFinishMessage.test.js', desc: 'Every finished job is told on screen with texts written and pending; the job keeps the pending count' },
   { group: 'unit', name: 'rpgMakerAppliedSessions', file: 'tests/unit/rpgMakerAppliedSessions.test.js', desc: 'A re-run recognises texts applied by every backup session, even one without System.json' },
   { group: 'unit', name: 'dropGameLookup', file: 'tests/unit/dropGameLookup.test.js', desc: 'A dropped game, shortcut or folder is found where it was dragged from; an unclear folder is not guessed' },
+  { group: 'unit', name: 'targetLanguageScreen', file: 'tests/unit/targetLanguageScreen.test.js', desc: 'Punctuation-only texts and prose already in the target language are not sent to services nor left pending' },
   { group: 'unit', name: 'cliAppMode', file: 'tests/unit/cliAppMode.test.js', desc: 'CLI translate runs inside the open app with its options and masks game text in what it shows' },
   { group: 'unit', name: 'rotationQualityFallback', file: 'tests/unit/rotationQualityFallback.test.js', desc: 'Rotation sends a quality-rejected answer to the next service; a refused Bing request drops Bing; repeated Japanese sentences and doubled onomatopoeia are not loops' },
   { group: 'unit', name: 'renpyPercentEscaping', file: 'tests/unit/renpyPercentEscaping.test.js', desc: "Ren'Py %, %%, interpolation and %s survive extraction, tl generation and re-reading (synthetic project)" },
