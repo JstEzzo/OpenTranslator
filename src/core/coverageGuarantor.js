@@ -40,7 +40,7 @@ const translationMemory = require('./translationMemory');
 const { loadCommonTranslations, getCommonTranslation } = require('../services/cache');
 const CodeProtector = require('./codeProtector');
 const {
-  isTranslated, dominantScript, isIdentitySafe,
+  isTranslated, dominantScript, isIdentitySafe, looksLikeTargetLanguage,
 } = require('./scriptDetector');
 
 const displayableTypes = new Set([
@@ -55,7 +55,8 @@ class CoverageGuarantor {
     this.codeProtector = new CodeProtector({ engine: options.engine || 'generic' });
   }
 
-  exclusionReason(textObj) {
+  // `targetLang`, when given, also dismisses prose already written in it.
+  exclusionReason(textObj, targetLang) {
     const clean = (textObj?.clean || textObj?.original || '').trim();
     if (!clean) return 'EMPTY';
     let visible = clean;
@@ -79,6 +80,7 @@ class CoverageGuarantor {
     if (/^\[[a-zA-Z0-9._!]+\]$/.test(clean) ||
         /\b(?:renpy\.|register_shader|gl_FragColor|def\s+[a-zA-Z_])\b/.test(clean)) return 'SCRIPT_EXPRESSION';
 
+    if (targetLang && looksLikeTargetLanguage(literal, targetLang)) return 'ALREADY_TARGET_LANGUAGE';
     if (displayableTypes.has(textObj.type)) return null;
     if (/^(True|False|None|null|undefined)$/i.test(clean)) return 'LITERAL_CONSTANT';
     if (/^[a-z][a-z0-9]*(_[a-z0-9]+)+$/i.test(clean) ||
@@ -135,7 +137,7 @@ class CoverageGuarantor {
         // FASE 4 — NÃO copia mais o original para o mapa contando como
         // tradução. Um texto não traduzido permanece não traduzido, e a
         // segunda passagem é quem tenta recuperá-lo de verdade.
-        const exclusion = this.exclusionReason(t);
+        const exclusion = this.exclusionReason(t, tl);
         if (!exclusion) {
           uncoveredReasons.set(t.id, verdict.reason);
           uncovered.push(t);

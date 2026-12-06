@@ -344,7 +344,56 @@ function isTranslated(original, translation, opts = {}) {
   };
 }
 
+// Audit 2026-12-06: on Succubus Mansion 47 of 91 pending texts were already
+// Portuguese prose (a translation made before the memory kept what was
+// written). Every run sent them to Google, got them back unchanged and left
+// them pending. Words that mark a language and are rare in its neighbours;
+// words two of these languages share are left out.
+const LANGUAGE_MARKERS = {
+  pt: ['não', 'você', 'vocês', 'também', 'então', 'isso', 'isto', 'aquilo', 'muito', 'muita', 'agora', 'aqui', 'ainda', 'já', 'só',
+    'meu', 'minha', 'seu', 'sua', 'nós', 'ele', 'ela', 'eles', 'elas', 'uma', 'um', 'com', 'mas', 'da', 'dos', 'das', 'ao', 'pelo',
+    'pela', 'é', 'são', 'foi', 'tem', 'têm', 'estou', 'vou', 'vamos', 'obrigado', 'obrigada', 'onde', 'quando', 'nada', 'tudo', 'eu',
+    // Common words shared with a neighbour count here too; the comparison
+    // with that neighbour's own markers below keeps them from deciding alone.
+    'o', 'os', 'do', 'de', 'que', 'e', 'em', 'na', 'nas', 'nos', 'te', 'lhe', 'esse', 'essa', 'este', 'esta', 'pra', 'quem', 'sim',
+    'depois', 'sempre', 'nunca', 'coisa', 'porque', 'como', 'se', 'por', 'até', 'para', 'a', 'as'],
+  es: ['el', 'los', 'las', 'es', 'y', 'una', 'con', 'pero', 'yo', 'mi', 'del', 'al', 'sí', 'muy', 'eso', 'esto', 'aquí', 'usted',
+    'también', 'ahora', 'qué', 'cómo', 'porque', 'están', 'estoy', 'vamos', 'nosotros', 'ella', 'ellos', 'gracias', 'dónde', 'todo',
+    'la', 'lo', 'le', 'en', 'un', 'tienes', 'tengo', 'voy', 'soy', 'eres', 'hay', 'nada', 'aquí',
+    // shared with Portuguese, so that they cancel out
+    'de', 'que', 'a', 'se', 'como', 'por', 'para', 'no'],
+  en: ['the', 'you', 'and', 'is', 'to', 'of', 'it', 'this', 'that', 'are', 'was', 'what', 'my', 'your', 'i', 'have', 'not',
+    'with', 'for', 'he', 'she', 'we', 'they', 'be', 'will', 'can', 'there', 'here', 'just', 'me', 'in', 'on', 'at', 'a', 'as', 'do'],
+  fr: ['le', 'les', 'est', 'et', 'je', 'tu', 'vous', 'nous', 'une', 'avec', 'pour', 'mais', 'pas', 'ce', 'cette', 'qui', 'dans', 'sur',
+    'de', 'la', 'a', 'que', 'en', 'se', 'un', 'par'],
+  de: ['der', 'die', 'das', 'und', 'ist', 'ich', 'du', 'nicht', 'ein', 'eine', 'mit', 'für', 'aber', 'wir', 'sie', 'es', 'auf'],
+  it: ['il', 'gli', 'è', 'non', 'che', 'una', 'con', 'per', 'ma', 'io', 'sono', 'questo', 'questa', 'anche', 'molto', 'perché',
+    'di', 'e', 'la', 'a', 'se', 'come', 'da', 'in', 'un'],
+};
+
+/**
+ * True only when `text` is clearly prose in the target language already: at
+ * least three words, only Latin letters, two or more marker words of the
+ * target language and at least twice as many as of any other listed one.
+ * Unknown target languages and short labels return false (still translated).
+ */
+function looksLikeTargetLanguage(text, targetLang) {
+  const base = String(targetLang || '').toLowerCase().split(/[-_]/)[0];
+  const own = LANGUAGE_MARKERS[base];
+  if (!own) return false;
+  const value = String(text == null ? '' : text);
+  if (hasNonLatinScript(value)) return false;
+  const words = value.toLowerCase().match(/\p{L}+/gu) || [];
+  if (words.length < 3) return false;
+  const count = list => { const set = new Set(list); return words.filter(word => set.has(word)).length; };
+  const hits = count(own);
+  if (hits < 2 || hits < words.length * 0.2) return false;
+  const other = Math.max(0, ...Object.entries(LANGUAGE_MARKERS).filter(([lang]) => lang !== base).map(([, list]) => count(list)));
+  return hits >= other * 2 && hits > other;
+}
+
 module.exports = {
+  looksLikeTargetLanguage,
   SCRIPT_PATTERNS,
   SCRIPT_GROUPS,
   NON_LATIN_GROUPS,

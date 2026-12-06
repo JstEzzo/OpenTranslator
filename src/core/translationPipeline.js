@@ -454,6 +454,26 @@ class TranslationPipeline {
       }
     }
 
+    // Audit 2026-12-06: texts with nothing to translate (punctuation, symbols,
+    // numbers, only game codes) and prose already in the target language are
+    // not sent to any service. Papago answered the first kind with HTTP 400
+    // and every service returned both unchanged, run after run. The coverage
+    // audit dismisses them with the same reasons, so they are not pending.
+    {
+      const CoverageGuarantor = require('./coverageGuarantor');
+      const screen = new CoverageGuarantor({ engine: detection.engine });
+      const skipped = new Map();
+      for (let i = pendingTexts.length - 1; i >= 0; i--) {
+        const reason = screen.exclusionReason(pendingTexts[i], tl);
+        if (!reason) continue;
+        skipped.set(reason, (skipped.get(reason) || 0) + 1);
+        pendingTexts.splice(i, 1);
+      }
+      if (skipped.size && global.log) {
+        const total = [...skipped.values()].reduce((a, b) => a + b, 0);
+        global.log('info', `[Pipeline] ${total} textos não vão aos tradutores: nada a traduzir ou já estão no idioma de destino (${[...skipped].map(([reason, n]) => reason + ' ' + n).join(', ')}).`);
+      }
+    }
     if (global.log) global.log('info', '[Pipeline] Cache Hit: ' + cacheHits + ' textos. Traduzindo ' + pendingTexts.length + ' inéditos...');
     if (cacheRejected.count && global.log) {
       global.log('warn', `[Pipeline] ${cacheRejected.count} dos ${pendingTexts.length} textos a traduzir já tinham tradução salva, recusada pela checagem (${[...cacheRejected.reasons].map(([reason, n]) => reason + ' ' + n).join(', ')}); eles são traduzidos de novo.`);
