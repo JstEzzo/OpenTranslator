@@ -62,7 +62,10 @@ function closeEcho(a, b) {
 function sentenceKeys(text) {
   return Array.from(sentenceSegmenter.segment(text), (part, index) => {
     const key = words(part.segment).join(' ');
-    const meaningful = key.replace(/[^\p{L}]/gu, '').length >= 12 || key.split(' ').length >= 3;
+    // A CJK character carries about a word, so 4 of them already make a
+    // sentence (お願い、やめて！ repeated twice is two real sentences).
+    const letters = key.replace(/[^\p{L}]/gu, '').length;
+    const meaningful = letters >= 12 || key.split(' ').length >= 3 || (CJK.test(key) && letters >= 4);
     return meaningful ? key : `#${index}`;
   });
 }
@@ -112,6 +115,9 @@ function inspect(original, translated, targetLanguage) {
   if (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u.test(original)) {
     const characters = Array.from(original.replace(/[^\p{L}\p{M}]/gu, ''));
     allowed = Math.max(allowed, ...[1,2,3,4].map(width => repetitions(characters,width)));
+    // Doubled onomatopoeia (ドキドキ, ザワザワ) is usually written three times
+    // in Portuguese ("tum tum tum"): one more repetition is not a loop.
+    if (allowed >= 2) allowed += 1;
   }
   if (allowed === 1 && /^pt(?:[-_][a-z]{2})?$/i.test(targetLanguage || '')) {
     const duplicatePronoun = /(?<![\p{L}\p{M}])(eu|ele|ela|eles|elas|nós|você|vocês)\s+\1(?![\p{L}\p{M}])/iu;

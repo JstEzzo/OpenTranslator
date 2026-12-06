@@ -264,6 +264,11 @@ async function translateBingSingle(text, sl, tl) {
   return parts.join("");
 }
 
+function bingRejected(detail) {
+  return Object.assign(new Error(`Bing recusou o pedido (${detail}); o serviço gratuito não aceitou a requisição.`),
+    { code: "PROVIDER_REQUEST_REJECTED", provider: "bing" });
+}
+
 async function translateBingSingleRaw(text, sl, tl) {
   if (!text || text.trim().length < 2) return text;
   try {
@@ -309,12 +314,16 @@ async function translateBingSingleRaw(text, sl, tl) {
             : classified.message));
         throw new Error(`HTTP ${r.status}`);
       }
+      if (r.status === 401 || r.status === 403) throw bingRejected(`HTTP ${r.status}`);
       if (r.status !== 200) {
         throw new Error(`HTTP ${r.status}`);
       }
       return r.body;
     });
     const j = JSON.parse(raw);
+    // Audit 2026-12-06: Bing answers a request it will not serve with HTTP
+    // 200 and {"statusCode":400}. That is not an unchanged translation.
+    if (j && !Array.isArray(j) && Number(j.statusCode) >= 400) throw bingRejected(`statusCode ${j.statusCode}`);
     if (Array.isArray(j) && j[0] && j[0].translations && j[0].translations[0]) {
       const tr = j[0].translations[0].text;
       return typeof tr === "string" ? tr : (tr && typeof tr.toString === "function" ? tr.toString() : text);
@@ -323,6 +332,7 @@ async function translateBingSingleRaw(text, sl, tl) {
     if (typeof j === "string") return j;
     return text;
   } catch (e) {
+    if (e.code === "PROVIDER_REQUEST_REJECTED") throw e;
     // P-008 — o `catch` NÃO pode banir o Bing por 10 minutos. JSON malformado
     // e erro de socket caem aqui: banir o provedor por 10min por um erro de
     // parsing é untrue. Um status já CLASSIFICADO acima (429/302/411) tem o
@@ -351,7 +361,15 @@ async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, opt
     if (results.rateLimited) return;
     if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled = true; return; }
     if (blocked()) { results.rateLimited = true; return; }
-    const translated = await translateBingSingle(clean, sl, tl);
+    if (results.requestRejected) return;
+    let translated;
+    try {
+      translated = await translateBingSingle(clean, sl, tl);
+    } catch (error) {
+      if (error.code !== "PROVIDER_REQUEST_REJECTED") throw error;
+      results.requestRejected = error;
+      return;
+    }
     if (blocked()) { results.rateLimited = true; return; }
     if (typeof translated !== "string" || !translated.trim()) return;
     if (translated.trim() === clean.trim()) { results.unchangedIds.push(...related.map(row => row.id)); return; }
@@ -363,6 +381,9 @@ async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, opt
     }
   });
   if (results.cancelled) throw Object.assign(new Error("Translation cancelled during shutdown"), { code: "TRANSLATION_CANCELLED" });
+  // Every request would be refused the same way: say so instead of reporting
+  // the texts as unchanged.
+  if (results.requestRejected) throw results.requestRejected;
   if (results.rateLimited) {
     results.rateLimitError = "Bing bloqueou as requisições";
     results.cooldownUntil = engineBans["bing"] ? new Date(engineBans["bing"]).toISOString() : undefined;
@@ -371,10 +392,54 @@ async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, opt
 }
 
 // "multi": Google, Bing and Papago take turns; see providerRotation.js.
+// Audit 2026-12-06: an answer that fails the quality checks is not a
+// translation. It is removed before the rotation counts it, so the next
+// service tries the text instead of it being rejected after the job.
+function dropRejectedAnswers(outcome, rows, tl, provider, tally) {
+  if (!(outcome instanceof Map)) return outcome;
+  const protector = new CodeProtector();
+  const byId = new Map(rows.map(row => [row.id, row]));
+  for (const [id, value] of [...outcome]) {
+    const row = byId.get(id);
+    if (!row || typeof value !== "string") continue;
+    const source = row.clean || row.original || "";
+    const restored = protector.restore(value, row.tokens);
+    const corrected = TranslationQuality.normalize(source, restored.restoredText, tl);
+    const issues = restored.valid ? TranslationQuality.inspect(source, corrected, tl).issues : ["MISSING_PROTECTED_TOKEN"];
+    if (!issues.length) continue;
+    outcome.delete(id);
+    const counts = tally.get(provider) || new Map();
+    for (const issue of issues) counts.set(issue, (counts.get(issue) || 0) + 1);
+    counts.set("", (counts.get("") || 0) + 1);
+    tally.set(provider, counts);
+  }
+  return outcome;
+}
+
+function logRejectedAnswers(tally) {
+  if (!tally.size || !global.log) return;
+  const names = { google: "Google", bing: "Bing", papago: "Papago" };
+  const parts = [...tally].map(([provider, counts]) => {
+    const issues = [...counts].filter(([issue]) => issue).map(([issue, n]) => `${issue} ${n}`).join(", ");
+    return `${names[provider] || provider} ${counts.get("")} (${issues})`;
+  });
+  global.log("warn", `[Revezamento] Respostas recusadas pela checagem de qualidade e enviadas a outro serviço: ${parts.join("; ")}.`);
+}
+
 async function translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated, options = {}) {
+  const tally = new Map();
+  try {
+    return await translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslated, options, tally);
+  } finally {
+    logRejectedAnswers(tally);
+  }
+}
+
+async function translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslated, options, tally) {
   return require("./providerRotation").translateRotating(texts,
     (rows, provider) => translateBatchUnchecked(rows, sl, tl, provider, glossary, onBatchTranslated,
-      { ...options, allowProviderFallback: false, rotationPart: true }),
+      { ...options, allowProviderFallback: false, rotationPart: true })
+      .then(outcome => dropRejectedAnswers(outcome, rows, tl, provider, tally)),
     {
       providers: options.rotationProviders,
       maxWaitMs: options.rotationMaxWaitMs,
