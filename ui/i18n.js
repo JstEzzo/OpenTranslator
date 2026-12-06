@@ -714,6 +714,11 @@
     "Enter the coordinates in pixels.": "Informe as coordenadas em pixels.",
     "PNG exported to your downloads.": "PNG exportado para os downloads.",
     "Check and approve the preview before applying it.": "Confira e aprove a prévia antes de aplicar.",
+    "Looking for the dropped game...": "Procurando o jogo que você soltou...",
+    "Could not find where the dropped game is. Click Add game and enter its path. Name:": "Não achei onde está o jogo que você soltou. Clique em Adicionar jogo e informe o caminho. Nome:",
+    "Found the game folder but not which file starts the game. Click Add game and choose it. Folder:": "Achei a pasta do jogo, mas não qual arquivo abre o jogo. Clique em Adicionar jogo e escolha. Pasta:",
+    "This file does not start a game (.exe, .lnk, .bat, .cmd, .html, .json). File:": "Este arquivo não abre um jogo (.exe, .lnk, .bat, .cmd, .html, .json). Arquivo:",
+    "Game added:": "Jogo adicionado:",
   };
 
   const own = Object.prototype.hasOwnProperty;

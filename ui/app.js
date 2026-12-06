@@ -1479,6 +1479,13 @@
       let exePath = "",
         fileSize = 0,
         fileMtime = 0;
+      // Audit 2026-12-06: a dropped game folder was ignored without a word.
+      let entry = null;
+      try { entry = e.dataTransfer.items?.[0]?.webkitGetAsEntry?.() || null; } catch (_) { entry = null; }
+      if (entry && entry.isDirectory) {
+        addGameFromFolder(entry.name);
+        return;
+      }
       for (const f of e.dataTransfer.files) {
         exePath = f.path || f.name;
         fileSize = f.size || 0;
@@ -1505,6 +1512,8 @@
       const exeLower = exePath.toLowerCase();
       if (validExts.some((ext) => exeLower.endsWith(ext)))
         addGameFromExe(exePath, fileSize, fileMtime);
+      else if (exePath)
+        showToast("This file does not start a game (.exe, .lnk, .bat, .cmd, .html, .json). File: " + basename(exePath), "warning");
     });
     dropZone.addEventListener("click", () => {
       const inp = document.createElement("input");
@@ -1520,9 +1529,23 @@
     });
   }
 
+  async function addGameFromFolder(folderName) {
+    showToast("Looking for the dropped game...", "info");
+    let found = null;
+    try { found = await rpc("findGame", { name: folderName, isFolder: true }); }
+    catch (e) { console.warn(`app.js: ${e.message}`); }
+    if (found && found.exePath) return addGameFromExe(found.exePath, 0, 0);
+    if (found && found.gameDir) {
+      showToast("Found the game folder but not which file starts the game. Click Add game and choose it. Folder: " + found.gameDir, "warning");
+    } else {
+      showToast("Could not find where the dropped game is. Click Add game and enter its path. Name: " + folderName, "warning");
+    }
+  }
+
   async function addGameFromExe(exePath, fileSize, fileMtime) {
     let isFullPath = exePath.includes("\\") || exePath.includes("/");
     if (!isFullPath) {
+      showToast("Looking for the dropped game...", "info");
       try {
         const found = await rpc("findGame", {
           name: exePath,
@@ -1534,6 +1557,12 @@
           isFullPath = true;
         }
       } catch (e) { console.warn(`app.js: ${e.message}`); }
+      if (!isFullPath) {
+        // No game entry without a path: open Add game so it can be typed in.
+        showToast("Could not find where the dropped game is. Click Add game and enter its path. Name: " + exePath, "warning");
+        openEdit(null);
+        return;
+      }
     }
     if (isFullPath && exePath.toLowerCase().endsWith(".lnk")) {
       try {
@@ -1566,12 +1595,8 @@
     });
     renderGames();
     updSB();
-    if (!isFullPath) {
-      log("warn", "Could not find game path - click Edit to type it");
-      setTimeout(() => openEdit(key), 100);
-    } else {
-      log("success", "Added: " + name + " (" + eng + ")");
-    }
+    log("success", "Added: " + name + " (" + eng + ")");
+    showToast("Game added: " + name, "success");
   }
 
   let currentTab = "gl";
