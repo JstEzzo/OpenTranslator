@@ -13,7 +13,7 @@
  *
  * Uso:
  *   node tests/index.js              # todas as suítes
- *   node tests/index.js --security   # só um grupo (security|unit|integration)
+ *   node tests/index.js --security   # só um grupo (security|unit|integration|regression)
  *   node tests/index.js --bail       # para na primeira falha
  */
 
@@ -55,7 +55,7 @@ const SUITES = [
   { group:'unit',name:'wolfRecoveryIntegrity',file:'tests/unit/wolfRecoveryIntegrity.test.js',desc:'Recovery failures preserve backup sessions and explicit session identity' },
   { group:'unit',name:'stagingAuditSafety',file:'tests/unit/stagingAuditSafety.test.js',desc:'Reject root, sibling-prefix, traversal and recursively nested staging operations' },
   { group:'unit', name:'pixelGameProject', file:'tests/unit/pixelGameProject.test.js', desc:'Native Pixel Game Maker text tables, reversible envelopes, stale-source protection and backup restoration' },
-  { group:'unit', name:'runtimeCapabilityEvidence', file:'tests/unit/runtimeCapabilityEvidence.test.js', desc:'Mono presence is unverified, IL2CPP stays distinct, nested Unreal localization is discovered' },
+  { group:'unit', name:'runtimeCapabilityEvidence', file:'tests/unit/runtimeCapabilityEvidence.test.js', desc:'Nested Unreal localization is discovered' },
   { group:'unit', name:'structuredWebLocalization', file:'tests/unit/structuredWebLocalization.test.js', desc:'Construct in-place loaded tables, GDevelop globals/data.json, stale-source checks and verified restoration' },
   { group:'unit', name:'cocosSerializedLabels', file:'tests/unit/cocosSerializedLabels.test.js', desc:'Typed packed label fields, reversible encoding and preservation of references and non-text data' },
   { group:'unit', name:'cocosCompiledLocalization', file:'tests/unit/cocosCompiledLocalization.test.js', desc:'Compiled Cocos language maps, duplicate IDs, active language columns, verified backup and stale-source refusal' },
@@ -145,18 +145,6 @@ const SUITES = [
     name: 'applyVerification',
     file: 'tests/unit/applyVerification.test.js',
     desc: 'Verificação pós-aplicação relendo o disco',
-  },
-  {
-    group: 'unit',
-    name: 'providerContract',
-    file: 'tests/unit/providerContract.test.js',
-    desc: 'Contrato de TranslationResult e cadeia de provedores',
-  },
-  {
-    group: 'unit',
-    name: 'providerFalseSuccess',
-    file: 'tests/unit/providerFalseSuccess.test.js',
-    desc: 'Returns falsos fora do registry (translationProvider, fastTextPipeline)',
   },
   {
     group: 'unit',
@@ -275,14 +263,159 @@ const SUITES = [
   { group: 'unit', name: 'adapterBackupGate', file: 'tests/unit/adapterBackupGate.test.js', desc: 'Adapters stop on a failed backup and roll back only the named job session' },
   { group: 'unit', name: 'textReplacementSafety', file: 'tests/unit/textReplacementSafety.test.js', desc: 'Translations are written literally; Cocos plist/strings values are decoded and re-encoded symmetrically' },
   { group: 'unit', name: 'providerRequestSize', file: 'tests/unit/providerRequestSize.test.js', desc: 'Google POST batches report their real size to the gateway spacing' },
+  { group: 'unit', name: 'rpcPartialRestore', file: 'tests/unit/rpcPartialRestore.test.js', desc: "A failed second file in an RPC restore reports restored files, failed files and the kept session; no legacy retry" },
+  { group: 'unit', name: 'backupSessionOrder', file: 'tests/unit/backupSessionOrder.test.js', desc: "Newest backup session by creation metadata, exact restore by id, ambiguity lists candidates; SHA-256 checked" },
+  { group: 'unit', name: 'gameMutationLockRecovery', file: 'tests/unit/gameMutationLockRecovery.test.js', desc: "Game lock: live holder, crash, reused PID, unreadable lock, foreign release and two racing recoveries" },
+  { group: 'unit', name: 'partialWriteReport', file: 'tests/unit/partialWriteReport.test.js', desc: "GameMaker/Unreal second-write failure lists changed and failed files; .ini lines keep CRLF; pipeline rolls back" },
+  { group: 'unit', name: 'electronExtractNoWrite', file: 'tests/unit/electronExtractNoWrite.test.js', desc: "Electron extract and dry run never write into the game, packed or unpacked; temp folder cleaned" },
+  { group: 'unit', name: 'txBackupRecovery', file: 'tests/unit/txBackupRecovery.test.js', desc: "Transaction copy recorded in the journal, crash between two writes recovered by a new process, copy kept until proven redundant" },
+  { group: 'unit', name: 'providerClassifierStatus', file: 'tests/unit/providerClassifierStatus.test.js', desc: "Classifier reads the structured HTTP status first; timeouts of 15000/25000/4010 ms are network errors, 401/403/429 Retry-After/500/dropped connection" },
+  { group: 'unit', name: 'anthropicProviderConfig', file: 'tests/unit/anthropicProviderConfig.test.js', desc: "Anthropic default model, request without temperature, text after a thinking block, missing-key message before any request" },
+  { group: 'unit', name: 'providerPauseResume', file: 'tests/unit/providerPauseResume.test.js', desc: "Rotation tells a short pause from a long one and from a provider unavailable for the job, keeps cancellation and reports the resume time (simulated clock)" },
+  { group: 'unit', name: 'deleteGameCacheScope', file: 'tests/unit/deleteGameCacheScope.test.js', desc: "Deleting one game's cache keeps the caches shared by every game" },
+  { group: 'unit', name: 'endToEndFlows', file: 'tests/unit/endToEndFlows.test.js', desc: 'CLI and RPC on a synthetic MZ copy: run, repeated run, backup failure, second-write error without leftovers, rollback to the original bytes' },
+  { group: 'unit', name: 'startupRecovery', file: 'tests/unit/startupRecovery.test.js', desc: 'Write cut by a crash undone at startup and before a new write, only under the game lock; busy and unreachable games left for later' },
+  { group: 'unit', name: 'loggerRepeats', file: 'tests/unit/loggerRepeats.test.js', desc: 'The log file counts consecutive repeats it did not write instead of dropping them' },
+  { group: 'unit', name: 'markerHealing', file: 'tests/unit/markerHealing.test.js', desc: 'Markers a translator slightly changed are put back when the match is unambiguous' },
+  { group: 'unit', name: 'jobFinishMessage', file: 'tests/unit/jobFinishMessage.test.js', desc: 'Every finished job is told on screen with texts written and pending; the job keeps the pending count' },
+  { group: 'unit', name: 'rpgMakerAppliedSessions', file: 'tests/unit/rpgMakerAppliedSessions.test.js', desc: 'A re-run recognises texts applied by every backup session, even one without System.json' },
+  { group: 'unit', name: 'dropGameLookup', file: 'tests/unit/dropGameLookup.test.js', desc: 'A dropped game, shortcut or folder is found where it was dragged from; an unclear folder is not guessed' },
+  { group: 'unit', name: 'targetLanguageScreen', file: 'tests/unit/targetLanguageScreen.test.js', desc: 'Punctuation-only texts and prose already in the target language are not sent to services nor left pending' },
+  { group: 'unit', name: 'cliAppMode', file: 'tests/unit/cliAppMode.test.js', desc: 'CLI translate runs inside the open app with its options and masks game text in what it shows' },
+  { group: 'unit', name: 'rotationQualityFallback', file: 'tests/unit/rotationQualityFallback.test.js', desc: 'Rotation sends a quality-rejected answer to the next service; a refused Bing request drops Bing; repeated Japanese sentences and doubled onomatopoeia are not loops' },
+  { group: 'unit', name: 'renpyPercentEscaping', file: 'tests/unit/renpyPercentEscaping.test.js', desc: "Ren'Py %, %%, interpolation and %s survive extraction, tl generation and re-reading (synthetic project)" },
+  { group: 'unit', name: 'runnerRegistry', file: 'tests/unit/runnerRegistry.test.js', desc: 'Runner refuses forgotten test files, duplicate suites and exclusions without reason or command' },
+  { group: 'unit', name: 'engineDetectionEvidence', file: 'tests/unit/engineDetectionEvidence.test.js', desc: 'Engine folder alone is not Unreal, exe plus _Data needs a Unity marker, unreadable folders are skipped, evidence is named' },
+  { group: 'unit', name: 'pipelineOutcome', file: 'tests/unit/pipelineOutcome.test.js', desc: 'Zero texts, already translated, engine without adapter and applied are distinct in run, dryRun, CLI JSON, exit code, certificate and UI' },
+  { group: 'unit', name: 'textToGame', file: 'tests/unit/textToGame.test.js', desc: 'fixTranslation keeps file names and versions; glossary whole words, longest first, never in markers; one marker grammar; identical codes counted; glossary-scoped memory and visible SQLite failure' },
+  // Audit 2026-12-06 (A-17): older suites without the pass=/fail= summary.
+  // format 'exit' = exit code 0 and no FAIL/✗/❌ line; checks are counted
+  // from ok/✓/✔/[PASS] lines.
+  { group: 'regression', name: 'adaptive_concurrency', file: 'tests/regression/adaptive_concurrency.test.js', format: 'exit', desc: "Adaptive concurrency shrinks and recovers worker counts" },
+  { group: 'regression', name: 'circuit_breaker_100_workers', file: 'tests/regression/circuit_breaker_100_workers.test.js', format: 'exit', desc: "Shared circuit breaker under 100 concurrent workers" },
+  { group: 'regression', name: 'completion_state', file: 'tests/regression/completion_state.test.js', format: 'exit', desc: "Completion state transitions of translation jobs" },
+  { group: 'regression', name: 'engine_detection', file: 'tests/regression/engine_detection.test.js', format: 'exit', desc: "Engine detection on synthetic folders" },
+  { group: 'regression', name: 'engine_diagnostic_routing', file: 'tests/regression/engine_diagnostic_routing.test.js', format: 'exit', desc: "Diagnostics route to the detected engine" },
+  { group: 'regression', name: 'engine_launch_routing', file: 'tests/regression/engine_launch_routing.test.js', format: 'exit', desc: "Launch routing per engine" },
+  { group: 'regression', name: 'engine_routing_all_engines', file: 'tests/regression/engine_routing_all_engines.test.js', format: 'exit', desc: "Every engine id routes to an adapter" },
+  { group: 'regression', name: 'job_persistence_117k_realistic', file: 'tests/regression/job_persistence_117k_realistic.test.js', format: 'exit', desc: "Job persistence with a large synthetic job" },
+  { group: 'regression', name: 'log_deduplication', file: 'tests/regression/log_deduplication.test.js', format: 'exit', desc: "Repeated log lines are deduplicated" },
+  { group: 'regression', name: 'placeholder_preservation', file: 'tests/regression/placeholder_preservation.test.js', format: 'exit', desc: "Placeholders survive protect/restore" },
+  { group: 'regression', name: 'plugin_safe_patch', file: 'tests/regression/plugin_safe_patch.test.js', format: 'exit', desc: "Plugin safe patch and negative cases" },
+  { group: 'regression', name: 'plugin_string_extraction', file: 'tests/regression/plugin_string_extraction.test.js', format: 'exit', desc: "Plugin string extraction" },
+  { group: 'regression', name: 'plugin_syntax_validation', file: 'tests/regression/plugin_syntax_validation.test.js', format: 'exit', desc: "Plugin syntax validation after patching" },
+  { group: 'regression', name: 'provider_bypass_prevention', file: 'tests/regression/provider_bypass_prevention.test.js', format: 'exit', desc: "Provider calls cannot bypass the gateway" },
+  { group: 'regression', name: 'provider_circuit_half_open', file: 'tests/regression/provider_circuit_half_open.test.js', format: 'exit', desc: "Provider circuit half-open and backoff" },
+  { group: 'regression', name: 'provider_error_classifier', file: 'tests/regression/provider_error_classifier.test.js', format: 'exit', desc: "Provider error classification" },
+  { group: 'regression', name: 'provider_failover', file: 'tests/regression/provider_failover.test.js', format: 'exit', desc: "Provider failover" },
+  { group: 'regression', name: 'provider_failover_strict', file: 'tests/regression/provider_failover_strict.test.js', format: 'exit', desc: "Strict provider failover" },
+  { group: 'regression', name: 'provider_health', file: 'tests/regression/provider_health.test.js', format: 'exit', desc: "Provider health schema and telemetry" },
+  { group: 'regression', name: 'provider_rate_limit_storm', file: 'tests/regression/provider_rate_limit_storm.test.js', format: 'exit', desc: "Rate-limit storm blocked by the shared breaker" },
+  { group: 'regression', name: 'provider_resume', file: 'tests/regression/provider_resume.test.js', format: 'exit', desc: "Provider resume after a pause" },
+  { group: 'regression', name: 'rate_limit', file: 'tests/regression/rate_limit.test.js', format: 'exit', desc: "Rate limiting" },
+  { group: 'regression', name: 'translation_accounting', file: 'tests/regression/translation_accounting.test.js', format: 'exit', desc: "Translation accounting" },
+  { group: 'regression', name: 'translation_accounting_realistic', file: 'tests/regression/translation_accounting_realistic.test.js', format: 'exit', desc: "Translation accounting on a realistic synthetic job" },
+  { group: 'regression', name: 'translation_resume', file: 'tests/regression/translation_resume.test.js', format: 'exit', desc: "Translation resume" },
+  { group: 'regression', name: 'translation_speed', file: 'tests/regression/translation_speed.test.js', format: 'exit', desc: "Translation speed bookkeeping" },
+  { group: 'regression', name: 'unit_of_count_consistency', file: 'tests/regression/unit_of_count_consistency.test.js', format: 'exit', desc: "Counting units agree across reports" },
+  { group: 'regression', name: 'unity_code_protector', file: 'tests/regression/unity_code_protector.test.js', format: 'exit', desc: "Unity markup protection" },
+  { group: 'regression', name: 'renpy_variable_healing', file: 'tests/renpy_variable_healing.test.js', format: 'exit', desc: "Ren'Py variable healing during injection" },
+  { group: 'regression', name: 'text_chunking_and_provider_resilience', file: 'tests/test_text_chunking_and_provider_resilience.test.js', format: 'exit', desc: "Text chunking and provider resilience" },
+  { group: 'unit', name: 'renpy_extractor', file: 'tests/unit/renpy/extractor.test.js', format: 'exit', desc: "Ren'Py extractor" },
+  { group: 'unit', name: 'renpy_heal_variables', file: 'tests/unit/renpy/heal_variables.test.js', format: 'exit', desc: "Ren'Py heal variables" },
+  { group: 'unit', name: 'renpy_injector', file: 'tests/unit/renpy/injector.test.js', format: 'exit', desc: "Ren'Py injector" },
+  { group: 'unit', name: 'renpy_runtime', file: 'tests/unit/renpy/runtime.test.js', format: 'exit', desc: "Ren'Py runtime" },
+  { group: 'unit', name: 'renpy_translator', file: 'tests/unit/renpy/translator.test.js', format: 'exit', desc: "Ren'Py translator" },
 ];
+
+// Audit 2026-12-06 (A-17): every *.test.js under tests/ is either registered
+// above or listed here with the reason and the command to run it by hand.
+// The runner refuses to start when a file is in neither list, or a suite is
+// registered twice.
+const EXCLUDED = [
+  { file: 'tests/regression/cancellation_safety.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/cancellation_safety.test.js' },
+  { file: 'tests/regression/generalization.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/generalization.test.js' },
+  { file: 'tests/regression/godot_real_pipeline.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/godot_real_pipeline.test.js' },
+  { file: 'tests/regression/multi_engine_isolation.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/multi_engine_isolation.test.js' },
+  { file: 'tests/regression/plugin_runtime_translation.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/plugin_runtime_translation.test.js' },
+  { file: 'tests/regression/plugin_safe_patcher_integration.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/plugin_safe_patcher_integration.test.js' },
+  { file: 'tests/regression/real_game_launch_smoke.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/real_game_launch_smoke.test.js' },
+  { file: 'tests/regression/rgss_real_pipeline.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/rgss_real_pipeline.test.js' },
+  { file: 'tests/regression/unity_managed_and_rgss3a.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/unity_managed_and_rgss3a.test.js' },
+  { file: 'tests/regression/unity_real_pipeline.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/unity_real_pipeline.test.js' },
+  { file: 'tests/regression/wolf_real_pipeline.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/wolf_real_pipeline.test.js' },
+  { file: 'tests/mv_full_regression.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/mv_full_regression.test.js' },
+  { file: 'tests/test_renpy_coverage_generalization.test.js', reason: "needs a real game from the local lab (OPENTRANSLATOR_LAB or Desktop/Nova pasta); never run against original games",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/test_renpy_coverage_generalization.test.js' },
+  { file: 'tests/regression/bugs_regression.test.js', reason: "stale: reads tests/engines/renpy/runtime/renpyRuntime.js, which no longer exists (fails at HEAD 7c78f88 too)",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/bugs_regression.test.js' },
+  { file: 'tests/regression/comprehensive_platform_audit.test.js', reason: "stale: expects 14 adapters (15 registered) and an older diagnose() shape (fails at HEAD 7c78f88 too)",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/comprehensive_platform_audit.test.js' },
+  { file: 'tests/regression/engine_adapter_contract.test.js', reason: "stale: expects exactly 14 registered adapters (fails at HEAD 7c78f88 too)",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/engine_adapter_contract.test.js' },
+  { file: 'tests/regression/plugin_rollback.test.js', reason: "fails at HEAD 7c78f88 too: patched plugin hash expectation; under investigation, see docs/auditoria/achados.md A-17",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/regression/plugin_rollback.test.js' },
+  { file: 'tests/test_coverage_guarantor_and_cache_integrity.test.js', reason: "fails at HEAD 7c78f88 too: \"Fallback mock deve suceder\"; under investigation, see A-17",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/test_coverage_guarantor_and_cache_integrity.test.js' },
+  { file: 'tests/test_translation_completeness_and_certificates.test.js', reason: "fails at HEAD 7c78f88 too: certificate cases A-C now report FAILED_APPLICATION; under investigation, see A-17",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/test_translation_completeness_and_certificates.test.js' },
+  { file: 'tests/unit/renpy/validator.test.js', reason: "fails at HEAD 7c78f88 too: bracket error not reported; under investigation, see A-17",
+    command: 'bin/node.exe --require ./tests/stateBootstrap.js tests/unit/renpy/validator.test.js' },
+];
+
+function walkTests(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'node_modules' || entry.name === 'fixtures' ? [] : walkTests(full);
+    return entry.name.endsWith('.test.js') ? [full] : [];
+  });
+}
+
+/** Problems in the registry: forgotten files, duplicates, stale entries. */
+function registryProblems(root = ROOT, suites = SUITES, excluded = EXCLUDED) {
+  const norm = file => path.relative(root, path.resolve(root, file)).split(path.sep).join('/');
+  const problems = [];
+  const seen = (list, key, label) => {
+    const counts = new Map();
+    for (const item of list) counts.set(key(item), (counts.get(key(item)) || 0) + 1);
+    for (const [value, count] of counts) if (count > 1) problems.push(`${label} registered ${count} times: ${value}`);
+  };
+  seen(suites, s => norm(s.file), 'suite file');
+  seen(suites, s => s.name, 'suite name');
+  seen(excluded, e => norm(e.file), 'excluded file');
+  const registered = new Set(suites.map(s => norm(s.file)));
+  const skipped = new Set(excluded.map(e => norm(e.file)));
+  for (const file of registered) if (skipped.has(file)) problems.push('registered and excluded at once: ' + file);
+  for (const e of excluded) {
+    if (!e.reason || !e.command) problems.push('exclusion without reason or command: ' + norm(e.file));
+    if (!fs.existsSync(path.resolve(root, e.file))) problems.push('excluded file no longer exists: ' + norm(e.file));
+  }
+  const testsDir = path.join(root, 'tests');
+  for (const full of fs.existsSync(testsDir) ? walkTests(testsDir) : []) {
+    const file = norm(full);
+    if (!registered.has(file) && !skipped.has(file)) problems.push('test file not registered or excluded: ' + file);
+  }
+  return problems;
+}
 
 function parseArgs(args = process.argv.slice(2)) {
   const groups = [];
   let bail = false;
   for (const a of args) {
     if (a === '--bail') bail = true;
-    else if (['--security', '--unit', '--integration'].includes(a)) groups.push(a.slice(2));
+    else if (['--security', '--unit', '--integration', '--regression'].includes(a)) groups.push(a.slice(2));
     else throw new Error(`Argumento desconhecido: ${a}`);
   }
   return { groups, bail };
@@ -307,6 +440,12 @@ function runSuite(suite) {
     windowsHide: true,
   });
   const output = `${res.stdout || ''}${res.stderr || ''}`;
+  if (suite.format === 'exit') {
+    const failed = /^\s*(?:FAIL\b|✗|❌)|\[FAIL\]/m.test(output);
+    const checks = (output.match(/^\s*(?:✓|✔|ok\b|\[PASS\])/gm) || []).length;
+    if (res.error || res.status !== 0 || failed) return { pass: 0, fail: 1, output, crashed: true };
+    return { pass: Math.max(checks, 1), fail: 0, output };
+  }
   const summaries = [...output.matchAll(/^.*?\bpass=(\d+)\s+fail=(\d+)\s*$/gm)];
   const m = summaries[summaries.length - 1];
   if (res.error || res.status !== 0 || !m ||
@@ -318,6 +457,12 @@ function runSuite(suite) {
 
 function main() {
   const { groups, bail } = parseArgs();
+  const problems = registryProblems();
+  if (problems.length) {
+    console.error('REGISTRO DE TESTES INCONSISTENTE:');
+    for (const problem of problems) console.error('  - ' + problem);
+    process.exit(2);
+  }
   const selected = groups.length
     ? SUITES.filter((s) => groups.includes(s.group))
     : SUITES;
@@ -389,4 +534,4 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { parseArgs, runSuite, SUITES };
+module.exports = { parseArgs, runSuite, registryProblems, SUITES, EXCLUDED };

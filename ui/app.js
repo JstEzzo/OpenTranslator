@@ -338,6 +338,8 @@
     if (llmArea) llmArea.style.display = engine === "llm" ? "flex" : "none";
     if (deeplArea)
       deeplArea.style.display = engine === "deepl" ? "flex" : "none";
+    const bingArea = $("bingConfigArea");
+    if (bingArea) bingArea.style.display = engine === "multi" || engine === "bing" ? "flex" : "none";
   }
 
   // ==================== CONFIG ====================
@@ -366,6 +368,8 @@
       $("cfgDeeplApiKey").value = S.cfg.deeplApiKey || "";
     if ($("cfgDeeplUseFree"))
       $("cfgDeeplUseFree").checked = S.cfg.deeplUseFreeApi !== false;
+    if ($("cfgBingApiKey")) $("cfgBingApiKey").value = S.cfg.bingApiKey || "";
+    if ($("cfgBingRegion")) $("cfgBingRegion").value = S.cfg.bingRegion || "";
 
     updateEngineVisibility();
 
@@ -394,6 +398,8 @@
     if ($("cfgDeeplApiKey")) S.cfg.deeplApiKey = $("cfgDeeplApiKey").value;
     if ($("cfgDeeplUseFree"))
       S.cfg.deeplUseFreeApi = $("cfgDeeplUseFree").checked;
+    if ($("cfgBingApiKey")) S.cfg.bingApiKey = $("cfgBingApiKey").value.trim();
+    if ($("cfgBingRegion")) S.cfg.bingRegion = $("cfgBingRegion").value.trim();
 
     // Save theme settings
     if (!S.cfg.theme) S.cfg.theme = {};
@@ -666,6 +672,7 @@
       jobProviderHint: "Change it in Settings.",
       jobTranslateImages: "Translate images automatically",
       jobAllowPartial: "Apply validated texts even when some are pending (pending texts stay in the original language)",
+      jobAllowGeneric: "Use the generic text scan when this engine has no adapter (loose .txt and .json files only)",
       jobPauseImages: "Pause image step after the current batch",
       jobPauseImagesHint: "Stops the image translation queue after the batch in progress; text translation continues.",
       configSavedMsg: "Config saved successfully!",
@@ -996,6 +1003,16 @@
       document.head.appendChild(layout);
     }
     applyTheme();
+    // Audit 2026-12-06 (A-30): tell the user when a write cut by a crash was
+    // undone at startup, or could not be undone.
+    rpc("getStartupRecovery").then((r) => {
+      if (!r) return;
+      if (r.notRecovered > 0 || r.corrupt > 0) {
+        showToast(t("An interrupted write could not be undone. See the log before translating that game again."), "error");
+      } else if (r.recovered > 0) {
+        showToast(t("An interrupted write was undone: the game files are back to their originals."), "success");
+      }
+    }).catch(() => {});
 
     const langOpts = Object.keys(LANGS)
       .map(
@@ -1129,6 +1146,12 @@
             <div id="deeplConfigArea" style="display:none;flex-direction:column;gap:6px;margin-top:8px;padding:8px;background:var(--bg2);border:1px dashed var(--bd);border-radius:4px">
               <div class="ci"><label>DeepL API Key</label><input id="cfgDeeplApiKey" type="password" placeholder="API key DeepL" style="width:120px;padding:2px 4px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px"></div>
               <div class="ci" style="justify-content:space-between;align-items:center"><label>Use the free API</label><input id="cfgDeeplUseFree" type="checkbox" checked style="margin:0"></div>
+            </div>
+            <!-- Audit 2026-12-06: Bing through the official Microsoft Translator API -->
+            <div id="bingConfigArea" style="display:none;flex-direction:column;gap:6px;margin-top:8px;padding:8px;background:var(--bg2);border:1px dashed var(--bd);border-radius:4px">
+              <div class="ci"><label>Microsoft Translator key (Bing)</label><input id="cfgBingApiKey" type="password" placeholder="Azure AI Translator key" style="width:120px;padding:2px 4px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px"></div>
+              <div class="ci"><label>Key region</label><input id="cfgBingRegion" type="text" placeholder="e.g. brazilsouth" style="width:120px;padding:2px 4px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px"></div>
+              <div class="ci" style="font-size:10px;opacity:.8">Without a key, Bing's free page refuses requests and Bing is left out.</div>
             </div>
             <div class="ci">
               <label>${t("wordWrapLimit")}</label>
@@ -1456,6 +1479,13 @@
       let exePath = "",
         fileSize = 0,
         fileMtime = 0;
+      // Audit 2026-12-06: a dropped game folder was ignored without a word.
+      let entry = null;
+      try { entry = e.dataTransfer.items?.[0]?.webkitGetAsEntry?.() || null; } catch (_) { entry = null; }
+      if (entry && entry.isDirectory) {
+        addGameFromFolder(entry.name);
+        return;
+      }
       for (const f of e.dataTransfer.files) {
         exePath = f.path || f.name;
         fileSize = f.size || 0;
@@ -1482,6 +1512,8 @@
       const exeLower = exePath.toLowerCase();
       if (validExts.some((ext) => exeLower.endsWith(ext)))
         addGameFromExe(exePath, fileSize, fileMtime);
+      else if (exePath)
+        showToast("This file does not start a game (.exe, .lnk, .bat, .cmd, .html, .json). File: " + basename(exePath), "warning");
     });
     dropZone.addEventListener("click", () => {
       const inp = document.createElement("input");
@@ -1497,9 +1529,23 @@
     });
   }
 
+  async function addGameFromFolder(folderName) {
+    showToast("Looking for the dropped game...", "info");
+    let found = null;
+    try { found = await rpc("findGame", { name: folderName, isFolder: true }); }
+    catch (e) { console.warn(`app.js: ${e.message}`); }
+    if (found && found.exePath) return addGameFromExe(found.exePath, 0, 0);
+    if (found && found.gameDir) {
+      showToast("Found the game folder but not which file starts the game. Click Add game and choose it. Folder: " + found.gameDir, "warning");
+    } else {
+      showToast("Could not find where the dropped game is. Click Add game and enter its path. Name: " + folderName, "warning");
+    }
+  }
+
   async function addGameFromExe(exePath, fileSize, fileMtime) {
     let isFullPath = exePath.includes("\\") || exePath.includes("/");
     if (!isFullPath) {
+      showToast("Looking for the dropped game...", "info");
       try {
         const found = await rpc("findGame", {
           name: exePath,
@@ -1511,6 +1557,12 @@
           isFullPath = true;
         }
       } catch (e) { console.warn(`app.js: ${e.message}`); }
+      if (!isFullPath) {
+        // No game entry without a path: open Add game so it can be typed in.
+        showToast("Could not find where the dropped game is. Click Add game and enter its path. Name: " + exePath, "warning");
+        openEdit(null);
+        return;
+      }
     }
     if (isFullPath && exePath.toLowerCase().endsWith(".lnk")) {
       try {
@@ -1543,12 +1595,8 @@
     });
     renderGames();
     updSB();
-    if (!isFullPath) {
-      log("warn", "Could not find game path - click Edit to type it");
-      setTimeout(() => openEdit(key), 100);
-    } else {
-      log("success", "Added: " + name + " (" + eng + ")");
-    }
+    log("success", "Added: " + name + " (" + eng + ")");
+    showToast("Game added: " + name, "success");
   }
 
   let currentTab = "gl";
@@ -1730,6 +1778,63 @@
     updSB();
   }
 
+  // Audit 2026-12-06: translation jobs this page follows, by game. Following
+  // a job outlives the game window, so closing and reopening it shows the
+  // progress again instead of losing it while the job keeps running.
+  const followedJobs = new Map();
+  // Jobs whose end was already told, so the window and the watcher below do
+  // not both announce the same job.
+  const announcedJobs = new Set();
+
+  // Audit 2026-12-06: how a finished job is told, wherever it was started
+  // (this window, another window, the command line). A job that wrote its
+  // validated texts and left some pending is a finished translation, not a
+  // failure: the message gives what was written and what was left.
+  function jobFinishMessage(job) {
+    const applied = job.appliedCount ?? 0;
+    const pending = Number.isInteger(job.pendingCount) ? job.pendingCount : null;
+    const coverage = Number.isFinite(job.coveragePercent) ? job.coveragePercent : null;
+    const name = job.gameName ? job.gameName + ": " : "";
+    if (job.state === "COMPLETED") {
+      if (job.outcome === "ZERO_TEXTS") return { kind: "info", title: "Translation finished", text: name + "No translatable text found. Nothing was changed." };
+      if (job.outcome === "NO_CHANGE_NEEDED") return { kind: "info", title: "Translation finished", text: name + "Already translated. No game file needed changes." };
+      if (job.resultStatus === "EXTRACTED_TEXTS_APPLIED") {
+        return { kind: "success", title: "Translation finished", text: name + `${applied} changes applied · ${job.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.` };
+      }
+      return { kind: "success", title: "Translation finished", text: name + `${applied} texts translated and written to the game${pending ? `, ${pending} pending` : ""}.` };
+    }
+    if (job.state === "CANCELLED") return { kind: "warn", title: "Translation cancelled", text: name + "Nothing more was written. Texts already translated stay in the cache." };
+    if (job.state === "SKIPPED" || job.resultStatus === "TRANSLATION_SOURCE_ALREADY_MODIFIED") {
+      return { kind: "info", title: "Translation skipped", text: name + "The game files were kept as they are." };
+    }
+    if (applied > 0 && job.outcome === "APPLIED") {
+      const left = pending ? `; ${pending} texts pending stay in the original language` : "";
+      return { kind: "success", title: "Translation finished", text: name + `${applied} texts translated and written to the game${left}${coverage !== null ? ` (${coverage}% covered)` : ""}. Checked on disk.` };
+    }
+    return null;
+  }
+
+  // Tells the end of jobs this window did not start or is not showing.
+  async function watchJobs() {
+    const active = new Set();
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve, 4000));
+      try {
+        const res = await rpc("listTranslationJobs", {});
+        const jobs = res?.ok && Array.isArray(res.jobs) ? res.jobs : [];
+        for (const job of jobs) {
+          if (job.active) { active.add(job.id); continue; }
+          if (!active.delete(job.id) || announcedJobs.has(job.id)) continue;
+          if ([...followedJobs.values()].includes(job.id)) continue;
+          announcedJobs.add(job.id);
+          const told = jobFinishMessage(job) || { kind: "error", title: "Translation failed", text: (job.gameName ? job.gameName + ": " : "") + (job.errors?.at(-1) || job.state) };
+          log(told.kind === "success" ? "success" : told.kind === "error" ? "error" : "warn", told.title + ": " + told.text);
+          showToast(told.title + ": " + told.text, told.kind);
+        }
+      } catch (_) { /* the server may be restarting; try again */ }
+    }
+  }
+
   function openEdit(key, translationFirst = false) {
     const g = S.games[key];
     const lc = g?.libConf || {};
@@ -1762,6 +1867,7 @@
     <p class="section-description">${esc(t("jobProvider"))}: ${esc(ENG_NAMES[S.cfg.engine || 'google'] || S.cfg.engine)}. ${esc(t("jobProviderHint"))}</p>
     <label class="check-row"><input id="mTranslateImages" type="checkbox"> ${esc(t("jobTranslateImages"))}</label>
     <label class="check-row"><input id="mAllowPartial" type="checkbox" checked> ${esc(t("jobAllowPartial"))}</label>
+    <label class="check-row"><input id="mAllowGeneric" type="checkbox"> ${esc(t("jobAllowGeneric"))}</label>
     <button id="mPauseImages" type="button" class="btn" title="${attr(t("jobPauseImagesHint"))}">${esc(t("jobPauseImages"))}</button>
     <div class="translation-actions">
       <button id="mTranslateJob" class="btn pri">Start translation</button>
@@ -1846,7 +1952,8 @@
       tl: $("mJobTarget")?.value || S.cfg.tl || "pt",
       provider: S.cfg.engine || "google",
       translateImages: $("mTranslateImages")?.checked === true,
-      allowPartial: $("mAllowPartial")?.checked === true
+      allowPartial: $("mAllowPartial")?.checked === true,
+      allowGenericFallback: $("mAllowGeneric")?.checked === true
     });
     $("mPauseImages")?.addEventListener("click", async () => {
       try {
@@ -2410,18 +2517,18 @@
     // que é.
     // ======================================================================
     async function pollJob(jobId) {
-      const status = $("mJobStatus");
       let failures = 0;
       for (let attempt = 0; attempt < 3600; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 1000));
-        if (!status?.isConnected) return { status: 'closed' };
         try {
           const res = await rpc("getJobStatus", { jobId });
           const job = res?.ok ? res.job : null;
           if (!job) return { status: 'notfound', jobId };
           failures = 0;
           const stage = String(job.currentStage || job.state || 'Running').toLowerCase();
-          if (m.classList.contains("on") && m.dataset.key === key) {
+          // The window may have been closed and reopened: use the current one.
+          const status = $("mJobStatus");
+          if (status && m.classList.contains("on") && m.dataset.key === key) {
             status.textContent = job.imagePhase === 'RUNNING'
               ? 'Images · ' + Object.entries(job.imageTranslation || {}).map(([state, count]) => state + ': ' + count).join(' · ')
               : job.total ? `${stage} · ${job.progress}%` : stage;
@@ -2438,9 +2545,90 @@
       return { status: 'timeout', jobId };
     }
 
+    // Follows one job to its end and reports it. The game window may be
+    // closed meanwhile: messages go to the window only when it shows this
+    // game, and a toast always says how the job ended.
+    async function followJob(jobId) {
+      followedJobs.set(key, jobId);
+      showJobRunning();
+      try {
+        const fim = await pollJob(jobId);
+        if (fim.job?.imageTranslation) {
+          const imageSummary = Object.entries(fim.job.imageTranslation).map(([state, count]) => state + ': ' + count).join(' · ');
+          showToast('Images · ' + imageSummary, 'info');
+        }
+        const shown = () => (m.classList.contains("on") && m.dataset.key === key ? $("mJobStatus") : null);
+        if (fim.job) announcedJobs.add(fim.job.id);
+        const finished = fim.job && ['completed', 'failed'].includes(fim.status) ? jobFinishMessage(fim.job) : null;
+
+        if (finished && (fim.status === 'completed' || finished.kind === 'success')) {
+          const status = shown();
+          if (status) status.textContent = finished.text;
+          log(finished.kind === 'success' ? 'success' : 'info', finished.title + ': ' + finished.text);
+          showToast(finished.title + ': ' + finished.text, finished.kind);
+        } else if (fim.status === 'completed') {
+          const j = fim.job;
+          // Audit 2026-12-06 (A-05): the job's outcome decides the wording,
+          // so "nothing found" and "already translated" never read as a translation.
+          const message = j.outcome === 'ZERO_TEXTS'
+            ? 'No translatable text found. Nothing was changed.'
+            : j.outcome === 'NO_CHANGE_NEEDED'
+              ? 'Already translated. No game file needed changes.'
+              : j.resultStatus === 'EXTRACTED_TEXTS_APPLIED'
+                ? `${j.appliedCount} changes applied · ${j.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.`
+                : `${j.resultStatus || j.state} · ${j.appliedCount ?? 0} texts applied`;
+          const status = shown();
+          if (status) status.textContent = message;
+          showToast(message, j.resultStatus === 'COMPLETED' ? 'success' : 'info');
+        } else if (fim.status === 'skipped') {
+          const message = `Translation skipped to preserve the current game files. Selected folder: ${fim.job.gameDir || 'unavailable'}. To translate a fresh installation, select its folder.`;
+          const status = shown();
+          if (status) status.textContent = message;
+          showToast(message, 'info');
+        } else if (fim.status === 'failed') {
+          const motivo = fim.job?.errors?.at(-1) || fim.job?.state || "No error details";
+          const status = shown();
+          const partial = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(fim.job?.resultStatus);
+          const canRetryPartial = fim.job?.resultStatus === 'INCOMPLETE' && fim.job?.partialAvailable === true;
+          const message = canRetryPartial
+            ? `${fim.job.pendingCount} texts are pending and nothing was applied. To install the validated texts, check the partial application option and start the translation again.`
+            : fim.job?.outcome === 'UNSUPPORTED_ENGINE'
+              ? motivo + ' To continue anyway, check the generic text scan option and start the translation again.'
+              : motivo;
+          if (status) status.textContent = message;
+          const title = partial ? "Translation incomplete" : "Job failed";
+          log(partial ? "warn" : "error", `${title}: ${motivo}`);
+          showToast(title + ": " + message, partial ? "warn" : "error");
+        } else if (fim.status === 'timeout') {
+          log("warn", `Job ${jobId} is still running; tracking stopped. `
+            + 'Use "Resume job" to inspect the saved state.');
+          showToast("Tracking timed out. The job remains saved on disk.", "warn");
+        } else if (fim.status === 'notfound') {
+          log("warn", `Job ${jobId} was not found by the server.`);
+          showToast("The server could not find the job.", "error");
+        } else {
+          log("warn", `Tracking interrupted: ${fim.error || fim.status}`);
+          showToast("Tracking interrupted: " + (fim.error || fim.status), "warn");
+        }
+      } finally {
+        if (followedJobs.get(key) === jobId) followedJobs.delete(key);
+        showJobRunning();
+      }
+    }
+
+    // The start button of the window shown now says whether a job runs.
+    function showJobRunning() {
+      const btn = m.classList.contains("on") && m.dataset.key === key ? $("mTranslateJob") : null;
+      if (!btn) return;
+      const running = followedJobs.has(key);
+      if (!btn.dataset.idleLabel) btn.dataset.idleLabel = btn.textContent;
+      btn.disabled = running;
+      btn.textContent = running ? "Translation running... ⏳" : btn.dataset.idleLabel;
+    }
+
     $("mTranslateJob")?.addEventListener("click", async () => {
       const btn = $("mTranslateJob");
-      const label = btn.textContent;
+      btn.dataset.idleLabel = btn.dataset.idleLabel || btn.textContent;
       btn.disabled = true;
       btn.textContent = "Starting job... ⏳";
       log("info", `Starting translation job for ${key}...`);
@@ -2449,49 +2637,7 @@
         // FASE 8 — `ok:true` sem `jobId` não é um job iniciado.
         if (res && res.ok && res.jobId) {
           log("success", `Job ${res.jobId} created; tracking progress.`);
-          const fim = await pollJob(res.jobId);
-          if (fim.status === 'closed') return;
-          if (fim.job?.imageTranslation) {
-            const imageSummary = Object.entries(fim.job.imageTranslation).map(([state, count]) => state + ': ' + count).join(' · ');
-            showToast('Images · ' + imageSummary, 'info');
-          }
-
-          if (fim.status === 'completed') {
-            const j = fim.job;
-            const message = j.resultStatus === 'EXTRACTED_TEXTS_APPLIED'
-              ? `${j.appliedCount} changes applied · ${j.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.`
-              : `${j.resultStatus || j.state} · ${j.appliedCount ?? 0} texts applied`;
-            const status = $("mJobStatus");
-            if (status && m.dataset.key === key) status.textContent = message;
-            showToast(message, j.resultStatus === 'COMPLETED' ? 'success' : 'info');
-          } else if (fim.status === 'skipped') {
-            const message = `Translation skipped to preserve the current game files. Selected folder: ${fim.job.gameDir || 'unavailable'}. To translate a fresh installation, select its folder.`;
-            const status = $("mJobStatus");
-            if (status && m.dataset.key === key) status.textContent = message;
-            showToast(message, 'info');
-          } else if (fim.status === 'failed') {
-            const motivo = fim.job?.errors?.at(-1) || fim.job?.state || "No error details";
-            const status = $("mJobStatus");
-            const partial = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(fim.job?.resultStatus);
-            const canRetryPartial = fim.job?.resultStatus === 'INCOMPLETE' && fim.job?.partialAvailable === true;
-            const message = canRetryPartial
-              ? `${fim.job.pendingCount} texts are pending and nothing was applied. To install the validated texts, check the partial application option and start the translation again.`
-              : motivo;
-            if (status && m.dataset.key === key) status.textContent = message;
-            const title = partial ? "Translation incomplete" : "Job failed";
-            log(partial ? "warn" : "error", `${title}: ${motivo}`);
-            showToast(title + ": " + message, partial ? "warn" : "error");
-          } else if (fim.status === 'timeout') {
-            log("warn", `Job ${res.jobId} is still running; tracking stopped. `
-              + 'Use "Resume job" to inspect the saved state.');
-            showToast("Tracking timed out. The job remains saved on disk.", "warn");
-          } else if (fim.status === 'notfound') {
-            log("warn", `Job ${res.jobId} was not found by the server.`);
-            showToast("The server could not find the job.", "error");
-          } else {
-            log("warn", `Tracking interrupted: ${fim.error || fim.status}`);
-            showToast("Tracking interrupted: " + (fim.error || fim.status), "warn");
-          }
+          await followJob(res.jobId);
         } else {
           const motivo = res?.error || "resposta sem jobId";
           log("error", "Job NOT started: " + motivo);
@@ -2501,10 +2647,29 @@
         log("error", "Could not start job: " + e.message);
         showToast("Could not start job: " + e.message, "error");
       } finally {
-        btn.disabled = false;
-        btn.textContent = label;
+        showJobRunning();
+        if (!followedJobs.has(key) && btn.isConnected) {
+          btn.disabled = false;
+          btn.textContent = btn.dataset.idleLabel;
+        }
       }
     });
+
+    // Reopening the window: show the job that is still running for this game,
+    // whether this page started it or it was started before a reload.
+    if (key && followedJobs.has(key)) {
+      showJobRunning();
+      const status = $("mJobStatus");
+      if (status) status.textContent = "Translation running...";
+    } else if (key) {
+      rpc("listTranslationJobs", { gameKey: key }).then(res => {
+        const running = res?.ok && Array.isArray(res.jobs) ? res.jobs.find(job => job.active) : null;
+        if (!running || followedJobs.has(key) || m.dataset.key !== key) return;
+        const status = $("mJobStatus");
+        if (status) status.textContent = "Translation running...";
+        followJob(running.id).catch(error => showToast("Tracking interrupted: " + error.message, "warn"));
+      }).catch(() => {});
+    }
 
     $("mResumeJob")?.addEventListener("click", async () => {
       try {
@@ -2741,7 +2906,7 @@
     $("mDelCache")?.addEventListener("click", async () => {
       if (
         await customConfirm(
-          "Delete this game's translation cache? It will need to be translated again on the next launch.",
+          "Delete this game's own translation cache file? The cache shared by all games is kept, so texts already translated there are reused.",
         )
       ) {
         const r = await rpc("deleteGameCache", { gameKey: key });
@@ -3141,6 +3306,8 @@
   $("cfgLlmPrompt")?.addEventListener("change", saveCfg);
   $("cfgDeeplApiKey")?.addEventListener("change", saveCfg);
   $("cfgDeeplUseFree")?.addEventListener("change", saveCfg);
+  $("cfgBingApiKey")?.addEventListener("change", saveCfg);
+  $("cfgBingRegion")?.addEventListener("change", saveCfg);
   $("cfgWordWrapLimit")?.addEventListener("change", saveCfg);
   for (const id of ["cfgUiFontSize", "cfgLibrarySort", "cfgShowPaths", "cfgReduceMotion"]) {
     $(id)?.addEventListener("change", () => saveCfg().catch(error => {
@@ -3684,6 +3851,7 @@
   renderGames();
   renderSaves();
   log("info", "OpenTranslator ready");
+  watchJobs();
 
   let lastLogId = 0;
   // The log panel keeps only the newest lines; a long translation produces

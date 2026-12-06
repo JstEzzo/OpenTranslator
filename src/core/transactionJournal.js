@@ -75,12 +75,15 @@ class TransactionJournal {
     return file;
   }
 
-  createTransaction(gamePath, engine) {
+  createTransaction(gamePath, engine, meta = {}) {
     const id = "tx_" + Date.now() + "_" + crypto.randomBytes(6).toString("hex");
     const record = {
       id,
       gamePath,
       engine,
+      // Audit 2026-12-06: where the pre-write copy lives. Without it a new
+      // process cannot find the copy after a crash between two writes.
+      backupDir: (meta && typeof meta.backupDir === 'string') ? meta.backupDir : null,
       status: "staged", // staged -> committing -> committed | rolled_back | failed
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -126,6 +129,14 @@ class TransactionJournal {
     const tx = this._mustGet(txId);
     tx.status = 'failed';
     tx.failureReason = reason || null;
+    tx.updatedAt = new Date().toISOString();
+    this._save(tx);
+    return tx;
+  }
+
+  setBackupRemoved(txId, reason) {
+    const tx = this._mustGet(txId);
+    tx.backupRemoved = { at: new Date().toISOString(), reason: reason || null };
     tx.updatedAt = new Date().toISOString();
     this._save(tx);
     return tx;

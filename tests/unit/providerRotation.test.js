@@ -159,6 +159,58 @@ let pass = 0;
   assert.strictEqual(Gateway.bingMinIntervalMs ?? 500, 500, 'default spacing is 500 ms');
   pass++;
 
+  // Audit 2026-12-06: a slow Papago takes small pieces, so the fast service
+  // does most of the work instead of waiting for a 30-text Papago group.
+  {
+    const sizes = { google: [], papago: [] };
+    const result = await translateRotating(rows(64), async (list, provider) => {
+      sizes[provider].push(list.length);
+      await sleep(provider === 'papago' ? 60 : 5);
+      return answer(list, provider);
+    }, { providers: ['google', 'papago'] });
+    assert.strictEqual(result.size, 64);
+    assert.ok(sizes.papago.length && sizes.papago.every(n => n <= 4), 'Papago pieces: ' + sizes.papago);
+    assert.ok(result.providerCounts.google > result.providerCounts.papago, JSON.stringify(result.providerCounts));
+    pass++;
+  }
+
+  // Audit 2026-12-06: once Google has nothing left, the texts it rejected do
+  // not hold the job on a slow Papago past the tail budget.
+  {
+    const list = rows(40, 'Tail line ');
+    const rejectedByGoogle = row => Number(row.id.slice(1)) % 4 === 0;  // 10 texts
+    const slowPapago = async (group, provider) => {
+      if (provider === 'google') { await sleep(5); return new Map(group.filter(row => !rejectedByGoogle(row)).map(row => [row.id, 'G ' + row.clean])); }
+      await sleep(150);
+      return answer(group, 'papago');
+    };
+    const tailLogs = [];
+    const started = Date.now();
+    const cut = await translateRotating(list, slowPapago, { providers: ['google', 'papago'], tailBudgetMs: 200,
+      log: (level, message) => tailLogs.push(message) });
+    const elapsed = Date.now() - started;
+    assert.ok(cut.unchangedIds.length > 0, 'texts left for the second pass');
+    assert.strictEqual(cut.size + cut.unchangedIds.length, 40, 'every text is translated or pending, none lost');
+    assert.ok(cut.unchangedIds.every(id => rejectedByGoogle({ id })), 'only texts Google could not translate are left');
+    assert.ok(elapsed < 1200, 'the tail stopped near its budget: ' + elapsed + ' ms');
+    assert.ok(tailLogs.some(line => /segunda passagem/.test(line)), tailLogs.join('\n'));
+    pass++;
+
+    const full = await translateRotating(list, slowPapago, { providers: ['google', 'papago'], tailBudgetMs: 60000 });
+    assert.strictEqual(full.size, 40, 'within the budget Papago finishes everything');
+    pass++;
+
+    // A paused Google is not "done": Papago keeps working past the budget.
+    const googlePaused = async (group, provider) => {
+      if (provider === 'google') return Object.assign(new Map(), { rateLimited: true, cooldownUntil: new Date(Date.now() + 60000).toISOString() });
+      await sleep(20);
+      return answer(group, 'papago');
+    };
+    const paused = await translateRotating(rows(12, 'Paused line '), googlePaused, { providers: ['google', 'papago'], tailBudgetMs: 1, log: () => {} });
+    assert.strictEqual(paused.size, 12, 'no tail cut while the other service is only paused');
+    pass++;
+  }
+
   console.log('pass=' + pass + ' fail=0');
 })().catch(error => { console.error(error); console.log('pass=' + pass + ' fail=1'); process.exitCode = 1; })
   .finally(() => {

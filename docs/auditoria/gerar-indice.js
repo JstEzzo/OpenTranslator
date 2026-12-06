@@ -6,7 +6,12 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const repo = process.argv[2] || path.resolve(__dirname, '..', '..');
-const files = execFileSync('git', ['ls-files'], { cwd: repo, encoding: 'utf8' }).trim().split('\n');
+// -z keeps non-ASCII paths unquoted; --others lists new files not yet
+// committed (new tests); paths deleted in the working tree are dropped.
+const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: repo, encoding: 'utf8' })
+  .split('\0').filter(Boolean)
+  .filter((p, i, all) => all.indexOf(p) === i && fs.existsSync(path.join(repo, p)))
+  .sort();
 const statePath = path.join(repo, 'docs/auditoria/estado.tsv');
 const state = new Map();
 if (fs.existsSync(statePath)) {
@@ -16,6 +21,9 @@ if (fs.existsSync(statePath)) {
     state.set(p, { estado, ficha, nota });
   }
 }
+const cell = value => String(value || '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+const listed = new Set(files);
+const stale = [...state.keys()].filter(p => !listed.has(p));
 const binExt = /\.(exe|dll|pyd|png|ico|jpg|jpeg|gif|webp|ttf|otf|woff2?|zip|cat|bin|pck|so|dylib|pyo|pyc|arm64)$/i;
 function categorize(p) {
   if (/^third-party\//.test(p) || /site-packages\//.test(p) || /^resources\/renpy\/(unrpyc_|python\/|unren_tools\/|rpatool\/)/.test(p) ||
@@ -58,7 +66,12 @@ for (const [group, rows] of [...groups.entries()].sort()) {
     continue;
   }
   out += '| Arquivo | Categoria | Estado | Ficha | Nota |\n|---|---|---|---|---|\n';
-  for (const r of rows) out += `| \`${r.p}\` | ${r.cat} | ${r.estado} | ${r.ficha ? `[ficha](${r.ficha})` : ''} | ${r.nota || ''} |\n`;
+  for (const r of rows) out += `| \`${r.p}\` | ${r.cat} | ${cell(r.estado)} | ${r.ficha ? `[ficha](${r.ficha})` : ''} | ${cell(r.nota)} |\n`;
+}
+if (stale.length) {
+  out += '\n## Entradas de estado.tsv sem arquivo\n\n';
+  for (const p of stale) out += `- \`${p}\`\n`;
 }
 fs.writeFileSync(path.join(repo, 'AUDITORIA_OPENTRANSLATOR.md'), out);
 console.log(JSON.stringify(counts), JSON.stringify(statusCounts));
+if (stale.length) console.warn(`estado.tsv: ${stale.length} entradas sem arquivo: ${stale.join(', ')}`);

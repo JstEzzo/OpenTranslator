@@ -28,6 +28,8 @@
 
 const http = require('http');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 const assert = require('assert');
 const { spawn } = require('child_process');
 
@@ -94,9 +96,19 @@ async function main() {
   console.log('=== FASE 1 — SEGURANCA HTTP/RPC (HTTP real) ===');
   console.log(`porta de teste: ${PORT}`);
 
+  // Audit 2026-12-06: the test server used the user's data folder (log,
+  // settings, caches, startup recovery) and the hook port of the open app.
+  // It now gets its own state folder and hook port.
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'ot-rpc-security-'));
+  process.on('exit', () => { try { fs.rmSync(state, { recursive: true, force: true }); } catch {} });
   const child = spawn(process.execPath, ['server.js', '--no-browser', '--no-stdout-redirect', `--port=${PORT}`], {
     cwd: ROOT,
-    env: Object.assign({}, process.env, { PORT: String(PORT) }),
+    env: Object.assign({}, process.env, {
+      PORT: String(PORT),
+      OPENT_DATA_DIR: path.join(state, 'data'),
+      OPENT_GAME_LIB_DIR: path.join(state, 'gameLib'),
+      OPENT_HOOK_PORT: String(PORT + 1),
+    }),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let serverOut = '';

@@ -21,6 +21,30 @@ const DiagnosticBundle = require("./diagnosticBundle");
 const translationMemory = require("./translationMemory");
 const mutationLock = require('./gameMutationLock');
 
+// Audit 2026-12-06 (A-30): with the game lock held, an unfinished transaction
+// of this game belongs to a process that is gone (a crash, a closed console).
+// It is undone before any new write; a translation does not start on top of a
+// write that could not be undone.
+function recoverBeforeWriting(lockedDir) {
+  const results = require('./applyTransaction').recoverInterrupted({ gameDir: lockedDir });
+  for (const outcome of results) {
+    globalThis.log?.(outcome.status === 'RECOVERED' ? 'warn' : 'error',
+      `[Recuperação] Transação interrompida ${outcome.txId} em ${outcome.gamePath}: ${outcome.status}`
+      + (outcome.restored && outcome.restored.length ? ` (${outcome.restored.length} arquivo(s) restaurado(s))` : ''));
+  }
+  const failed = results.filter(outcome => outcome.status !== 'RECOVERED');
+  if (failed.length) {
+    const error = new Error('Uma gravação anterior deste jogo foi interrompida e não pôde ser desfeita ('
+      + failed.map(outcome => outcome.status + (outcome.failed && outcome.failed.length
+        ? ': ' + outcome.failed.map(item => item.file).join(', ') : '')).join('; ')
+      + '). Nada foi gravado agora; restaure pela sessão de backup antes de traduzir.');
+    error.code = 'INTERRUPTED_WRITE_NOT_RECOVERED';
+    error.recovery = failed;
+    throw error;
+  }
+  return results;
+}
+
 class GameService {
   constructor() {
     this.pipeline = new TranslationPipeline();
@@ -78,9 +102,15 @@ class GameService {
         error: 'Prepared translations must go through a validated import workflow.' };
     }
     const detection = await EngineDetector.detect(gamePath);
-    const release = mutationLock.acquire(detection.detectedSubdir ||
-      (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath)));
+    const lockedDir = detection.detectedSubdir ||
+      (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath));
+    const release = mutationLock.acquire(lockedDir);
     try {
+      try {
+        recoverBeforeWriting(lockedDir);
+      } catch (error) {
+        return { success: false, status: error.code, error: error.message, recovery: error.recovery };
+      }
       return await this.pipeline.run(gamePath, options);
     } finally {
       release();
@@ -130,6 +160,7 @@ class GameService {
       try {
         const detection = await EngineDetector.detect(gamePath);
         release = mutationLock.acquire(detection.detectedSubdir || gamePath);
+        recoverBeforeWriting(detection.detectedSubdir || gamePath);
         jobSystem.updateProgress(job.id, "extracting", 0, 0, { engine: detection.engine });
 
         const res = await this.pipeline.run(gamePath, {
@@ -171,7 +202,8 @@ class GameService {
         if (res.success || extractedTextsApplied) {
           const resultStatus = extractedTextsApplied ? 'EXTRACTED_TEXTS_APPLIED' : (res.status || 'COMPLETED');
           jobSystem.updateProgress(job.id, "completed", res.appliedCount || 0, res.totalStrings || 0,
-            { resultStatus, appliedCount: res.appliedCount || 0 });
+            { resultStatus, appliedCount: res.appliedCount || 0, outcome: res.outcome || null,
+              pendingCount: Number.isInteger(res.pending) ? res.pending : 0, coveragePercent: res.coveragePercent });
           globalThis.log?.('info', `Translation job ${job.id}: ${resultStatus}, ${res.appliedCount || 0} texts applied.`);
         } else if (res.status === 'CANCELLED') {
           jobSystem.updateProgress(job.id, 'cancelled', 0, res.totalStrings || 0,
@@ -186,7 +218,8 @@ class GameService {
           const error = counts + (res.error || res.message || 'Translation failed.');
           jobSystem.updateProgress(job.id, "failed", applied, res.totalStrings || 0,
             { resultStatus: res.status, appliedCount: applied, pendingCount: res.pending,
-              partialAvailable: res.partialAvailable === true, error });
+              coveragePercent: res.coveragePercent,
+              partialAvailable: res.partialAvailable === true, outcome: res.outcome || null, error });
           const incomplete = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(res.status);
           globalThis.log?.(incomplete ? 'warn' : 'error', `Translation job ${job.id}: ${res.status || 'FAILED'} — ${error}`);
         }
@@ -209,13 +242,18 @@ class GameService {
   getJob(jobId) {
     const job = jobSystem.getJob(jobId);
     if (!job) return { ok: false, error: "Job não encontrado." };
-    return { ok: true, job: { ...job, resumable: this.canResume(job) } };
+    // `active`: running in this process now (the CLI follows an app job by it).
+    const active = [...this.activeTranslationJobs.values()].includes(jobId);
+    return { ok: true, job: { ...job, resumable: this.canResume(job), active } };
   }
 
   listJobs(gamePath) {
     const target = gamePath && fs.existsSync(gamePath) ? fs.realpathSync(gamePath) : gamePath;
     const jobs = jobSystem.listRecentJobs().filter(job => !target || job.gameDir === target);
-    return { ok: true, jobs: jobs.map(job => ({ ...job, resumable: this.canResume(job) })) };
+    // `active`: the job is running in this server right now, so a reopened
+    // window can follow it again (a saved state alone may be stale).
+    const active = new Set(this.activeTranslationJobs.values());
+    return { ok: true, jobs: jobs.map(job => ({ ...job, resumable: this.canResume(job), active: active.has(job.id) })) };
   }
 
   /**
@@ -273,7 +311,7 @@ class GameService {
         return { ok: false, success: false, error: 'The selected backup session is unavailable.' };
       }
       const result = manager.restoreSessionBackup(targetDir, { sessionId: options.sessionId });
-      return { ...result, ok: result.success === true };
+      return { ...result, ...recoveryFacts(result, options.backupStore), ok: result.success === true };
     }
 
     if (adapter) {
@@ -313,10 +351,13 @@ class GameService {
         };
       }
       if (claimedFail) {
+        const facts = recoveryFacts(res && res.details ? res.details : res,
+          this.storeNameFor(adapter));
         return {
           ok: false,
           status: 'ROLLBACK_FAILED',
-          error: (res && (res.error || res.reason))
+          ...facts,
+          error: facts.error || (res && (res.error || res.reason || res.detail))
             || 'O adapter reportou falha no rollback.',
           adapterResult: res,
           restored: false,
@@ -380,6 +421,12 @@ class GameService {
     };
   }
 
+  storeNameFor(adapter) {
+    const engineBackup = adapter?.backupManager;
+    return engineBackup instanceof BackupManager && engineBackup.backupDirName !== this.backupManager.backupDirName
+      ? 'engine' : 'default';
+  }
+
   getBackupStores(adapter) {
     const stores = new Map([['default', this.backupManager]]);
     const engineBackup = adapter?.backupManager;
@@ -399,8 +446,15 @@ class GameService {
     for (const [store, manager] of this.getBackupStores(adapter)) {
       for (const backup of manager.listSessions(target)) sessions.push({ ...backup, store });
     }
+    // Audit 2026-12-06: a job that ended INCOMPLETE (state FAILED after a
+    // partial application of validated texts) finished normally. Every
+    // partial job was listed as "unfinished" before; a job stopped in the
+    // middle or failed with an error after writing still is.
+    const partial = new Set(['INCOMPLETE', 'PARTIAL', 'INCOMPLETE_RATE_LIMITED', 'EXTRACTED_TEXTS_APPLIED']);
+    const endedWell = job => ['COMPLETED', 'SKIPPED', 'ROLLED_BACK'].includes(job.state) ||
+      (job.state === 'FAILED' && partial.has(job.resultStatus) && Number(job.appliedCount) > 0);
     const interrupted = this.listJobs(root).jobs.filter(job =>
-      job.applyStarted && job.state !== 'COMPLETED' && ![...this.activeTranslationJobs.values()].includes(job.id));
+      job.applyStarted && !endedWell(job) && ![...this.activeTranslationJobs.values()].includes(job.id));
     const interruptedIds = new Set(interrupted.map(job => job.id));
     return { ok: true, interruptedCount: interrupted.length, backups: sessions
       .map(backup => ({ ...backup, interrupted: interruptedIds.has(backup.sessionId) }))
@@ -443,6 +497,28 @@ class GameService {
   exportDiagnosticBundle() {
     return DiagnosticBundle.generateReport();
   }
+}
+
+// Audit 2026-12-06 (A-15): what a failed or partial restore leaves behind,
+// in the fields the UI and the CLI read. A partial restore keeps its session;
+// the caller may retry that session, never another source.
+function recoveryFacts(raw, backupStore) {
+  if (!raw || typeof raw !== 'object') return {};
+  const facts = {};
+  if (Array.isArray(raw.restoredFiles)) facts.restoredFiles = raw.restoredFiles.slice();
+  if (Array.isArray(raw.failedFiles)) facts.failedFiles = raw.failedFiles.slice();
+  if (raw.code === 'NO_BACKUP_SESSION') facts.status = 'NO_BACKUP_SESSION';
+  if (raw.code === 'AMBIGUOUS_BACKUP_SESSION') {
+    facts.status = 'AMBIGUOUS_BACKUP_SESSION';
+    facts.candidates = raw.candidates || [];
+  }
+  if (raw.recoverableSessionId) {
+    facts.status = facts.restoredFiles && facts.restoredFiles.length ? 'ROLLBACK_PARTIAL' : 'ROLLBACK_FAILED';
+    facts.recoverableSessionId = raw.recoverableSessionId;
+    facts.recoverableStore = backupStore || 'default';
+  }
+  if (raw.success === false && raw.error) facts.error = raw.error;
+  return facts;
 }
 
 const gameService = new GameService();

@@ -26,8 +26,14 @@ const https = require("https");
 const { spawn } = require("child_process");
 if (!global.ROOT) global.ROOT = path.resolve(__dirname, '..', '..');
 const { loadGlossary, loadCfg, saveNewGlobalTranslations } = require("../services/cache");
+const { applyGlossaryTerms, normalizeEntries: normalizeGlossaryEntries } = require("./glossaryTerms");
 const http = require("http");
 const querystring = require("querystring");
+const { AsyncLocalStorage } = require("async_hooks");
+
+// Audit 2026-12-06: time and counts per service for the job that is running,
+// so the job result says which service the translation waited on.
+const providerStatsStore = new AsyncLocalStorage();
 
 let bingToken = null,
   bingTokenExpiry = 0;
@@ -145,7 +151,16 @@ function restoreProperNames(text) {
 function fixTranslation(orig, tr) {
   if (!tr || typeof tr !== "string") return tr;
   let out = tr;
-  out = out.replace(/([.!?])([A-Za-z\u00C0-\u00FF])/g, "$1 $2");
+  // Audit 2026-12-06 (A-11): a missing space is restored only at a sentence
+  // start (capital letter after . ! ?), never inside a token the source
+  // already had (file names, versions, abbreviations) or a web address, and
+  // never before a lowercase letter (index.html, e.g.).
+  const source = typeof orig === "string" ? orig : "";
+  out = out.replace(/(\S*?)([.!?]+)([A-Z\u00C0-\u00D6\u00D8-\u00DE])(\S*)/g, (whole, before, mark, capital, after) => {
+    if (source.includes(before + mark + capital)) return whole;
+    if (/^(?:[a-z][a-z0-9+.-]*:\/\/|www$|[\w-]+@)/i.test(before) || /\/\//.test(before)) return whole;
+    return before + mark + " " + capital + after;
+  });
   if (orig && typeof orig === "string") {
     if (orig.startsWith(" ") && !out.startsWith(" ")) out = " " + out;
     if (orig.endsWith(" ") && !out.endsWith(" ")) out = out + " ";
@@ -254,6 +269,12 @@ async function translateBingSingle(text, sl, tl) {
   return parts.join("");
 }
 
+function bingRejected(detail) {
+  return Object.assign(new Error(`Bing recusou o pedido (${detail}); o serviço gratuito não aceitou a requisição. `
+    + "Para usar o Bing, informe uma chave do Microsoft Translator nas configurações."),
+    { code: "PROVIDER_REQUEST_REJECTED", provider: "bing" });
+}
+
 async function translateBingSingleRaw(text, sl, tl) {
   if (!text || text.trim().length < 2) return text;
   try {
@@ -299,12 +320,16 @@ async function translateBingSingleRaw(text, sl, tl) {
             : classified.message));
         throw new Error(`HTTP ${r.status}`);
       }
+      if (r.status === 401 || r.status === 403) throw bingRejected(`HTTP ${r.status}`);
       if (r.status !== 200) {
         throw new Error(`HTTP ${r.status}`);
       }
       return r.body;
     });
     const j = JSON.parse(raw);
+    // Audit 2026-12-06: Bing answers a request it will not serve with HTTP
+    // 200 and {"statusCode":400}. That is not an unchanged translation.
+    if (j && !Array.isArray(j) && Number(j.statusCode) >= 400) throw bingRejected(`statusCode ${j.statusCode}`);
     if (Array.isArray(j) && j[0] && j[0].translations && j[0].translations[0]) {
       const tr = j[0].translations[0].text;
       return typeof tr === "string" ? tr : (tr && typeof tr.toString === "function" ? tr.toString() : text);
@@ -313,6 +338,7 @@ async function translateBingSingleRaw(text, sl, tl) {
     if (typeof j === "string") return j;
     return text;
   } catch (e) {
+    if (e.code === "PROVIDER_REQUEST_REJECTED") throw e;
     // P-008 — o `catch` NÃO pode banir o Bing por 10 minutos. JSON malformado
     // e erro de socket caem aqui: banir o provedor por 10min por um erro de
     // parsing é untrue. Um status já CLASSIFICADO acima (429/302/411) tem o
@@ -329,7 +355,87 @@ async function translateBingSingleRaw(text, sl, tl) {
 // protected codes are sent with their placeholders, like Google and Papago.
 // An unchanged answer is not a translation; a block stops the batch and leaves
 // the rest pending.
+// A refusal is remembered for a while, so later batches do not ask again.
+const BING_REFUSAL_MS = 30 * 60 * 1000;
+let bingRefusal = null;
+
+// Audit 2026-12-06: the free Bing web page refuses the app's requests (HTTP
+// 401). With a Microsoft Translator key (Azure AI Translator; its free tier
+// gives 2 million characters a month) Bing uses the official API, which
+// takes up to 100 texts per request.
+const MICROSOFT_TRANSLATOR_URL = "https://api.cognitive.microsofttranslator.com/translate";
+const escapeHtml = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const unescapeHtml = text => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+
+// Protection markers are wrapped so the service leaves them as they are.
+function toMicrosoftHtml(text) {
+  return escapeHtml(text).replace(CodeProtector.markerRegex("g"), marker => `<span class="notranslate">${marker}</span>`);
+}
+function fromMicrosoftHtml(text) {
+  return unescapeHtml(String(text).replace(/<span class="notranslate">([\s\S]*?)<\/span>/g, "$1"));
+}
+
+function microsoftBatches(unique, maxItems = 100, maxCharacters = 40000) {
+  const batches = [];
+  let batch = [], characters = 0;
+  for (const entry of unique) {
+    const length = toMicrosoftHtml(entry[0]).length;
+    if (batch.length && (batch.length >= maxItems || characters + length > maxCharacters)) { batches.push(batch); batch = []; characters = 0; }
+    batch.push(entry); characters += length;
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
+async function translateMicrosoftOfficial(unique, sl, tl, cfg, onBatchTranslated) {
+  const results = new Map();
+  results.unchangedIds = [];
+  results.attemptedIds = [];
+  const query = new URLSearchParams({ "api-version": "3.0", to: tl, textType: "html" });
+  if (sl && sl !== "auto") query.set("from", sl);
+  const headers = { "Content-Type": "application/json", "Ocp-Apim-Subscription-Key": String(cfg.bingApiKey).trim() };
+  if (String(cfg.bingRegion || "").trim()) headers["Ocp-Apim-Subscription-Region"] = String(cfg.bingRegion).trim();
+  for (const batch of microsoftBatches(unique)) {
+    if (require("../core/shutdownCoordinator").isShuttingDown()) {
+      throw Object.assign(new Error("Translation cancelled during shutdown"), { code: "TRANSLATION_CANCELLED" });
+    }
+    results.attemptedIds.push(...batch.flatMap(([, related]) => related.map(row => row.id)));
+    const response = await ProviderHttp.post({
+      url: `${MICROSOFT_TRANSLATOR_URL}?${query}`, providerKey: "bing", timeoutMs: 30000, headers,
+      body: JSON.stringify(batch.map(([clean]) => ({ Text: toMicrosoftHtml(clean) }))),
+    });
+    if (response.status === 401 || response.status === 403) {
+      throw Object.assign(new Error(`Microsoft Translator recusou a chave (HTTP ${response.status}). Confira a chave e a região nas configurações.`),
+        { code: "AUTH_ERROR", statusCode: response.status });
+    }
+    if (response.status === 429) {
+      const retry = Number(response.headers && response.headers["retry-after"]) || 60;
+      results.rateLimited = true;
+      results.rateLimitError = "Microsoft Translator: limite de uso atingido (HTTP 429)";
+      results.cooldownUntil = new Date(Date.now() + retry * 1000).toISOString();
+      return results;
+    }
+    if (response.status !== 200) throw new Error(`Microsoft Translator HTTP ${response.status}`);
+    const answers = JSON.parse(response.body);
+    if (!Array.isArray(answers) || answers.length !== batch.length) throw new Error("Microsoft Translator returned a missing or extra batch item");
+    const saved = [];
+    batch.forEach(([clean, related], index) => {
+      const text = answers[index] && answers[index].translations && answers[index].translations[0] && answers[index].translations[0].text;
+      if (typeof text !== "string" || !text.trim()) return;
+      const translated = fromMicrosoftHtml(text);
+      if (translated.trim() === clean.trim()) { results.unchangedIds.push(...related.map(row => row.id)); return; }
+      for (const row of related) results.set(row.id, translated);
+      saved.push([clean, translated]);
+    });
+    if (saved.length) onBatchTranslated?.(saved);
+  }
+  return results;
+}
+
 async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, options = {}) {
+  const cfg = loadCfg();
+  if (cfg && String(cfg.bingApiKey || "").trim()) return translateMicrosoftOfficial(unique, sl, tl, cfg, onBatchTranslated);
+  if (bingRefusal && bingRefusal.until > Date.now()) throw bingRefusal.error;
   const results = new Map();
   results.unchangedIds = [];
   const breaker = GlobalCircuitBreaker.getInstance();
@@ -341,7 +447,15 @@ async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, opt
     if (results.rateLimited) return;
     if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled = true; return; }
     if (blocked()) { results.rateLimited = true; return; }
-    const translated = await translateBingSingle(clean, sl, tl);
+    if (results.requestRejected) return;
+    let translated;
+    try {
+      translated = await translateBingSingle(clean, sl, tl);
+    } catch (error) {
+      if (error.code !== "PROVIDER_REQUEST_REJECTED") throw error;
+      results.requestRejected = error;
+      return;
+    }
     if (blocked()) { results.rateLimited = true; return; }
     if (typeof translated !== "string" || !translated.trim()) return;
     if (translated.trim() === clean.trim()) { results.unchangedIds.push(...related.map(row => row.id)); return; }
@@ -353,6 +467,12 @@ async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, opt
     }
   });
   if (results.cancelled) throw Object.assign(new Error("Translation cancelled during shutdown"), { code: "TRANSLATION_CANCELLED" });
+  // Every request would be refused the same way: say so instead of reporting
+  // the texts as unchanged.
+  if (results.requestRejected) {
+    bingRefusal = { error: results.requestRejected, until: Date.now() + BING_REFUSAL_MS };
+    throw results.requestRejected;
+  }
   if (results.rateLimited) {
     results.rateLimitError = "Bing bloqueou as requisições";
     results.cooldownUntil = engineBans["bing"] ? new Date(engineBans["bing"]).toISOString() : undefined;
@@ -361,10 +481,202 @@ async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, opt
 }
 
 // "multi": Google, Bing and Papago take turns; see providerRotation.js.
+// Audit 2026-12-06: an answer that fails the quality checks is not a
+// translation. It is removed before the rotation counts it, so the next
+// service tries the text instead of it being rejected after the job.
+function dropRejectedAnswers(outcome, rows, tl, provider, tally, lostMarkerIds = null) {
+  if (!(outcome instanceof Map)) return outcome;
+  const protector = new CodeProtector();
+  const byId = new Map(rows.map(row => [row.id, row]));
+  for (const [id, value] of [...outcome]) {
+    const row = byId.get(id);
+    if (!row || typeof value !== "string") continue;
+    const source = row.clean || row.original || "";
+    const restored = protector.restore(value, row.tokens);
+    const corrected = TranslationQuality.normalize(source, restored.restoredText, tl);
+    const issues = restored.valid ? TranslationQuality.inspect(source, corrected, tl).issues : ["MISSING_PROTECTED_TOKEN"];
+    if (!issues.length) continue;
+    outcome.delete(id);
+    if (lostMarkerIds && issues.includes("MISSING_PROTECTED_TOKEN")) lostMarkerIds.push(id);
+    const entry = tallyFor(tally, provider);
+    entry.rejected++;
+    for (const issue of issues) entry.issues.set(issue, (entry.issues.get(issue) || 0) + 1);
+  }
+  // Audit 2026-12-06: what a service did not translate is counted too, so the
+  // log says why texts moved on instead of hiding it behind the progress line.
+  const entry = tallyFor(tally, provider);
+  entry.sent += rows.length;
+  entry.unchanged += (outcome.unchangedIds || []).length;
+  for (const { error, count } of outcome.providerErrors || []) entry.errors.set(error, (entry.errors.get(error) || 0) + count);
+  return outcome;
+}
+
+function tallyFor(tally, provider) {
+  if (!tally.has(provider)) tally.set(provider, { sent: 0, rejected: 0, unchanged: 0, calls: 0, ms: 0, issues: new Map(), errors: new Map() });
+  return tally.get(provider);
+}
+
+function seconds(ms) {
+  return ms >= 10000 ? `${Math.round(ms / 1000)} s` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+function logRejectedAnswers(tally, wallMs) {
+  if (!tally.size || !global.log) return;
+  const names = { google: "Google", google_parts: "Google (só o texto entre os códigos)", bing: "Bing", papago: "Papago" };
+  const list = map => [...map].map(([key, n]) => `${key} ${n}`).join(", ");
+  const parts = [...tally].map(([provider, entry]) => {
+    const notes = [`${entry.sent} enviados em ${entry.calls} pedidos (${seconds(entry.ms)} respondendo)`];
+    if (entry.rejected) notes.push(`${entry.rejected} recusados pela checagem de qualidade (${list(entry.issues)})`);
+    if (entry.unchanged) notes.push(`${entry.unchanged} voltaram iguais ao original`);
+    if (entry.errors.size) notes.push(`erros: ${list(entry.errors)}`);
+    return `${names[provider] || provider}: ${notes.join("; ")}`;
+  });
+  const anything = [...tally.values()].some(entry => entry.rejected || entry.unchanged || entry.errors.size);
+  global.log(anything ? "warn" : "info",
+    `[Revezamento] Resumo por serviço (o que um serviço não traduziu foi para outro): ${parts.join(" | ")}. Tempo total do revezamento: ${seconds(wallMs || 0)}.`);
+}
+
+function recordProviderStats(tally, wallMs) {
+  const stats = providerStatsStore.getStore();
+  if (!stats) return;
+  stats.rotationMs = (stats.rotationMs || 0) + wallMs;
+  stats.providers = stats.providers || {};
+  for (const [provider, entry] of tally) {
+    const total = stats.providers[provider] || (stats.providers[provider] = { sent: 0, calls: 0, ms: 0, rejected: 0, unchanged: 0, errors: {} });
+    for (const key of ["sent", "calls", "ms", "rejected", "unchanged"]) total[key] += entry[key];
+    for (const [error, count] of entry.errors) total.errors[error] = (total.errors[error] || 0) + count;
+  }
+}
+
+// Audit 2026-12-06: Papago rewrites protection markers (⟦OT_COLOR_1⟧ came
+// back as "OTOT_COLOR_1"), so every answer for a text with game codes was
+// rejected. Papago gets only the text between the markers; the markers are
+// put back in place afterwards and the usual checks still run on the result.
+async function translatePapagoAroundMarkers(texts, sl, tl, glossary, onBatchTranslated, options = {}) {
+  return translateAroundMarkers(texts, sl, tl, "papago", glossary, onBatchTranslated, options);
+}
+
+// Audit 2026-12-06: Google also drops markers now and then (48 of 205 texts
+// in a real job); those texts then went to Papago at ~6 s each. The same
+// split keeps them on Google.
+async function translateAroundMarkers(texts, sl, tl, engine, glossary, onBatchTranslated, options = {}) {
+  const marker = new RegExp("(" + CodeProtector.MARKER_SOURCE + ")", "u");
+  const plain = [], partRows = [], split = [];
+  for (const row of texts) {
+    const text = row.tokens && row.tokens.length && typeof row.protectedText === "string" ? row.protectedText : null;
+    if (!text || !marker.test(text)) { plain.push(row); continue; }
+    const pieces = text.split(marker);
+    const parts = [];
+    pieces.forEach((piece, index) => {
+      if (index % 2 === 1 || !/\p{L}/u.test(piece)) return;
+      const part = { id: `${row.id}\u0000papago-part-${index}`, clean: piece.trim(), index,
+        leading: piece.slice(0, piece.length - piece.trimStart().length),
+        trailing: piece.slice(piece.trimEnd().length) };
+      parts.push(part);
+      partRows.push(part);
+    });
+    if (parts.length) split.push({ row, pieces, parts });
+    else plain.push(row);
+  }
+  if (!split.length) {
+    return translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchTranslated, { ...options, papagoAroundMarkers: true });
+  }
+  // Pieces are not game texts: only whole texts are reported for the caches.
+  const plainSources = new Set(plain.map(row => (row.tokens && row.tokens.length && row.protectedText) || row.clean || row.original));
+  const report = typeof onBatchTranslated === "function"
+    ? chunk => { const kept = chunk.filter(item => !Array.isArray(item) || plainSources.has(item[0])); if (kept.length) onBatchTranslated(kept); }
+    : onBatchTranslated;
+  const inner = await translateBatchUnchecked(plain.concat(partRows), sl, tl, engine, glossary, report,
+    { ...options, papagoAroundMarkers: true });
+  const unchanged = new Set(inner.unchangedIds || []);
+  const results = new Map();
+  let incompleteSplits = 0;
+  for (const key of ["rateLimited", "rateLimitError", "cooldownUntil", "providerErrors"]) if (inner[key] !== undefined) results[key] = inner[key];
+  for (const row of plain) if (inner.has(row.id)) results.set(row.id, inner.get(row.id));
+  results.unchangedIds = plain.filter(row => unchanged.has(row.id)).map(row => row.id);
+  results.attemptedIds = (inner.attemptedIds || []).filter(id => !String(id).includes("\u0000papago-part-"));
+  for (const { row, pieces, parts } of split) {
+    const values = parts.map(part => inner.has(part.id) ? inner.get(part.id) : (unchanged.has(part.id) ? part.clean : undefined));
+    if (parts.some(part => inner.has(part.id) || unchanged.has(part.id))) results.attemptedIds.push(row.id);
+    if (values.some(value => typeof value !== "string" || !value.trim())) {
+      // One piece between codes came back empty or failed: the text stays
+      // untranslated, and the summary says so.
+      incompleteSplits++;
+      continue;
+    }
+    if (parts.every(part => !inner.has(part.id))) { results.unchangedIds.push(row.id); continue; }
+    const rebuilt = [...pieces];
+    parts.forEach((part, i) => {
+      // A short piece ("幽霊" between colour codes) comes back as a sentence
+      // ("Fantasma."): the full stop was not in the game text.
+      let value = values[i].trim();
+      if (/[^.。．]$/u.test(part.clean) && /[^.]\.$/u.test(value)) value = value.slice(0, -1);
+      rebuilt[part.index] = part.leading + value + part.trailing;
+    });
+    results.set(row.id, rebuilt.join(""));
+  }
+  if (incompleteSplits) {
+    results.providerErrors = [...(results.providerErrors || []), { error: "PART_BETWEEN_CODES_NOT_TRANSLATED", count: incompleteSplits }];
+  }
+  results.pendingTranslations = texts.filter(row => !results.has(row.id)).map(row => ({
+    id: row.id, reason: results.rateLimited ? "PROVIDER_UNAVAILABLE" : "NO_VALID_PROVIDER_RESPONSE" }));
+  return results;
+}
+
 async function translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated, options = {}) {
+  const tally = new Map();
+  const started = Date.now();
+  try {
+    return await translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslated, options, tally);
+  } finally {
+    const wallMs = Date.now() - started;
+    logRejectedAnswers(tally, wallMs);
+    recordProviderStats(tally, wallMs);
+  }
+}
+
+// Texts whose markers Google lost get one more Google try with only the
+// words between the markers; answers that still fail the checks move on.
+async function retryGoogleAroundMarkers(outcome, rows, sl, tl, glossary, onBatchTranslated, options, tally) {
+  const entry = tallyFor(tally, "google_parts");
+  const started = Date.now();
+  entry.calls++;
+  let retry;
+  try {
+    retry = await translateAroundMarkers(rows, sl, tl, "google", glossary, onBatchTranslated,
+      { ...options, allowProviderFallback: false, rotationPart: true });
+  } catch (error) {
+    entry.errors.set(error.code || "ERROR", (entry.errors.get(error.code || "ERROR") || 0) + rows.length);
+    return outcome;
+  } finally {
+    entry.ms += Date.now() - started;
+  }
+  const checked = dropRejectedAnswers(retry, rows, tl, "google_parts", tally);
+  if (checked instanceof Map) for (const [id, value] of checked) outcome.set(id, value);
+  if (checked && checked.rateLimited) {
+    outcome.rateLimited = true;
+    if (checked.cooldownUntil) outcome.cooldownUntil = checked.cooldownUntil;
+  }
+  return outcome;
+}
+
+async function translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslated, options, tally) {
   return require("./providerRotation").translateRotating(texts,
-    (rows, provider) => translateBatchUnchecked(rows, sl, tl, provider, glossary, onBatchTranslated,
-      { ...options, allowProviderFallback: false, rotationPart: true }),
+    (rows, provider) => {
+      const entry = tallyFor(tally, provider);
+      const callStarted = Date.now();
+      entry.calls++;
+      return translateBatchUnchecked(rows, sl, tl, provider, glossary, onBatchTranslated,
+        { ...options, allowProviderFallback: false, rotationPart: true })
+        .finally(() => { entry.ms += Date.now() - callStarted; })
+        .then(outcome => {
+          const lostMarkerIds = [];
+          const checked = dropRejectedAnswers(outcome, rows, tl, provider, tally, lostMarkerIds);
+          if (provider !== "google" || !lostMarkerIds.length || !(checked instanceof Map) || checked.rateLimited) return checked;
+          return retryGoogleAroundMarkers(checked, rows.filter(row => lostMarkerIds.includes(row.id)),
+            sl, tl, glossary, onBatchTranslated, options, tally);
+        });
+    },
     {
       providers: options.rotationProviders,
       maxWaitMs: options.rotationMaxWaitMs,
@@ -374,7 +686,35 @@ async function translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated
     });
 }
 
+// Audit 2026-12-06 (A-12): current Anthropic default. On this model sampling
+// parameters (temperature) are rejected with HTTP 400 and the reply may start
+// with a thinking block, so the request and the reply parsing follow it.
+const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
+
+// A missing key is reported before any request, instead of sending an empty
+// key and silently keeping the source text.
+function llmConfigProblem(config) {
+  const provider = (config && config.llmProvider) || "openai";
+  const known = ["openai", "deepseek", "local", "anthropic", "claude"];
+  if (!known.includes(provider)) {
+    return `Provedor LLM desconhecido: "${provider}". Use openai, deepseek, local ou anthropic.`;
+  }
+  if (provider !== "local" && !String((config && config.llmApiKey) || "").trim()) {
+    const label = provider === "claude" ? "anthropic" : provider;
+    return `LLM (${label}) sem chave de API. Informe a chave em Configurações > LLM (llmApiKey) antes de traduzir.`;
+  }
+  return null;
+}
+
+function llmConfigError(message) {
+  const err = new Error(message);
+  err.code = "PROVIDER_NOT_CONFIGURED";
+  return err;
+}
+
 async function translateLlm(text, sl, tl, config) {
+  const problem = llmConfigProblem(config);
+  if (problem) throw llmConfigError(problem);
   const provider = config.llmProvider || "openai";
   const apiKey = config.llmApiKey || "";
   const model =
@@ -383,7 +723,7 @@ async function translateLlm(text, sl, tl, config) {
       ? "gpt-4o-mini"
       : provider === "deepseek"
         ? "deepseek-chat"
-        : "claude-3-5-sonnet-20241022");
+        : DEFAULT_ANTHROPIC_MODEL);
   let baseUrl = config.llmBaseUrl || "";
   const promptSystem =
     config.llmPrompt ||
@@ -447,13 +787,16 @@ Regras estritas:
       "anthropic-version": "2023-06-01",
     };
 
-    const body = JSON.stringify({
+    const request = {
       model: model,
-      max_tokens: 1024,
+      max_tokens: 4096,
       system: promptSystem,
       messages: [{ role: "user", content: text }],
-      temperature: 0.3,
-    });
+    };
+    // Short translations need little reasoning; effort is only sent to the
+    // default model, since older models configured by hand may reject it.
+    if (model === DEFAULT_ANTHROPIC_MODEL) request.output_config = { effort: "low" };
+    const body = JSON.stringify(request);
 
     try {
       // G1/G2 ponto 2/10 — Anthropic/Claude. Endpoint e headers preservados;
@@ -468,7 +811,13 @@ Regras estritas:
         throw new Error(`HTTP ${response.status}: ${response.body}`);
       }
       const data = JSON.parse(response.body);
-      const tr = data.content?.[0]?.text;
+      if (data.stop_reason === "refusal") {
+        throw new Error("Claude recusou o pedido (stop_reason refusal)");
+      }
+      const textBlock = Array.isArray(data.content)
+        ? data.content.find((block) => block && block.type === "text" && block.text)
+        : null;
+      const tr = textBlock && textBlock.text;
       if (tr) return tr.trim();
     } catch (e) {
       global.log("error", `Falha na tradução via Claude: ` + e.message);
@@ -517,6 +866,8 @@ async function translateDeepL(text, sl, tl, config) {
 async function translateLlmBatchUnique(unique, sl, tl, config) {
   const results = new Map();
   const provider = config.llmProvider || "openai";
+  const problem = llmConfigProblem(config);
+  if (problem) throw llmConfigError(problem);
   global.log(
     "info",
     `Traduzindo ${unique.length} textos únicos usando LLM (${provider})...`
@@ -662,6 +1013,9 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
   if (require('./offlineDisabled').isOfflineEngine(engine)) throw require('./offlineDisabled').error();
   options = { ...options, allowProviderFallback: options.allowProviderFallback === true || engine === "multi" };
   if (engine === "multi") return translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated, options);
+  if (engine === "papago" && !options.papagoAroundMarkers) {
+    return translatePapagoAroundMarkers(texts, sl, tl, glossary, onBatchTranslated, options);
+  }
   const results = new Map();
   if (texts.length === 0) return results;
 
@@ -674,30 +1028,30 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
       glos = [];
     }
   }
-  const glossaryMap = new Map();
-  for (const g of glos) {
-    if (g && g.term && g.translation) {
-      glossaryMap.set(String(g.term).toLowerCase(), String(g.translation));
-    }
-  }
+  // Audit 2026-12-06 (A-18): every occurrence, whole words only, longest
+  // term first, never inside a protected marker (see glossaryTerms.js).
+  const glossaryEntries = normalizeGlossaryEntries(glos);
   const dedup = new Map();
+  const sentToSources = new Map();
+  let glossaryChangedText = false;
   for (const t of texts) {
-    let clean = (t.tokens && t.tokens.length > 0 && t.protectedText && typeof t.protectedText === "string")
+    const source = (t.tokens && t.tokens.length > 0 && t.protectedText && typeof t.protectedText === "string")
       ? t.protectedText
       : (t.clean || t.original || "");
-    // Apply glossary substitutions before dedup
-    if (glossaryMap.size > 0) {
-      for (const [term, tr] of glossaryMap) {
-        const idx = clean.toLowerCase().indexOf(term);
-        if (idx >= 0) {
-          const before = clean.slice(0, idx);
-          const after = clean.slice(idx + term.length);
-          clean = before + tr + after;
-        }
-      }
-    }
+    const clean = glossaryEntries.length ? applyGlossaryTerms(source, glossaryEntries).text : source;
+    if (clean !== source) glossaryChangedText = true;
+    if (!sentToSources.has(clean)) sentToSources.set(clean, new Set());
+    sentToSources.get(clean).add(source);
     if (!dedup.has(clean)) dedup.set(clean, []);
     dedup.get(clean).push(t);
+  }
+  // The text sent to the provider is not the game's text: report each answer
+  // under the source text it belongs to, so caches never key on it.
+  if (glossaryChangedText && typeof onBatchTranslated === "function") {
+    const report = onBatchTranslated;
+    onBatchTranslated = chunk => report(chunk.flatMap(item => Array.isArray(item) && sentToSources.has(item[0])
+      ? [...sentToSources.get(item[0])].map(source => [source, ...item.slice(1)])
+      : [item]));
   }
   const unique = [...dedup.entries()];
 
@@ -728,7 +1082,8 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     let processed = 0;
     let attempted = 0;
     let lastProgress = Date.now();
-    const errors = new Set();
+    // error -> texts it left untranslated; reported to the rotation too.
+    const errors = new Map();
     await limitConcurrency(2, batches, async batch => {
       if (results.rateLimited || results.cancelled) return;
       if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled = true; return; }
@@ -755,7 +1110,8 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
         }
         processed += batch.length;
       } catch (error) {
-        errors.add(error.code || error.message);
+        const errorKey = error.code || error.message;
+        errors.set(errorKey, (errors.get(errorKey) || 0) + batch.reduce((n, [, related]) => n + related.length, 0));
         const health = breaker.canExecute("papago", { reserveProbe: false });
         if (!health.allowed || error.code === 'PAPAGO_UNAVAILABLE' || error.code === 'GATEWAY_BLOCKED') {
           results.rateLimited = true;
@@ -776,11 +1132,12 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     results.pendingTranslations = texts.filter(row => !results.has(row.id)).map(row => ({
       id: row.id, reason: results.rateLimited ? 'PROVIDER_UNAVAILABLE' : 'NO_VALID_PROVIDER_RESPONSE'
     }));
+    results.providerErrors = [...errors].map(([error, count]) => ({ error, count }));
     if (global.log && !options.rotationPart) {
       global.log(results.pendingTranslations.length ? "warn" : "info",
         "[Papago] " + results.size + "/" + texts.length + " changed responses received; " +
         results.pendingTranslations.length + " pending; " + processed + "/" + unique.length + " unique items processed." +
-        (errors.size ? " Errors: " + [...errors].join(', ') : ''));
+        (errors.size ? " Errors: " + [...errors.keys()].join(', ') : ''));
     }
     return results;
   }
@@ -1525,6 +1882,7 @@ async function translateYandexSingle(text, sl, tl) {
 
 function clearEngineBans() {
   engineBans = {};
+  bingRefusal = null;
 }
 
 module.exports = {
@@ -1538,9 +1896,13 @@ module.exports = {
   translateYandexSingle,
   translateDeepL,
   translateLlm,
+  llmConfigProblem,
+  DEFAULT_ANTHROPIC_MODEL,
   getAvailableEngines,
   triggerSmartSwitch,
   limitConcurrency,
-  clearEngineBans
+  clearEngineBans,
+  fixTranslation,
+  providerStatsStore
 };
 

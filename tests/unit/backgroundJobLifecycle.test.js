@@ -17,7 +17,7 @@ function service(result, shuttingDown = false) {
     './strategyPlanner': {}, './transactionJournal': {}, './engineDetector': { detect: async () => ({ engine: 'fixture' }) },
     './engineRegistry': { resolveAdapter: () => ({ backupManager: new BackupManager({ backupDirName: '.opent_fixture_backup' }) }) },
     './translationPipeline': class { constructor() { return pipeline; } }, './jobSystem': jobs,
-    './gameMutationLock': require('../../src/core/gameMutationLock'),
+    './gameMutationLock': require('../../src/core/gameMutationLock'), './applyTransaction': { recoverInterrupted: () => [] },
     './ownedProcess': {}, './backupManager': BackupManager, './selfTest': {}, './diagnosticBundle': {}, './translationMemory': {},
     './shutdownCoordinator': { isShuttingDown: () => shuttingDown, trackOperation: p => { tracked.push(p); return p; } },
   };
@@ -86,7 +86,10 @@ function service(result, shuttingDown = false) {
     const resumed = next.instance.resumeTranslationJob(first.jobId);
     assert(resumed.ok); assert.strictEqual(resumed.jobId, first.jobId);
     assert.strictEqual((await next.instance.startTranslationJob(temp)).ok, false);
+    // A reopened window finds the running job to follow it again.
+    assert.strictEqual(next.instance.listJobs(temp).jobs.find(job => job.id === first.jobId).active, true);
     await next.tracked[0];
+    assert.strictEqual(next.instance.listJobs(temp).jobs.find(job => job.id === first.jobId).active, false);
     const final = next.instance.getJob(first.jobId).job;
     assert.strictEqual(final.appliedCount, 2); assert.strictEqual(final.resultStatus, 'PARTIAL');
     assert.strictEqual(final.resumable, false);
@@ -147,5 +150,24 @@ function service(result, shuttingDown = false) {
     assert.strictEqual(restored.success, true);
     assert.strictEqual(fs.readFileSync(file, 'utf8'), 'from engine backup');
     assert.strictEqual((await instance.listRecoveryBackups(game)).backups[0].store, 'default');
+  });
+  await test('a partial translation that applied its validated texts is not listed as interrupted', async () => {
+    const game = path.join(temp, 'partial');
+    fs.mkdirSync(game);
+    const file = path.join(game, 'dialogue.txt');
+    fs.writeFileSync(file, 'original');
+    const standard = new BackupManager();
+    const { instance, tracked } = service((gamePath, options) => {
+      options.onProgress('applying', 0, 0);
+      assert(standard.createSessionBackup(gamePath, [file], { sessionId: options.sessionId }).success);
+      fs.writeFileSync(file, 'partly translated');
+      return { success: false, status: 'INCOMPLETE', appliedCount: 3, pendingCount: 2, error: 'Translation incomplete' };
+    });
+    await instance.startTranslationJob(game, { allowPartial: true });
+    await tracked[0];
+    const listing = await instance.listRecoveryBackups(game);
+    assert.strictEqual(listing.backups.length, 1);
+    assert.strictEqual(listing.interruptedCount, 0);
+    assert.strictEqual(listing.backups[0].interrupted, false);
   });
 })().finally(() => { fs.rmSync(temp, { recursive: true, force: true }); console.log(`pass=${pass} fail=${fail}`); process.exitCode = fail ? 1 : 0; });

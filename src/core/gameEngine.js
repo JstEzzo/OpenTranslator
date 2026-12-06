@@ -972,69 +972,111 @@ function checkProcessRunning() {
   }
 }
 
-async function findGameOnDisk(fileName) {
+// Audit 2026-12-06: the app window is a browser, so a dropped file reaches
+// the UI with its name only. The folder it was dragged from is almost always
+// open in File Explorer (or is the desktop), so those are searched first.
+function explorerFolders() {
+  if (process.platform !== "win32") return Promise.resolve([]);
+  return new Promise((resolve) => {
+    const { execFile } = require("child_process");
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+      "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { try { $_.Document.Folder.Self.Path } catch {} }"],
+      { timeout: 5000, windowsHide: true }, (error, stdout) => {
+        const folders = String(stdout || "").split(/\r?\n/).map((line) => line.trim())
+          .filter((line) => line && path.isAbsolute(line));
+        resolve(folders);
+      });
+  });
+}
+
+const HELPER_EXECUTABLE = /^(unitycrashhandler|crashpad|crash_?reporter|notification_helper|unins\d*|uninstall|setup|vc_?redist|dxsetup|dxwebsetup|config|launcher_?helper)/i;
+
+// The executable that starts the game in a dropped folder, or null when the
+// folder does not make the choice clear.
+function pickGameExecutable(dir) {
+  let names;
+  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name); }
+  catch { return null; }
+  const exes = names.filter((n) => /\.exe$/i.test(n) && !HELPER_EXECUTABLE.test(n));
+  if (exes.length === 1) return path.join(dir, exes[0]);
+  const game = exes.find((n) => n.toLowerCase() === "game.exe");
+  if (game) return path.join(dir, game);
+  const folderName = path.basename(dir).toLowerCase();
+  const named = exes.filter((n) => path.basename(n, path.extname(n)).toLowerCase() === folderName);
+  if (named.length === 1) return path.join(dir, named[0]);
+  if (!exes.length) {
+    const html = names.find((n) => n.toLowerCase() === "index.html");
+    if (html) return path.join(dir, html);
+  }
+  return null;
+}
+
+async function findGameOnDisk(fileName, options = {}) {
   const fsp = fs.promises;
+  if (typeof fileName !== "string" || !fileName || path.basename(fileName) !== fileName ||
+      fileName === "." || fileName === "..") return [];
+  const wantDirectory = options.directory === true;
+  const opened = Array.isArray(options.explorerFolders) ? options.explorerFolders : await explorerFolders();
+  const desktops = [path.join(os.homedir(), "Desktop"),
+    process.env.PUBLIC ? path.join(process.env.PUBLIC, "Desktop") : null].filter(Boolean);
+  // [folder, how many levels below it to look]. A file dragged from an open
+  // Explorer window sits right in it; the other roots keep the old reach.
   const roots = [
-    path.resolve(global.ROOT, ".."),
-    path.resolve(global.ROOT, "..", ".."),
-    path.join(os.homedir(), "Desktop"),
+    ...opened.map((dir) => [dir, 0]),
+    ...desktops.map((dir) => [dir, 4]),
+    [path.resolve(global.ROOT, ".."), 4],
+    [path.resolve(global.ROOT, "..", ".."), 4],
+    ...(Array.isArray(options.extraRoots) ? options.extraRoots.map((dir) => [dir, 4]) : []),
   ];
   const results = [];
+  const visited = new Set();
+  const key = (value) => process.platform === "win32" ? path.resolve(value).toLowerCase() : path.resolve(value);
 
-  for (const root of roots) {
+  async function scan(dir, depth, maxDepth) {
+    const own = path.join(dir, fileName);
+    try {
+      const st = await fsp.stat(own).catch(() => null);
+      if (st && (wantDirectory ? st.isDirectory() : st.isFile())) {
+        results.push({
+          name: wantDirectory ? fileName : path.basename(dir),
+          exePath: own,
+          // FASE 7 / PASSO 32 — no engine default; detection fills it below.
+          engine: null,
+          engineDetected: false,
+          isDirectory: wantDirectory,
+          size: wantDirectory ? 0 : st.size,
+          mtime: st.mtimeMs,
+        });
+        return;
+      }
+    } catch (er) {
+      logWarn(`[findGameOnDisk] Falha ao verificar ${dir}: ${er.message}`);
+    }
+    if (depth >= maxDepth) return;
+    let entries;
+    try { entries = await fsp.readdir(dir, { withFileTypes: true }); }
+    catch (e) { logWarn(`[findGameOnDisk] Falha ao ler diretório ${dir}: ${e.message}`); return; }
+    for (const e of entries) {
+      if (!e.isDirectory() || e.isSymbolicLink() || e.name.startsWith(".")) continue;
+      const sub = path.join(dir, e.name);
+      if (visited.has(key(sub))) continue;
+      visited.add(key(sub));
+      await scan(sub, depth + 1, maxDepth);
+    }
+  }
+
+  for (const [root, maxDepth] of roots) {
     try {
       if (!(await fsp.stat(root).catch(() => null))) continue;
-
-      async function scan(dir, depth) {
-        if (depth > 3) return;
-        try {
-          const entries = await fsp.readdir(dir, { withFileTypes: true });
-          for (const e of entries) {
-            if (!e.isDirectory() || e.name.startsWith(".")) continue;
-            const sub = path.join(dir, e.name);
-            try {
-              const target = path.join(sub, fileName);
-              const st = await fsp.stat(target).catch(() => null);
-              if (st) {
-                results.push({
-                  name: e.name,
-                  exePath: target,
-                  // FASE 7 / PASSO 32 — SEM default de engine.
-                  //
-                  // Este campo era `engine: "mz"` para todo jogo encontrado,
-                  // sem nenhuma verificação. A UI exibe o valor, e o adapter,
-                  // o extractor e a estratégia de tradução partem dele: um
-                  // jogo RenPy aparecia como "MZ" e todo o fluxo seguinte era
-                  // escolhido a partir de um motor inventado.
-                  //
-                  // O motor é preenchido pela detecção real, depois do
-                  // scan. Aqui não há campo `engine` — e o enrich, abaixo,
-                  // sempre o define, inclusive para `unknown`.
-                  engine: null,
-                  engineDetected: false,
-                  size: st.size,
-                  mtime: st.mtimeMs,
-                });
-                continue;
-              }
-            } catch (er) {
-              logWarn(`[findGameOnDisk] Falha ao verificar ${sub}: ${er.message}`);
-            }
-            await scan(sub, depth + 1);
-          }
-        } catch (e) {
-          logWarn(`[findGameOnDisk] Falha ao ler diretório ${dir}: ${e.message}`);
-        }
-      }
-      await scan(root, 0);
+      await scan(root, 0, maxDepth);
     } catch (e) {
       logWarn(`[findGameOnDisk] Falha na varredura da raiz ${root}: ${e.message}`);
     }
   }
   const seen = new Set();
   const unique = results.filter((r) => {
-    if (seen.has(r.exePath)) return false;
-    seen.add(r.exePath);
+    if (seen.has(key(r.exePath))) return false;
+    seen.add(key(r.exePath));
     return true;
   });
 
@@ -1747,6 +1789,7 @@ module.exports = {
    extractAllRenpyRpyTexts,
    checkProcessRunning,
    findGameOnDisk,
+   pickGameExecutable,
    runPythonScript,
    healGameData,
    executeTranslationPipeline,

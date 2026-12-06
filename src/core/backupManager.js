@@ -400,22 +400,35 @@ class BackupManager {
           (sessionRef.transactionId && legacy.transactionId === sessionRef.transactionId)) targetSessionDir = rootBackupDir;
       }
 
-      // Se nenhuma sessão específica foi solicitada (ou não encontrada), seleciona a sessão mais recente disponível
+      // Audit 2026-12-06 (A-04): without an identity, "newest" comes from the
+      // creation time recorded in metadata.json (or, for older backups, the
+      // millisecond stamp in the session name), never from alphabetical order:
+      // "session_..." sorts after every "job_..." whatever their age. When the
+      // order cannot be established, the caller gets the candidates instead.
       if (!targetSessionDir && !hasIdentity && fs.existsSync(sessionsDir)) {
-        const sessions = fs.readdirSync(sessionsDir).sort().reverse();
-        for (const s of sessions) {
-          const sDir = path.join(sessionsDir, s);
-          if (fs.existsSync(path.join(sDir, "metadata.json"))) {
-            targetSessionDir = sDir;
-            break;
-          }
+        const choice = this.newestSession(sessionsDir, scanWarnings);
+        if (choice.ambiguous) {
+          return {
+            success: false,
+            code: 'AMBIGUOUS_BACKUP_SESSION',
+            restoredCount: 0,
+            restoredFiles: [],
+            backupRetained: true,
+            candidates: choice.candidates,
+            error: 'Several backup sessions exist and their order cannot be established: '
+              + choice.candidates.map(c => c.sessionId).join(', ') + '. Choose one to restore.',
+            scanWarnings
+          };
         }
+        if (choice.dir) targetSessionDir = choice.dir;
       }
 
       if (!targetSessionDir || !fs.existsSync(path.join(targetSessionDir, "metadata.json"))) {
         return {
           success: false,
+          code: 'NO_BACKUP_SESSION',
           restoredCount: 0,
+          restoredFiles: [],
           error: `No matching backup session was found: ${sessionRef.sessionId || sessionRef.backupId || "unspecified"}`,
           scanWarnings
         };
@@ -477,6 +490,24 @@ class BackupManager {
 
       let restoredCount = 0;
       const restoredFiles = [];
+      // Audit 2026-12-06 (A-15): a partial restore names the session that is
+      // still on disk, so the caller can retry exactly that one.
+      const partial = extra => {
+        const out = accApply.report({
+          sessionId: metadata.sessionId,
+          backupId: metadata.backupId,
+          recoverableSessionId: metadata.sessionId,
+          restoredCount,
+          restoredFiles,
+          isPerfectRestore: false,
+          backupRetained: true,
+          ...extra
+        });
+        out.failedFiles = accApply.failures.map(item => ({ file: item.alvo, error: item.error }));
+        out.error = 'Restore stopped part-way: ' + out.failedFiles.map(item => item.file + ' (' + item.error + ')').join('; ')
+          + '. Restored so far: ' + (restoredFiles.join(', ') || 'none') + '. Session ' + metadata.sessionId + ' is kept for a retry.';
+        return out;
+      };
 
       for (const { rec, backupFilePath, targetFilePath } of plan) {
         let staged;
@@ -502,7 +533,7 @@ class BackupManager {
           if (stageWritten) fs.unlinkSync(staged);
         }
       }
-      if (accApply.failed) return accApply.report({ restoredCount, restoredFiles, isPerfectRestore: false, backupRetained: true });
+      if (accApply.failed) return partial({});
       const removedCreatedFiles = [];
       for (const { file, relative } of removePlan) {
         try {
@@ -511,7 +542,7 @@ class BackupManager {
           removedCreatedFiles.push(relative);
         } catch (error) { accApply.fail(relative, error); }
       }
-      if (accApply.failed) return accApply.report({ restoredCount, restoredFiles, removedCreatedFiles, isPerfectRestore: false, backupRetained: true });
+      if (accApply.failed) return partial({ removedCreatedFiles });
 
       // Remove apenas a pasta desta sessão
       try {
@@ -555,6 +586,36 @@ class BackupManager {
         error: e.message
       };
     }
+  }
+
+  /**
+   * Newest restorable session in sessionsDir, by recorded creation time.
+   * Returns { dir } or { ambiguous: true, candidates } when two sessions share
+   * the newest time or a session has no usable time.
+   */
+  newestSession(sessionsDir, scanWarnings = []) {
+    const entries = [];
+    for (const name of fs.readdirSync(sessionsDir)) {
+      const dir = path.join(sessionsDir, name);
+      const metaPath = path.join(dir, 'metadata.json');
+      if (!fs.existsSync(metaPath)) continue;
+      let createdAt = '';
+      try { createdAt = JSON.parse(fs.readFileSync(metaPath, 'utf8')).createdAt || ''; }
+      catch (error) { scanWarnings.push({ path: metaPath, error: error.message }); }
+      let time = Date.parse(createdAt);
+      if (!Number.isFinite(time)) {
+        const stamp = /^(?:job|session)_(\d{12,})_/.exec(name);
+        time = stamp ? Number(stamp[1]) : NaN;
+      }
+      entries.push({ sessionId: name, dir, time, createdAt: Number.isFinite(time) ? new Date(time).toISOString() : null });
+    }
+    if (!entries.length) return {};
+    const dated = entries.filter(entry => Number.isFinite(entry.time)).sort((a, b) => b.time - a.time);
+    const undated = entries.length - dated.length;
+    if (entries.length > 1 && (undated > 0 || dated[0].time === dated[1]?.time)) {
+      return { ambiguous: true, candidates: entries.map(({ sessionId, createdAt }) => ({ sessionId, createdAt })) };
+    }
+    return { dir: (dated[0] || entries[0]).dir };
   }
 
   // Compatibilidade com código legado que chama createBackup / restore

@@ -97,8 +97,8 @@ class TranslationMemory2 {
             AND lower(replace(lang_source, '_', '-')) = ?
             AND lower(replace(lang_target, '_', '-')) = ? AND (
             (scope = 'game' AND game_id = ?) OR
-            (scope = 'engine' AND engine = ?) OR
-            (scope = 'global')
+            (? = 0 AND scope = 'engine' AND engine = ?) OR
+            (? = 0 AND scope = 'global')
           )
           ORDER BY CASE scope
             WHEN 'game' THEN 1
@@ -108,7 +108,8 @@ class TranslationMemory2 {
           END ASC
           LIMIT 1
         `);
-        const row = stmt.get(hash, sourceText.trim(), langSource, langTarget, gameId, engine);
+        const shared = options.exclusiveGameScope === true ? 1 : 0;
+        const row = stmt.get(hash, sourceText.trim(), langSource, langTarget, gameId, shared, engine, shared);
         if (row && row.translated_text && typeof row.translated_text === "string" && row.translated_text.trim().length > 0 && row.translated_text.trim() !== sourceText.trim() && TranslationQuality.inspect(sourceText, row.translated_text).valid) {
           this.cacheStats.hits++;
           return row.translated_text;
@@ -116,7 +117,10 @@ class TranslationMemory2 {
       } catch (e) {}
     }
 
-    for (const [scope, scopeId] of [['game', gameId], ['engine', engine], ['global', '']]) {
+    // Audit 2026-12-06 (A-18): exclusiveGameScope keeps a glossary-shaped
+    // entry from being answered by the shared engine/global memory.
+    const scopes = options.exclusiveGameScope === true ? [['game', gameId]] : [['game', gameId], ['engine', engine], ['global', '']];
+    for (const [scope, scopeId] of scopes) {
       const entry = this.inMemoryStore.get(memoryKey(hash, langSource, langTarget, scope, scopeId, sourceText.trim()));
       if (entry && entry.translated_text && entry.translated_text.trim() !== sourceText.trim() && TranslationQuality.inspect(sourceText, entry.translated_text).valid) {
         this.cacheStats.hits++;
@@ -126,6 +130,39 @@ class TranslationMemory2 {
 
     this.cacheStats.misses++;
     return null;
+  }
+
+  /**
+   * Every saved translation of `sourceText` into the base language of
+   * `langTarget` (pt and pt-BR alike), from any source language. Only for
+   * recognising a text the game already holds, which the caller must still
+   * compare with the game's current text; never for choosing a translation.
+   */
+  knownTranslations(sourceText, options = {}) {
+    if (!sourceText || typeof sourceText !== 'string') return [];
+    const trimmed = sourceText.trim();
+    const hash = crypto.createHash("sha256").update(trimmed.toLowerCase()).digest("hex");
+    const gameId = options.gameId || "default";
+    const base = canonicalLanguage(options.langTarget, 'pt-BR').split('-')[0];
+    const sameBase = target => canonicalLanguage(target, '').split('-')[0] === base;
+    const found = [];
+    if (this.hasSqlite) {
+      try {
+        const rows = this.db.prepare(`
+          SELECT translated_text, lang_target FROM translations
+          WHERE source_hash = ? AND trim(source_text) = ? COLLATE BINARY
+            AND ((scope = 'game' AND game_id = ?) OR scope <> 'game')
+        `).all(hash, trimmed, gameId);
+        for (const row of rows) if (sameBase(row.lang_target)) found.push(row.translated_text);
+      } catch (e) {}
+    }
+    for (const [key, entry] of this.inMemoryStore) {
+      const [entryHash, , target, scope, scopeId, exact] = JSON.parse(key);
+      if (entryHash === hash && exact === trimmed && sameBase(target) && (scope !== 'game' || scopeId === gameId)) {
+        found.push(entry.translated_text);
+      }
+    }
+    return [...new Set(found.filter(text => typeof text === 'string' && text.trim()))];
   }
 
   store(sourceText, translatedText, options = {}) {

@@ -98,7 +98,7 @@ class CodeProtector {
       return { restoredText: translatedText || "", valid: true, missingTokens: [] };
     }
 
-    let restored = translatedText;
+    let restored = healDistortedMarkers(translatedText, tokens);
     let valid = true;
     const missingTokens = [];
 
@@ -150,6 +150,26 @@ class CodeProtector {
       }
     }
 
+    // Audit 2026-12-06: two identical codes (\\V[1] twice) become two markers.
+    // A translation that keeps one marker, or writes the raw code once, must
+    // not pass because the other copy "is somewhere in the text".
+    const expected = new Map();
+    for (const t of tokens) {
+      const rawVal = t.raw || t.original || "";
+      if (rawVal) expected.set(rawVal, (expected.get(rawVal) || 0) + 1);
+    }
+    for (const [rawVal, count] of expected) {
+      const found = countOccurrences(restored, rawVal);
+      if (found < count) {
+        valid = false;
+        for (let i = found; i < count; i++) missingTokens.push(rawVal);
+      }
+    }
+    if (CodeProtector.markerRegex('').test(restored)) {
+      valid = false;
+      missingTokens.push(...(restored.match(CodeProtector.markerRegex('g')) || []));
+    }
+
     return {
       restoredText: restored,
       valid,
@@ -166,5 +186,43 @@ class CodeProtector {
     );
   }
 }
+
+// Audit 2026-12-06: machine translators return a marker slightly changed
+// ("⟦ OT_COLOR_1 ⟧", "[OT_COLOR_1]", "ot_color_1", "OT COLOR 1"); XUnity
+// AutoTranslator repairs its placeholders the same way. A distorted marker
+// that matches exactly one place is put back; anything ambiguous stays as it
+// is and fails the usual checks.
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function healDistortedMarkers(text, tokens) {
+  let healed = text;
+  for (const t of tokens) {
+    const marker = t.token || t.placeholder || '';
+    const core = marker.startsWith('⟦') && marker.endsWith('⟧') ? marker.slice(1, -1) : '';
+    if (!core || healed.includes(marker)) continue;
+    const parts = core.split('_').map(part => [...part].map(escapeRegex).join('\\s*'));
+    const pattern = new RegExp(
+      '(?:[⟦\\[【〚(]\\s*)?(?<![\\p{L}\\p{N}])' + parts.join('[\\s_]*') + '(?![\\p{N}])(?:\\s*[⟧\\]】〛)])?', 'giu');
+    const found = healed.match(pattern);
+    if (found && found.length === 1) healed = healed.replace(pattern, () => marker);
+  }
+  return healed;
+}
+
+// Audit 2026-12-06: the one grammar of protection markers. Types may contain
+// underscores (HTML_TAG, RPGM_ESC, RENPY_VAR), so every reader uses this.
+CodeProtector.MARKER_SOURCE = '⟦OT_[A-Z][A-Z0-9_]*_\\d+⟧';
+CodeProtector.markerRegex = (flags = 'g') => new RegExp(CodeProtector.MARKER_SOURCE, flags);
+
+/** Non-overlapping occurrences of `needle` in `text`. */
+function countOccurrences(text, needle) {
+  if (!needle) return 0;
+  let count = 0;
+  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) count++;
+  return count;
+}
+CodeProtector.countOccurrences = countOccurrences;
 
 module.exports = CodeProtector;

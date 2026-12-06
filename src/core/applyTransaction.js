@@ -234,7 +234,7 @@ async function applyTransaction(args) {
   // 2. JOURNAL: registra a transação antes da primeira escrita.
   // ------------------------------------------------------------------
   try {
-    const record = journal.createTransaction(gameDir, options.engine || 'generic');
+    const record = journal.createTransaction(gameDir, options.engine || 'generic', { backupDir: tx.backupDir });
     tx.id = record.id;
     journal.setCommitting(record.id);
     for (const rel of tx.files) {
@@ -366,6 +366,10 @@ async function applyTransaction(args) {
     };
   }
 
+  // Audit 2026-12-06 (.ot_tx_backup retention): the transaction copy is only
+  // dropped when the adapter's own session backup holds every original with
+  // the same SHA-256. Otherwise it is the only copy a restore can use.
+  const txBackup = settleTxBackup(gameDir, tx, journal, () => sessionCopyProof(gameDir, adapter, options, tx.originalHashes));
   return {
     status: STATUS.COMMITTED,
     committed: true,
@@ -374,7 +378,8 @@ async function applyTransaction(args) {
     error: null,
     warning: null,
     journalId: tx.id,
-    backupDir: tx.backupDir,
+    backupDir: txBackup.retained ? tx.backupDir : null,
+    txBackup,
     verify: vres,
     adapterResult: applyResult,
     files: tx.files.length,
@@ -405,12 +410,187 @@ async function recoverTransaction(gameDir, options, tx, adapter, journal) {
   });
   if (mismatches.length) return { ...result, ok: false, clean: false,
     detail: 'Restored files do not match the transaction snapshot.', mismatches };
+  let journalWarning = null;
   try {
     journal.setRolledBack(tx.id);
   } catch (error) {
-    return { ...result, journalWarning: error.message };
+    journalWarning = error.message;
   }
-  return result;
+  // Every file now matches its original hash, so the copy is no longer needed.
+  const txBackup = settleTxBackup(gameDir, tx, journal, () => ({ proven: true,
+    reason: 'game files match the original hashes after rollback' }));
+  return journalWarning ? { ...result, journalWarning, txBackup } : { ...result, txBackup };
+}
+
+/**
+ * Proof that the adapter's session backup holds every original byte-for-byte.
+ * Reads the session metadata and hashes each stored copy.
+ */
+function sessionCopyProof(gameDir, adapter, options, originalHashes) {
+  const manager = adapter && adapter.backupManager;
+  const sessionId = options && options.sessionId;
+  if (!manager || typeof manager.backupDirName !== 'string' || typeof sessionId !== 'string' || !sessionId) {
+    return { proven: false, reason: 'the adapter has no session backup for this run' };
+  }
+  const { resolveInsideRoot } = require('./applyContract');
+  const sessionDir = path.join(gameDir, manager.backupDirName, 'sessions', sessionId);
+  if (!resolveInsideRoot(gameDir, path.relative(gameDir, sessionDir))) {
+    return { proven: false, reason: 'the session backup path escapes the game' };
+  }
+  let metadata;
+  try {
+    metadata = JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf8'));
+  } catch (error) {
+    return { proven: false, reason: 'session backup metadata unreadable: ' + error.message };
+  }
+  const records = new Map((metadata.files || []).map(item => [item.relPath, item.sha256]));
+  const missing = [];
+  for (const [relative, expected] of Object.entries(originalHashes)) {
+    const stored = path.join(sessionDir, 'original', relative);
+    if (records.get(relative) !== expected || !resolveInsideRoot(sessionDir, path.join('original', relative))
+        || hashFile(stored) !== expected) missing.push(relative);
+  }
+  return missing.length
+    ? { proven: false, reason: 'the session backup lacks or alters: ' + missing.join(', '), missing }
+    : { proven: true, reason: 'session ' + sessionId + ' holds every original with the same SHA-256', sessionId };
+}
+
+/** Removes the transaction copy only after `proof()` says another copy (or the game itself) holds the originals. */
+function settleTxBackup(gameDir, tx, journal, proof) {
+  if (!tx.backupDir) return { retained: false, reason: 'no transaction copy was made' };
+  const evidence = proof();
+  if (!evidence.proven) return { retained: true, path: tx.backupDir, reason: evidence.reason };
+  const { resolveInsideRoot } = require('./applyContract');
+  if (!resolveInsideRoot(gameDir, path.relative(gameDir, tx.backupDir))) {
+    return { retained: true, path: tx.backupDir, reason: 'the copy is outside the game; left in place' };
+  }
+  try {
+    fs.rmSync(tx.backupDir, { recursive: true, force: true });
+  } catch (error) {
+    return { retained: true, path: tx.backupDir, reason: 'removal failed: ' + error.message };
+  }
+  const parent = path.dirname(tx.backupDir);
+  if (path.basename(parent) === '.ot_tx_backup') {
+    try { fs.rmdirSync(parent); } catch (_) { /* other transactions still keep copies */ }
+  }
+  try { if (tx.id) journal.setBackupRemoved(tx.id, evidence.reason); } catch (_) { /* the removal itself is reported below */ }
+  return { retained: false, removed: tx.backupDir, reason: evidence.reason };
+}
+
+/**
+ * Audit 2026-12-06: recovery after a crash, in a NEW process. Reads the
+ * journal, restores each recorded file from the recorded copy after checking
+ * the copy against the original hash, and re-reads the game. The copy is
+ * removed only when every file matches its original hash; otherwise the
+ * transaction is marked failed and the copy stays for investigation.
+ */
+function recoverInterrupted({ journal = require('./transactionJournal'), gameDir = null } = {}) {
+  const { resolveInsideRoot } = require('./applyContract');
+  const unfinished = journal.listUnfinished();
+  const results = [];
+  for (const record of unfinished) {
+    if (gameDir) {
+      // The game folder or one of its subfolders (the lock may be taken on
+      // the folder above the detected data folder).
+      const inside = path.relative(path.resolve(gameDir), path.resolve(record.gamePath));
+      if (inside.startsWith('..') || path.isAbsolute(inside)) continue;
+    }
+    const game = record.gamePath;
+    const outcome = { txId: record.id, gamePath: game, restored: [], unchanged: [], failed: [] };
+    const backupDir = record.backupDir;
+    if (!backupDir || !resolveInsideRoot(game, path.relative(game, backupDir))) {
+      outcome.status = 'NO_USABLE_COPY';
+      outcome.reason = backupDir ? 'the recorded copy is outside the game' : 'the journal records no copy';
+      results.push(outcome);
+      continue;
+    }
+    for (const file of record.files || []) {
+      const relative = file.relativePath;
+      const target = path.join(game, relative);
+      const source = path.join(backupDir, relative);
+      if (!resolveInsideRoot(game, relative) || !resolveInsideRoot(backupDir, relative)) {
+        outcome.failed.push({ file: relative, error: 'path escapes the game' });
+        continue;
+      }
+      if (!file.originalHash) {
+        outcome.failed.push({ file: relative, error: 'no original hash recorded' });
+        continue;
+      }
+      if (hashFile(target) === file.originalHash) { outcome.unchanged.push(relative); continue; }
+      if (hashFile(source) !== file.originalHash) {
+        outcome.failed.push({ file: relative, error: 'the copy does not match the original hash' });
+        continue;
+      }
+      try {
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(source, target);
+      } catch (error) {
+        outcome.failed.push({ file: relative, error: error.message });
+        continue;
+      }
+      if (hashFile(target) === file.originalHash) outcome.restored.push(relative);
+      else outcome.failed.push({ file: relative, error: 'restored bytes differ from the original' });
+    }
+    if (outcome.failed.length) {
+      outcome.status = 'RECOVERY_FAILED';
+      outcome.backupRetained = backupDir;
+      try { journal.setFailed(record.id, 'crash recovery failed: ' + outcome.failed.map(item => item.file).join(', ')); } catch (_) { /* reported */ }
+    } else {
+      outcome.status = 'RECOVERED';
+      try { journal.setRolledBack(record.id); } catch (error) { outcome.journalWarning = error.message; }
+      outcome.txBackup = settleTxBackup(game, { id: record.id, backupDir }, journal,
+        () => ({ proven: true, reason: 'every recorded file matches its original hash' }));
+    }
+    results.push(outcome);
+  }
+  if (unfinished.corrupt) results.corrupt = unfinished.corrupt;
+  return results;
+}
+
+/**
+ * Audit 2026-12-06 (A-30): crash recovery when the application starts. Each
+ * game with an unfinished transaction is recovered only while this process
+ * holds its operation lock, so a transaction still running in another live
+ * process (the CLI, a second window) is never touched: its lock is busy and
+ * the game is skipped. A game folder that is not reachable now (removed
+ * drive, renamed folder) is skipped and its journal kept for the next start.
+ */
+function recoverAtStartup({ journal = require('./transactionJournal'), lock = require('./gameMutationLock'), log = () => {} } = {}) {
+  const unfinished = journal.listUnfinished();
+  const games = [...new Set(unfinished.map(record => path.resolve(record.gamePath)))];
+  const results = [];
+  for (const game of games) {
+    if (!fs.existsSync(game)) {
+      results.push({ gamePath: game, status: 'GAME_MISSING' });
+      log('warn', `[Recuperação] Transação interrompida em ${game}, mas a pasta não está acessível agora; o registro foi mantido para a próxima abertura.`);
+      continue;
+    }
+    let release;
+    try {
+      release = lock.acquire(game);
+    } catch (error) {
+      results.push({ gamePath: game, status: 'SKIPPED_BUSY', reason: error.message });
+      log('info', `[Recuperação] ${game} está em uso por outra operação; a transação dela não foi tocada.`);
+      continue;
+    }
+    try {
+      for (const outcome of recoverInterrupted({ journal, gameDir: game })) {
+        results.push(outcome);
+        if (outcome.status === 'RECOVERED') {
+          log('success', `[Recuperação] Gravação interrompida desfeita em ${game}: ${outcome.restored.length} arquivo(s) restaurado(s), ${outcome.unchanged.length} já original(is).`);
+        } else {
+          log('error', `[Recuperação] Gravação interrompida em ${game} NÃO foi desfeita (${outcome.status}): ${(outcome.failed || []).map(item => item.file + ': ' + item.error).join('; ') || outcome.reason || ''}. A cópia foi mantida em ${outcome.backupRetained || 'nenhum lugar registrado'}.`);
+        }
+      }
+    } finally {
+      if (release) release();
+    }
+  }
+  if (unfinished.corrupt) {
+    results.corrupt = unfinished.corrupt;
+    log('error', `[Recuperação] ${unfinished.corrupt.length} registro(s) de transação ilegível(is): ${unfinished.corrupt.map(item => item.file).join(', ')}.`);
+  }
+  return results;
 }
 
 async function rollback(gameDir, options, tx, adapter) {
@@ -471,6 +651,8 @@ async function rollback(gameDir, options, tx, adapter) {
 
 module.exports = {
   applyTransaction,
+  recoverInterrupted,
+  recoverAtStartup,
   rollback,
   verifyBackup,
   verifyApplied,

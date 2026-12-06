@@ -134,7 +134,14 @@ class JobSystem {
     if (extra.snapshot) job.snapshot = extra.snapshot;
     if (extra.rollbackAvailable !== undefined) job.rollbackAvailable = extra.rollbackAvailable;
     if (extra.resultStatus !== undefined) job.resultStatus = extra.resultStatus;
+    if (extra.outcome !== undefined) job.outcome = extra.outcome;
     if (extra.appliedCount !== undefined) job.appliedCount = extra.appliedCount;
+    // Audit 2026-12-06: the end of a job is shown from these; they were
+    // passed in and silently dropped, so the screen could not say how many
+    // texts were left pending.
+    if (extra.pendingCount !== undefined) job.pendingCount = extra.pendingCount;
+    if (extra.coveragePercent !== undefined) job.coveragePercent = extra.coveragePercent;
+    if (extra.partialAvailable !== undefined) job.partialAvailable = extra.partialAvailable;
     if (extra.imagePhase !== undefined) job.imagePhase = extra.imagePhase;
     if (extra.imageTranslation !== undefined) job.imageTranslation = extra.imageTranslation;
 
