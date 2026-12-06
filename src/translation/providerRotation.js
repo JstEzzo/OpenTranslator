@@ -25,6 +25,12 @@ const DEFAULT_MAX_WAIT_MS = 60 * 60 * 1000;
 // a longer pause leaves it pending, with the time work can resume.
 const DEFAULT_SHORT_PAUSE_MS = 60 * 1000;
 const IDLE_MS = 200;
+// Audit 2026-12-06: once the other services had nothing left, the texts they
+// had rejected went to Papago four at a time, at about 26 s a request: on Ah,
+// Ghost the job sat for 5 minutes with no progress while Google waited idle.
+// After the others finish, the last busy service gets this long; what is left
+// stays pending for the coverage second pass instead of holding the job.
+const DEFAULT_TAIL_BUDGET_MS = 45 * 1000;
 
 // Audit 2026-12-06: a service that cannot work for the rest of the job (no
 // key, rejected key, disabled) is told apart from one that is only paused.
@@ -76,6 +82,8 @@ function groupRows(rows, size = GROUP_SIZE) {
  * @param {number}   [options.shortPauseMs] longest pause a stuck text waits for
  * @param {Function} [options.now]          clock (tests)
  * @param {Function} [options.sleep]        timer (tests)
+ * @param {number}   [options.tailBudgetMs] how long the last busy service may
+ *                                          keep the job once the others finished
  *
  * The result also says why texts are left: `pausedProviders` and
  * `resumeAt` (ISO, earliest end of a pause that held texts back) for a
@@ -91,6 +99,7 @@ async function translateRotating(rows, translateWith, options = {}) {
   const now = options.now || Date.now;
   const wait = options.sleep || sleep;
   const shortPauseMs = options.shortPauseMs ?? DEFAULT_SHORT_PAUSE_MS;
+  const tailBudgetMs = options.tailBudgetMs ?? DEFAULT_TAIL_BUDGET_MS;
   const results = new Map();
   results.fallbackAttempted = true; // the pipeline must not run its own Papago fallback again
   results.providerCounts = Object.fromEntries(providers.map(p => [p, 0]));
@@ -184,6 +193,32 @@ async function translateRotating(rows, translateWith, options = {}) {
       results.unchangedIds.push(...group.rows.map(row => row.id));
     }
   };
+  // The tail: some service is free and has nothing it has not tried, while
+  // another still has work. Past the budget, groups no free service can take
+  // are left pending, and from then on at once.
+  const busy = new Set();
+  let tailSince = null, tailCut = false;
+  const hasWorkFor = p => queue.some(group => !group.tried.has(p));
+  const checkTail = () => {
+    if (!queue.length) { if (!inFlight) tailSince = null; return; }
+    const done = usable().filter(p => available(p) && !busy.has(p) && !hasWorkFor(p));
+    const working = usable().filter(p => busy.has(p) || hasWorkFor(p));
+    if (!done.length || !working.length) { tailSince = null; return; }
+    if (tailSince === null) tailSince = now();
+    if (!tailCut && now() - tailSince < tailBudgetMs) return;
+    let left = 0;
+    for (let i = queue.length - 1; i >= 0; i--) {
+      if (done.some(p => !queue[i].tried.has(p))) continue;
+      const [group] = queue.splice(i, 1);
+      results.unchangedIds.push(...group.rows.map(row => row.id));
+      left += group.rows.length;
+    }
+    if (left) {
+      const names = working.map(p => NAMES[p] || p).join(', ');
+      log('info', `[Revezamento] Os outros serviços terminaram e só ${names} ainda tinha textos; ${left} textos ficam para a segunda passagem em vez de segurar o trabalho${tailCut ? '' : ` (limite de ${Math.round(tailBudgetMs / 1000)}s)`}.`);
+    }
+    tailCut = true;
+  };
   const finished = () => gaveUp || isCancelled() || (!queue.length && !inFlight) || !usable().length;
 
   const progress = () => {
@@ -212,15 +247,16 @@ async function translateRotating(rows, translateWith, options = {}) {
         continue;
       }
       const group = nextFor(provider);
-      if (!group) { dropStuck(); await wait(IDLE_MS); continue; }
+      if (!group) { dropStuck(); checkTail(); await wait(IDLE_MS); continue; }
       allBlockedSince = null;
       inFlight++;
+      busy.add(provider);
       results.attemptedIds.push(...group.rows.map(row => row.id));
       let outcome;
       try {
         outcome = await translateWith(group.rows, provider);
       } catch (error) {
-        if (error && error.code === 'TRANSLATION_CANCELLED') { inFlight--; queue.unshift(group); throw error; }
+        if (error && error.code === 'TRANSLATION_CANCELLED') { inFlight--; busy.delete(provider); queue.unshift(group); throw error; }
         outcome = new Map();
         const reason = unavailableReason(error);
         if (reason) markUnavailable(provider, reason);
@@ -230,12 +266,14 @@ async function translateRotating(rows, translateWith, options = {}) {
       if (unavailable.has(provider)) {
         // Not the texts' fault: they go back for the other services.
         inFlight--;
+        busy.delete(provider);
         const missing = group.rows.filter(row => !results.has(row.id));
         if (missing.length) queue.unshift({ rows: missing, tried: new Set(group.tried).add(provider) });
         dropStuck();
         return;
       }
       inFlight--;
+      busy.delete(provider);
       for (const row of group.rows) {
         const value = outcome && outcome.get ? outcome.get(row.id) : undefined;
         if (typeof value === 'string' && value.trim() && value.trim() !== (row.clean || row.original || '').trim()) {
@@ -257,6 +295,7 @@ async function translateRotating(rows, translateWith, options = {}) {
         if (usable().some(p => !tried.has(p))) queue.push({ rows: missing, tried });
         else results.unchangedIds.push(...missing.map(row => row.id));
       }
+      if (tailCut) checkTail();
       progress();
     }
   };
@@ -292,4 +331,4 @@ async function translateRotating(rows, translateWith, options = {}) {
   return results;
 }
 
-module.exports = { translateRotating, groupRows, unavailableReason, DEFAULT_PROVIDERS, GROUP_SIZE, PROVIDER_GROUP_SIZE, DEFAULT_SHORT_PAUSE_MS };
+module.exports = { translateRotating, groupRows, unavailableReason, DEFAULT_PROVIDERS, GROUP_SIZE, PROVIDER_GROUP_SIZE, DEFAULT_SHORT_PAUSE_MS, DEFAULT_TAIL_BUDGET_MS };
