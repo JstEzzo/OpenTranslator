@@ -77,29 +77,45 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     const nativeData = NativeTextData.extract(gameDir);
     const rawTexts = nativeData ? [...nativeData.texts,...PluginTextData.extract(gameDir)] : extractGameTexts(gameDir);
     if (nativeData && options.reuseAppliedSource && options.tl) {
-      const session = this.backupManager.listSessions(gameDir).filter(item => item.engine === 'rpgmaker').at(-1);
-      if (session) {
+      // Audit 2026-12-06: every intact backup session is a candidate source,
+      // newest first. Only the oldest one was used, and on a game whose first
+      // backup was taken after an earlier translation its "original" was
+      // already translated: 2811 translated texts were sent to translation
+      // again as if they were new. A text counts as applied only when a
+      // session holds a different original whose saved translation is the
+      // current text.
+      const memory = require('../../core/translationMemory');
+      const gameId = options.gameId || require('crypto').createHash('sha256').update(path.resolve(gameDir)).digest('hex');
+      const unresolved = new Set(rawTexts.map((_, index) => index));
+      const sessions = this.backupManager.listSessions(gameDir).filter(item => item.engine === 'rpgmaker');
+      // A session backs up only the files its apply changed, so its copy of
+      // the data folder may lack System.json; locate it from the game itself.
+      const dataRel = path.relative(gameDir, nativeData.dataDir);
+      for (const session of sessions) {
+        if (!unresolved.size) break;
         const base = path.join(gameDir, this.backupManager.backupDirName, 'sessions', session.sessionId);
-        const metadata = JSON.parse(fs.readFileSync(path.join(base, 'metadata.json'), 'utf8'));
+        let metadata;
+        try { metadata = JSON.parse(fs.readFileSync(path.join(base, 'metadata.json'), 'utf8')); } catch { continue; }
         const originalRoot = path.join(base, 'original');
-        const originalData = NativeTextData.dataDirectory(originalRoot);
+        const originalData = path.join(originalRoot, dataRel);
         const relevant = metadata.files.filter(file => originalData &&
           path.dirname(path.join(originalRoot, file.relPath)) === originalData);
-        if (relevant.length && relevant.every(file =>
-          this.backupManager.getFileHash(path.join(originalRoot, file.relPath)) === file.sha256)) {
-          const originals = new Map(NativeTextData.extract(originalRoot).texts.map(text => [text.id, text]));
-          const memory = require('../../core/translationMemory');
-          const gameId = options.gameId || require('crypto').createHash('sha256').update(path.resolve(gameDir)).digest('hex');
-          for (let i = 0; i < rawTexts.length; i++) {
-            const current = rawTexts[i];
-            const original = originals.get(current.id);
-            if (!original || current.original === original.original) continue;
-            if (original.sourceLines && original.sourceLines.length !== current.sourceLines?.length) continue;
-            const known = memory.lookup(original.clean, { gameId, langSource: options.sl || 'auto', langTarget: options.tl });
-            if (typeof known === 'string' && NativeTextData.normalize(known) === NativeTextData.normalize(current.original)) {
-              rawTexts[i] = { ...original, currentOriginal: current.original,
-                currentSourceLines: current.sourceLines, appliedTranslation: current.clean };
-            }
+        if (!relevant.length || !relevant.every(file =>
+          this.backupManager.getFileHash(path.join(originalRoot, file.relPath)) === file.sha256)) continue;
+        const originals = new Map(NativeTextData.extract(originalRoot, { dataDir: originalData }).texts.map(text => [text.id, text]));
+        for (const i of [...unresolved]) {
+          const current = rawTexts[i];
+          const original = originals.get(current.id);
+          if (!original || current.original === original.original) continue;
+          if (original.sourceLines && original.sourceLines.length !== current.sourceLines?.length) continue;
+          // Any saved translation into the same base language counts (pt and
+          // pt-BR, source auto or detected); the game must hold exactly it.
+          const currentText = NativeTextData.normalize(current.original);
+          if (memory.knownTranslations(original.clean, { gameId, langTarget: options.tl })
+            .some(known => NativeTextData.normalize(known) === currentText)) {
+            rawTexts[i] = { ...original, currentOriginal: current.original,
+              currentSourceLines: current.sourceLines, appliedTranslation: current.clean };
+            unresolved.delete(i);
           }
         }
       }

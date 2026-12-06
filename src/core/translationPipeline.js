@@ -1029,6 +1029,19 @@ class TranslationPipeline {
         }
       }
 
+      // Audit 2026-12-06: the memory receives each text as it was written to
+      // the game. It held the provider's first answer, before marker repair
+      // and second passes, so on Ah, Ghost 82 applied texts no longer matched
+      // their memory entry and a re-run sent them to translation as new.
+      const appliedEntries = [];
+      for (const [id, written] of translations) {
+        const source = textsById.get(id);
+        if (!source || typeof written !== 'string' || !written.trim() || written.trim() === source.clean.trim()) continue;
+        appliedEntries.push({ source: source.clean, translated: written, options: {
+          engine: detection.engine, gameId: gameIdentity, langSource: sl, langTarget: tl, filePath: source.file } });
+      }
+      persistMemory(appliedEntries);
+
       const unappliedDiffs = texts.filter(t => {
         const tr = translations.get(t.id);
         return tr && tr !== t.clean;
