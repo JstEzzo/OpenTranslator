@@ -78,6 +78,20 @@ shutdownCoordinator.installSignalHandlers();
 // O cache precisa ser carregado para inicializar o SQLite imediatamente
 require("./src/services/cache");
 
+// ==================== RECUPERAÇÃO DE GRAVAÇÃO INTERROMPIDA ====================
+// Audit 2026-12-06 (A-30): a write cut by a crash or a closed window is undone
+// from its recorded copy, one game at a time and only under that game's lock.
+// The outcome stays available to the interface (RPC getStartupRecovery).
+try {
+  global.STARTUP_RECOVERY = {
+    checkedAt: new Date().toISOString(),
+    results: require("./src/core/applyTransaction").recoverAtStartup({ log: (level, message) => global.log(level, message) }),
+  };
+} catch (err) {
+  global.STARTUP_RECOVERY = { checkedAt: new Date().toISOString(), error: err.message, results: [] };
+  global.log("error", "[Recuperação] Falha ao verificar transações interrompidas: " + err.message);
+}
+
 // ==================== SERVIDOR HTTP ====================
 const { tryListen } = require("./src/services/httpServer");
 tryListen(global.PORT);

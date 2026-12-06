@@ -35,7 +35,7 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 | A-27 | Defeito confirmado | `codeProtector`, `qaEngine` (códigos idênticos) | Corrigido |
 | A-28 | Defeito confirmado | `translationPipeline` (memória em disco) | Corrigido |
 | A-29 | Suspeita (instabilidade) | `owned_process_security`, `cheatServerContract` | Corrigido (sem reprodução) |
-| A-30 | Sugestão | `applyTransaction.recoverInterrupted` | Registrado |
+| A-30 | Defeito confirmado | `applyTransaction.recoverInterrupted` não era chamado | Corrigido |
 | A-31 | Suspeita | 7 suítes legadas que falham no HEAD | Registrado |
 
 ---
@@ -251,9 +251,15 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 - **Sintoma registrado na 1ª etapa:** `PROCESS_IDENTITY_CHANGED` (V5, V8b, X1, X2) e timeout em H6. **Antes da correção:** 0/15 falhas em cada suíte sem carga e 0/10 com 6 processos ocupando a CPU (não reproduzido nesta máquina).
 - **Correção:** espera de prontidão (`__readStartTime`) no lugar de `sleep(250)`, espera do evento `exit` depois de encerrar, porta efêmera, esperas por condição no lugar de 100 ms fixos e Z1 que confirma o servidor fechado; as conferências de identidade continuam. **Depois:** 0/10 falhas em cada suíte com a mesma carga.
 
-## A-30 — Recuperação de transação interrompida não é chamada na abertura
+## A-30 — Gravação interrompida não era desfeita ao abrir
 
-- **Arquivo:** `src/core/applyTransaction.js`, `recoverInterrupted` (novo, testado em `txBackupRecovery`: processo morto entre duas gravações e recuperado por outro processo). Ainda não é chamado pelo `server.js` nem pela interface. Sugestão: chamar na abertura para transações `pending` do journal.
+- **Arquivos:** `src/core/applyTransaction.js` (`recoverInterrupted`, `recoverAtStartup`), `server.js`, `src/core/gameService.js`, `src/services/rpcHandlers.js` (`getStartupRecovery`), `ui/app.js`.
+- **Sintoma:** uma transação cortada por queda ou janela fechada ficava `staged`/`committing` no journal, com o jogo meio gravado; nada a desfazia.
+- **Correção:**
+  - Na abertura, `server.js` chama `recoverAtStartup` antes de escutar a porta. Cada jogo com transação aberta só é recuperado com a trava do jogo; trava de processo vivo (CLI, outra janela) faz pular (`SKIPPED_BUSY`); pasta inacessível mantém o journal para a próxima abertura (`GAME_MISSING`).
+  - Antes de toda nova gravação (job, CLI e `applyTranslation`), com a trava já tomada, a transação aberta do mesmo jogo é desfeita; se não puder ser desfeita, a tradução não começa (`INTERRUPTED_WRITE_NOT_RECOVERED`) e a cópia fica.
+  - A interface mostra um aviso (RPC `getStartupRecovery`) e o log registra cada jogo.
+- **Teste:** `startupRecovery` (processo filho morto entre duas gravações, trava de outro processo vivo, pasta movida e devolvida, cópia alterada): 0/8 no HEAD, 8/8 depois. `backgroundJobLifecycle` recebeu o módulo novo no sandbox.
 
 ## A-31 — 7 suítes legadas falham também no HEAD
 

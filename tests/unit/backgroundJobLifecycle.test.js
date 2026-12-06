@@ -17,7 +17,7 @@ function service(result, shuttingDown = false) {
     './strategyPlanner': {}, './transactionJournal': {}, './engineDetector': { detect: async () => ({ engine: 'fixture' }) },
     './engineRegistry': { resolveAdapter: () => ({ backupManager: new BackupManager({ backupDirName: '.opent_fixture_backup' }) }) },
     './translationPipeline': class { constructor() { return pipeline; } }, './jobSystem': jobs,
-    './gameMutationLock': require('../../src/core/gameMutationLock'),
+    './gameMutationLock': require('../../src/core/gameMutationLock'), './applyTransaction': { recoverInterrupted: () => [] },
     './ownedProcess': {}, './backupManager': BackupManager, './selfTest': {}, './diagnosticBundle': {}, './translationMemory': {},
     './shutdownCoordinator': { isShuttingDown: () => shuttingDown, trackOperation: p => { tracked.push(p); return p; } },
   };

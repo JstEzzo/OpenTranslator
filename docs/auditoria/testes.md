@@ -77,6 +77,7 @@ Rodados um a um com `bin/node.exe --require ./tests/stateBootstrap.js <arquivo>`
 | `deleteGameCacheScope` | 0/3 | 3/3 | A-22 |
 | `endToEndFlows` | 5/6 (`.tmp` deixado em `data/`) | 6/6 | A-24 |
 | `txBackupRecovery` | — (função nova) | 5/5 | A-30 |
+| `startupRecovery` | 0/8 | 8/8 | A-30 |
 | `textToGame` | — | 14/14 | A-11, A-18, A-27, A-28 |
 | `runnerRegistry` | — | 5/5 | A-17 |
 | `renpyPercentEscaping` | erro `ENOENT` (jogo real) | 12/12 | A-21 |
@@ -108,5 +109,6 @@ Com rede bloqueada: 29 passam e foram registradas; 7 falham igual no HEAD (A-31)
 | Comando | Resultado |
 |---|---|
 | `npm test` (`tests/index.js`) | **código 0**: 148/148 suítes, **1444 passando, 0 falhando**; `registryProblems()` vazio |
+| `npm test` depois do A-30 | **código 0**: 149/149 suítes, **1452 passando, 0 falhando** |
 | `npm run lint` | **código 0**, `LINT OK.` |
 | `data/openT.json` | SHA-256 igual antes e depois (`46b0be37…`) |

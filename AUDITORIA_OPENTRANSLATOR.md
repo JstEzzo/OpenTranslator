@@ -41,7 +41,7 @@ Branch `audit/full-review`, iniciada em 2026-12-05. Este arquivo é gerado por `
 | Nível | Onde se aplica |
 |---|---|
 | Código revisado | todas as fichas |
-| Testado com amostra | A-01 a A-05, A-07 a A-15, A-17 a A-22, A-24 a A-29: testes sintéticos; os novos desta etapa foram rodados também numa cópia do HEAD `7c78f88` e falham lá (contagens em achados.md) |
+| Testado com amostra | A-01 a A-05, A-07 a A-15, A-17 a A-22, A-24 a A-30: testes sintéticos; os novos desta etapa foram rodados também numa cópia do HEAD `7c78f88` e falham lá (contagens em achados.md) |
 | Ponta a ponta (CLI e RPC) | `endToEndFlows`: cópia sintética de RPG Maker MZ, Google simulado, falhas injetadas (backup, segunda gravação), execução repetida e restauração byte a byte; `automationCli` cobre cancelamento e retomada; `txBackupRecovery` cobre processo morto entre duas gravações |
 | Testado com jogo real | nada nesta auditoria |
 
@@ -56,7 +56,7 @@ Branch `audit/full-review`, iniciada em 2026-12-05. Este arquivo é gerado por `
   2. `src/services/cheatServer.js` e `rpcResponse.js`;
   3. `ui/app.js`;
   4. `tools/`, `launcher/`, `config/`, `.agents/`, `.github/`;
-  5. A-30 (recuperação na abertura) e A-31 (suítes legadas).
+  5. A-31 (suítes legadas).
 
 ## Contagem por categoria e estado
 
@@ -72,7 +72,7 @@ Branch `audit/full-review`, iniciada em 2026-12-05. Este arquivo é gerado por `
 | proprio | revisado | 44 |
 | proprio | trecho corrigido | 10 |
 | terceiro | registrado (grupo) | 908 |
-| teste | pendente | 219 |
+| teste | pendente | 220 |
 | teste | revisado | 5 |
 
 ## Índice por caminho
@@ -1677,7 +1677,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/security/renpyArchiveSafety.test.py` | teste | pendente |  |  |
 | `tests/security/xss_ui.test.js` | teste | pendente |  |  |
 
-### tests/unit (118)
+### tests/unit (119)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
@@ -1773,6 +1773,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/unit/shutdownHttp.test.js` | teste | pendente |  |  |
 | `tests/unit/shutdownLifecycle.test.js` | teste | pendente |  |  |
 | `tests/unit/stagingAuditSafety.test.js` | teste | pendente |  |  |
+| `tests/unit/startupRecovery.test.js` | teste | pendente |  |  |
 | `tests/unit/structuredWebLocalization.test.js` | teste | pendente |  |  |
 | `tests/unit/successInvariant.test.js` | teste | pendente |  |  |
 | `tests/unit/targetLanguageContract.test.js` | teste | pendente |  |  |
