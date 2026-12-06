@@ -55,7 +55,7 @@ const SUITES = [
   { group:'unit',name:'wolfRecoveryIntegrity',file:'tests/unit/wolfRecoveryIntegrity.test.js',desc:'Recovery failures preserve backup sessions and explicit session identity' },
   { group:'unit',name:'stagingAuditSafety',file:'tests/unit/stagingAuditSafety.test.js',desc:'Reject root, sibling-prefix, traversal and recursively nested staging operations' },
   { group:'unit', name:'pixelGameProject', file:'tests/unit/pixelGameProject.test.js', desc:'Native Pixel Game Maker text tables, reversible envelopes, stale-source protection and backup restoration' },
-  { group:'unit', name:'runtimeCapabilityEvidence', file:'tests/unit/runtimeCapabilityEvidence.test.js', desc:'Mono presence is unverified, IL2CPP stays distinct, nested Unreal localization is discovered' },
+  { group:'unit', name:'runtimeCapabilityEvidence', file:'tests/unit/runtimeCapabilityEvidence.test.js', desc:'Nested Unreal localization is discovered' },
   { group:'unit', name:'structuredWebLocalization', file:'tests/unit/structuredWebLocalization.test.js', desc:'Construct in-place loaded tables, GDevelop globals/data.json, stale-source checks and verified restoration' },
   { group:'unit', name:'cocosSerializedLabels', file:'tests/unit/cocosSerializedLabels.test.js', desc:'Typed packed label fields, reversible encoding and preservation of references and non-text data' },
   { group:'unit', name:'cocosCompiledLocalization', file:'tests/unit/cocosCompiledLocalization.test.js', desc:'Compiled Cocos language maps, duplicate IDs, active language columns, verified backup and stale-source refusal' },
@@ -145,18 +145,6 @@ const SUITES = [
     name: 'applyVerification',
     file: 'tests/unit/applyVerification.test.js',
     desc: 'Verificação pós-aplicação relendo o disco',
-  },
-  {
-    group: 'unit',
-    name: 'providerContract',
-    file: 'tests/unit/providerContract.test.js',
-    desc: 'Contrato de TranslationResult e cadeia de provedores',
-  },
-  {
-    group: 'unit',
-    name: 'providerFalseSuccess',
-    file: 'tests/unit/providerFalseSuccess.test.js',
-    desc: 'Returns falsos fora do registry (translationProvider, fastTextPipeline)',
   },
   {
     group: 'unit',

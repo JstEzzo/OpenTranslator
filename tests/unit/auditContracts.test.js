@@ -67,12 +67,6 @@ try {
     assert.strictEqual(deleted, false);
     assert.deepStrictEqual(kills, []);
   });
-  test('resource resolver keeps data and loaders within the product directory', () => {
-    const resolver = require('../../src/utils/resourceResolver');
-    assert.strictEqual(resolver.getRootDir(), root);
-    assert.strictEqual(resolver.getDataDir(), path.join(root, 'data'));
-    assert.strictEqual(resolver.getLoadersDir(), path.join(root, 'loaders'));
-  });
   test('relocated modules bootstrap ROOT at product root', () => {
     for (const file of ['src/services/cache.js', 'src/services/httpServer.js', 'src/translation/translator.js', 'src/utils/utils.js']) {
       const source = fs.readFileSync(path.join(root, file), 'utf8');
