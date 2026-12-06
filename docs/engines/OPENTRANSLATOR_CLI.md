@@ -15,6 +15,9 @@ $game = 'D:\Jogos\Projeto 日本語'
 .\opentranslator.cmd backups --game $game
 ```
 
+- Com o aplicativo OpenTranslator aberto, `translate` roda **dentro dele**: o trabalho é o mesmo do botão Traduzir (mesmas opções salvas, mesmo processo, mesmo log `data/openT.log`) e aparece na janela do app. O CLI acompanha o progresso e mostra os avisos do log com o texto do jogo mascarado. Ctrl+C só para de acompanhar; o trabalho continua no app e é cancelado por lá. A porta vem de OPENT_APP_PORT ou PORT (padrão 8080). Sem o app aberto, ou com --standalone, o trabalho roda no próprio CLI, com as mesmas opções, e escreve no mesmo log. O mesmo jogo nunca é traduzido pelos dois ao mesmo tempo: a trava de operação recusa o segundo.
+- Sem --provider, --source e --target, valem os do aplicativo (Configurações); sem configuração, google, auto e pt-BR.
+- No fim, o evento `timing` no stderr mostra o tempo total, o de cada etapa (`até o fim` é a etapa em que o trabalho parou) e, no revezamento, textos, pedidos e segundos de cada serviço. O mesmo fica em `performance` no JSON do resultado e do report. Use isso para achar o gargalo.
 - A tradução grava na pasta indicada. O modo padrão recusa pendências bloqueantes. Use --allow-partial somente quando quiser aceitar aplicação parcial.
 - O provedor padrão é o Google. A tradução offline (modelos Marian locais) foi desativada em 2026-12-05: --offline, --local-config e --provider local_marian respondem OFFLINE_TRANSLATION_DISABLED. Se o Google bloquear, o trabalho pausa; retome depois com --resume.
 - `--provider multi` reveza Google, Bing e Papago (Revezamento na tela de Configurações): os três traduzem partes do jogo ao mesmo tempo; um serviço que bloqueia sai da roda até a pausa dele acabar e os textos dele vão para os outros. Se todos bloquearem, o trabalho espera e continua sozinho; só para depois de 60 minutos com todos bloqueados, e então pode ser retomado com --resume. Bloqueios nunca são contornados.

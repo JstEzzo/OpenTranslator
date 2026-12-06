@@ -13,7 +13,7 @@ const options = {
   offline: 'boolean', strict: 'boolean', 'allow-partial': 'boolean', 'allow-generic': 'boolean', json: 'boolean',
   output: 'string', resume: 'string', 'runtime-check': 'boolean', diagnostics: 'boolean',
   session: 'string', store: 'string', job: 'string', 'local-config': 'string', glossary: 'string', help: 'boolean',
-  pid: 'string', executable: 'string', 'started-utc': 'string', 'evidence-dir': 'string'
+  pid: 'string', executable: 'string', 'started-utc': 'string', 'evidence-dir': 'string', standalone: 'boolean'
 };
 const shared = ['json', 'output', 'help'];
 const localeFlags = ['source', 'target'];
@@ -22,7 +22,7 @@ const translationFlags = [...localeFlags, 'provider', 'offline', 'strict', 'allo
 const commands = {
   detect: ['game'], analyze: ['game', 'diagnostics'],
   doctor: ['game', 'source', 'local-config', 'diagnostics'], 'dry-run': ['game', ...localeFlags],
-  translate: ['game', ...translationFlags], verify: ['game', 'job'],
+  translate: ['game', ...translationFlags, 'standalone'], verify: ['game', 'job'],
   backups: ['game'], rollback: ['game', 'session', 'store'],
   compatibility: [], report: ['game', 'job'],
   observe: ['game', 'pid', 'executable', 'started-utc', 'evidence-dir', ...localeFlags]
@@ -47,7 +47,11 @@ function help() {
         '[' + '--' + flag + (options[flag] === 'string' ? ' VALUE' : '') + ']').join(' ')),
     'Exit codes: 0 success, 2 usage, 3 partial or unverified, 4 failed, 5 nothing translated (zero texts or',
     '  engine without adapter), 130 cancelled. --allow-generic uses the generic .txt/.json scan for such engines.',
-    'Translation defaults: google, strict, source auto, target pt-BR. Offline translation was disabled.',
+    'translate runs inside the open OpenTranslator app (same job, window and log; port from OPENT_APP_PORT or',
+    '  PORT, default 8080); --standalone, or no open app, runs it in this process. Ctrl+C on an app job stops',
+    '  following it; the job keeps running in the app.',
+    'Translation defaults: the app configuration (provider, source, target), else google, auto, pt-BR; strict.',
+    'Offline translation was disabled.',
     '--runtime-check requires runtime evidence and keeps it unverified until observed.',
     'Report output uses Markdown for .md and JSON otherwise.'
   ].join('\n');
@@ -65,10 +69,10 @@ function gamePath(value, required = true) {
   return game;
 }
 
-function reportFor(jobId, game) {
+function reportFor(jobId, game, knownJob) {
   if (!jobId) throw usage('--job is required.');
-  const service = require('../core/gameService');
-  const found = service.getJob(jobId);
+  // An app job comes from the app itself; this process only reads its checkpoint.
+  const found = knownJob ? { ok: true, job: knownJob } : require('../core/gameService').getJob(jobId);
   if (!found.ok || (game && game !== found.job.gameDir)) throw usage('Job not found for the selected game.');
   const { job } = found;
   const result = require('../core/jobSystem').loadCheckpoint(jobId)?.result;
@@ -101,46 +105,133 @@ function reportFor(jobId, game) {
     diagnosis: diagnosis[status] ? { stage: diagnosis[status][0], inspect: diagnosis[status][1] } : undefined };
 }
 
-async function waitForJob(service, jobId) {
-  const active = () => [...service.activeTranslationJobs.values()].includes(jobId);
-  while (active()) await delay(100);
-  return reportFor(jobId);
+function event(fields) {
+  process.stderr.write(JSON.stringify({ level: 'info', ...fields }) + '\n');
+}
+
+// Audit 2026-12-06: where the job runs. With the app open it is the app's
+// own job (`app`); `--standalone`, or no app answering, runs it in this process.
+function localJobs() {
+  const service = require('../core/gameService');
+  return {
+    where: 'cli',
+    cfg: async () => require('../services/cache').loadCfg() || {},
+    getJob: async jobId => service.getJob(jobId),
+    start: (game, options) => service.startTranslationJob(game, options),
+    resume: async jobId => service.resumeTranslationJob(jobId),
+    newLogLines: async () => [],
+    backups: game => service.listRecoveryBackups(game),
+  };
+}
+
+async function appJobs(app) {
+  const appClient = require('./appClient');
+  const logs = await appClient.rpc(app, 'getLogs', { afterId: 0 });
+  let lastLogId = Array.isArray(logs) ? logs.reduce((max, entry) => Math.max(max, entry.id || 0), 0) : 0;
+  return {
+    where: 'app',
+    cfg: async () => (await appClient.rpc(app, 'loadCfg')) || {},
+    getJob: jobId => appClient.rpc(app, 'getJobStatus', { jobId }),
+    start: (game, options) => appClient.rpc(app, 'startTranslationJob', { gamePath: game, options }),
+    resume: jobId => appClient.rpc(app, 'resumeTranslationJob', { jobId }),
+    async newLogLines() {
+      const entries = await appClient.rpc(app, 'getLogs', { afterId: lastLogId });
+      if (!Array.isArray(entries) || !entries.length) return [];
+      lastLogId = entries.reduce((max, entry) => Math.max(max, entry.id || 0), lastLogId);
+      return appClient.interestingLines(entries);
+    },
+    backups: game => appClient.rpc(app, 'listRecoveryBackups', { gamePath: game }),
+  };
+}
+
+async function jobRunner(args) {
+  if (!args.standalone) {
+    const port = Number(process.env.OPENT_APP_PORT || process.env.PORT) || 8080;
+    const app = await require('./appClient').connect(port);
+    if (app) {
+      event({ event: 'using_app', port, pid: app.pid,
+        message: 'Translating inside the open OpenTranslator app: the job shows in its window and log.' });
+      return appJobs(app);
+    }
+  }
+  return localJobs();
+}
+
+async function waitForJob(jobs, jobId) {
+  let last = '';
+  for (;;) {
+    const found = await jobs.getJob(jobId);
+    if (!found || found.ok === false) throw new Error(found?.error || 'The job disappeared.');
+    for (const line of await jobs.newLogLines()) process.stderr.write(line + '\n');
+    const { job } = found;
+    const progress = `${job.state} ${job.current ?? 0}/${job.total ?? 0}`;
+    if (progress !== last) { event({ event: 'progress', jobId, state: job.state, done: job.current, total: job.total }); last = progress; }
+    if (!job.active) break;
+    await delay(jobs.where === 'app' ? 2000 : 250);
+  }
+  for (const line of await jobs.newLogLines()) process.stderr.write(line + '\n');
+  return reportFor(jobId, null, jobs.where === 'app' ? (await jobs.getJob(jobId)).job : undefined);
+}
+
+function stageSummary(report) {
+  const perf = report.performance;
+  if (!perf || !perf.stagesMs) return;
+  const secs = ms => Math.round((ms || 0) / 100) / 10;
+  const done = Object.values(perf.stagesMs).reduce((sum, ms) => sum + (ms || 0), 0);
+  const rest = (perf.totalMs || 0) - done;
+  // The stage that stopped the job early has no time of its own: it is the rest.
+  const stages = [...Object.entries(perf.stagesMs).map(([name, ms]) => `${name} ${secs(ms)} s`),
+    ...(rest >= 500 ? [`até o fim ${secs(rest)} s`] : [])].join(', ');
+  const providers = Object.entries(perf.providers || {}).map(([name, p]) =>
+    `${name} ${p.sent} textos/${p.calls} pedidos/${secs(p.ms)} s`).join(', ');
+  event({ event: 'timing', message: `Total ${secs(perf.totalMs)} s. Etapas: ${stages || 'nenhuma concluída'}.` + (providers ? ` Serviços: ${providers}; revezamento ${secs(perf.rotationMs)} s.` : '') });
 }
 
 async function translate(game, args) {
-  const service = require('../core/gameService');
   if (args.strict && args['allow-partial']) throw usage('--strict and --allow-partial are mutually exclusive.');
   const active = runningProcesses(game);
   if (active.running.length) return { ok: false, status: 'GAME_RUNNING', pids: active.running };
   if (!active.checked) global.log('warn', 'Game process inventory unavailable on this host.');
+  const jobs = await jobRunner(args);
   let started;
   if (args.resume) {
     const extra = translationFlags.filter(flag => flag !== 'resume' && args[flag] !== undefined);
     if (extra.length) throw usage('Resume uses the options stored with the job.');
-    if (service.getJob(args.resume).job?.gameDir !== game) throw usage('Job does not match --game.');
-    started = service.resumeTranslationJob(args.resume);
+    if ((await jobs.getJob(args.resume)).job?.gameDir !== game) throw usage('Job does not match --game.');
+    started = await jobs.resume(args.resume);
   } else {
+    // The same options as the app's Translate button (ui/app.js jobOptions):
+    // the saved configuration supplies what the command line leaves out.
+    const cfg = await jobs.cfg();
     const Offline = require('../translation/offlineDisabled');
-    const provider = args.provider || Offline.DEFAULT_ENGINE;
+    const provider = args.provider || cfg.engine || Offline.DEFAULT_ENGINE;
     if (args.offline || args['local-config'] || Offline.isOfflineEngine(provider)) {
       return { ok: false, status: Offline.CODE, error: Offline.MESSAGE };
     }
     if (!['google', 'gtx', 'multi', 'deepl', 'llm', 'bing', 'papago'].includes(provider)) {
       throw usage('Unknown or unsupported CLI provider.');
     }
-    const sl = args.source || 'auto';
-    started = await service.startTranslationJob(game, { sl, tl: args.target || 'pt-BR', provider,
-      allowNetworkFallback: false, allowProviderFallback: false,
+    started = await jobs.start(game, { sl: args.source || cfg.sl || 'auto', tl: args.target || cfg.tl || 'pt-BR', provider,
       allowPartial: args['allow-partial'] === true,
       allowGenericFallback: args['allow-generic'] === true,
       glossaryPath: args.glossary ? fs.realpathSync(args.glossary) : undefined,
       runtimeRequired: args['runtime-check'] === true });
   }
-  if (!started.ok) return started;
-  process.stderr.write(JSON.stringify({ level: 'info', event: 'job_started', jobId: started.jobId }) + '\n');
-  const result = await waitForJob(service, started.jobId);
-  const recovery = await service.listRecoveryBackups(game);
-  return { ...result, backups: recovery.backups.filter(backup => backup.sessionId === started.jobId)
+  if (!started || !started.ok) return started;
+  event({ event: 'job_started', jobId: started.jobId, where: jobs.where });
+  if (jobs.where === 'app') {
+    // Ctrl+C stops following; the job keeps running in the app.
+    process.removeAllListeners('SIGINT');
+    process.once('SIGINT', () => {
+      event({ event: 'detached', jobId: started.jobId,
+        message: 'Stopped following. The job continues in the app; cancel it there.' });
+      process.exit(130);
+    });
+  }
+  const result = await waitForJob(jobs, started.jobId);
+  stageSummary(result);
+  const recovery = await jobs.backups(game);
+  return { ...result, ranIn: jobs.where, backups: (recovery?.backups || []).filter(backup => backup.sessionId === started.jobId)
     .map(({ store, sessionId, files }) => ({ store, sessionId, files })) };
 }
 
@@ -259,7 +350,16 @@ async function main() {
   if (args.output && fs.existsSync(args.output)) throw usage('--output already exists.');
   global.ROOT = ROOT;
   global.DATA_DIR = process.env.OPENT_DATA_DIR ? path.resolve(process.env.OPENT_DATA_DIR) : path.join(ROOT, 'data');
-  global.log = (level, message) => process.stderr.write(JSON.stringify({ level, message }) + '\n');
+  // Audit 2026-12-06: a CLI job also writes the app's log file, so a run is
+  // read in one place whichever side started it.
+  const logFile = path.join(global.DATA_DIR, 'openT.log');
+  global.log = (level, message) => {
+    const text = message instanceof Error ? message.message : String(message);
+    process.stderr.write(JSON.stringify({ level, message: text }) + '\n');
+    const stamp = new Date().toISOString().replace('T', ' ').slice(0, 23);
+    try { fs.appendFileSync(logFile, `[${stamp}] [${String(level).toUpperCase().padEnd(7)}] [cli]                     ${text}\n`); }
+    catch { /* the stderr line is enough */ }
+  };
   const shutdown = require('../core/shutdownCoordinator');
   const cancel = () => shutdown.requestCancellation('CLI interrupted');
   process.once('SIGINT', cancel);

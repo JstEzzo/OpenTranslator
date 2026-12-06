@@ -56,7 +56,7 @@ const rows = () => Object.keys(good).map((clean, i) => ({ id: String(i + 1), cle
     assert.strictEqual(result.get('2'), 'Abra a porta.');
     assert.strictEqual(result.get('3'), 'Suba as escadas.');
     assert.deepStrictEqual(result.rejectedTranslations, []);
-    assert.ok(logs.some(line => /Papago: \d+ enviados; 1 recusados pela checagem de qualidade \(REPEATED_TRANSLATION 1\)/.test(line)), logs.join('\n'));
+    assert.ok(logs.some(line => /Papago: \d+ enviados em \d+ pedidos \([\d.]+ s respondendo\); 1 recusados pela checagem de qualidade \(REPEATED_TRANSLATION 1\)/.test(line)), logs.join('\n'));
   });
 
   await check('a refused Bing request drops Bing and Papago does the work', async () => {
@@ -119,10 +119,10 @@ const rows = () => Object.keys(good).map((clean, i) => ({ id: String(i + 1), cle
     };
     papagoReply = text => (text === 'Open the door.' ? text : good[text]);
     const unchanged = await summaryOf();
-    assert.match(unchanged, /Papago: 3 enviados; 1 voltaram iguais ao original/);
+    assert.match(unchanged, /Papago: 3 enviados em \d+ pedidos \([\d.]+ s respondendo\); 1 voltaram iguais ao original/);
     papagoReply = () => { throw Object.assign(new Error('Papago returned HTTP 403'), { code: 'PAPAGO_HTTP_403' }); };
     const failed = await summaryOf();
-    assert.match(failed, /Papago: 3 enviados; erros: PAPAGO_HTTP_403 3/);
+    assert.match(failed, /Papago: 3 enviados em \d+ pedidos \([\d.]+ s respondendo\); erros: PAPAGO_HTTP_403 3/);
     papagoReply = text => good[text];
   });
 

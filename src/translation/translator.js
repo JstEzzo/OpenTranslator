@@ -29,6 +29,11 @@ const { loadGlossary, loadCfg, saveNewGlobalTranslations } = require("../service
 const { applyGlossaryTerms, normalizeEntries: normalizeGlossaryEntries } = require("./glossaryTerms");
 const http = require("http");
 const querystring = require("querystring");
+const { AsyncLocalStorage } = require("async_hooks");
+
+// Audit 2026-12-06: time and counts per service for the job that is running,
+// so the job result says which service the translation waited on.
+const providerStatsStore = new AsyncLocalStorage();
 
 let bingToken = null,
   bingTokenExpiry = 0;
@@ -506,16 +511,20 @@ function dropRejectedAnswers(outcome, rows, tl, provider, tally) {
 }
 
 function tallyFor(tally, provider) {
-  if (!tally.has(provider)) tally.set(provider, { sent: 0, rejected: 0, unchanged: 0, issues: new Map(), errors: new Map() });
+  if (!tally.has(provider)) tally.set(provider, { sent: 0, rejected: 0, unchanged: 0, calls: 0, ms: 0, issues: new Map(), errors: new Map() });
   return tally.get(provider);
 }
 
-function logRejectedAnswers(tally) {
+function seconds(ms) {
+  return ms >= 10000 ? `${Math.round(ms / 1000)} s` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+function logRejectedAnswers(tally, wallMs) {
   if (!tally.size || !global.log) return;
   const names = { google: "Google", bing: "Bing", papago: "Papago" };
   const list = map => [...map].map(([key, n]) => `${key} ${n}`).join(", ");
   const parts = [...tally].map(([provider, entry]) => {
-    const notes = [`${entry.sent} enviados`];
+    const notes = [`${entry.sent} enviados em ${entry.calls} pedidos (${seconds(entry.ms)} respondendo)`];
     if (entry.rejected) notes.push(`${entry.rejected} recusados pela checagem de qualidade (${list(entry.issues)})`);
     if (entry.unchanged) notes.push(`${entry.unchanged} voltaram iguais ao original`);
     if (entry.errors.size) notes.push(`erros: ${list(entry.errors)}`);
@@ -523,7 +532,19 @@ function logRejectedAnswers(tally) {
   });
   const anything = [...tally.values()].some(entry => entry.rejected || entry.unchanged || entry.errors.size);
   global.log(anything ? "warn" : "info",
-    `[Revezamento] Resumo por serviço (o que um serviço não traduziu foi para outro): ${parts.join(" | ")}.`);
+    `[Revezamento] Resumo por serviço (o que um serviço não traduziu foi para outro): ${parts.join(" | ")}. Tempo total do revezamento: ${seconds(wallMs || 0)}.`);
+}
+
+function recordProviderStats(tally, wallMs) {
+  const stats = providerStatsStore.getStore();
+  if (!stats) return;
+  stats.rotationMs = (stats.rotationMs || 0) + wallMs;
+  stats.providers = stats.providers || {};
+  for (const [provider, entry] of tally) {
+    const total = stats.providers[provider] || (stats.providers[provider] = { sent: 0, calls: 0, ms: 0, rejected: 0, unchanged: 0, errors: {} });
+    for (const key of ["sent", "calls", "ms", "rejected", "unchanged"]) total[key] += entry[key];
+    for (const [error, count] of entry.errors) total.errors[error] = (total.errors[error] || 0) + count;
+  }
 }
 
 // Audit 2026-12-06: Papago rewrites protection markers (⟦OT_COLOR_1⟧ came
@@ -596,18 +617,27 @@ async function translatePapagoAroundMarkers(texts, sl, tl, glossary, onBatchTran
 
 async function translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated, options = {}) {
   const tally = new Map();
+  const started = Date.now();
   try {
     return await translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslated, options, tally);
   } finally {
-    logRejectedAnswers(tally);
+    const wallMs = Date.now() - started;
+    logRejectedAnswers(tally, wallMs);
+    recordProviderStats(tally, wallMs);
   }
 }
 
 async function translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslated, options, tally) {
   return require("./providerRotation").translateRotating(texts,
-    (rows, provider) => translateBatchUnchecked(rows, sl, tl, provider, glossary, onBatchTranslated,
-      { ...options, allowProviderFallback: false, rotationPart: true })
-      .then(outcome => dropRejectedAnswers(outcome, rows, tl, provider, tally)),
+    (rows, provider) => {
+      const entry = tallyFor(tally, provider);
+      const callStarted = Date.now();
+      entry.calls++;
+      return translateBatchUnchecked(rows, sl, tl, provider, glossary, onBatchTranslated,
+        { ...options, allowProviderFallback: false, rotationPart: true })
+        .finally(() => { entry.ms += Date.now() - callStarted; })
+        .then(outcome => dropRejectedAnswers(outcome, rows, tl, provider, tally));
+    },
     {
       providers: options.rotationProviders,
       maxWaitMs: options.rotationMaxWaitMs,
@@ -1833,6 +1863,7 @@ module.exports = {
   triggerSmartSwitch,
   limitConcurrency,
   clearEngineBans,
-  fixTranslation
+  fixTranslation,
+  providerStatsStore
 };
 

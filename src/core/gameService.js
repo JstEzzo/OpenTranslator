@@ -240,7 +240,9 @@ class GameService {
   getJob(jobId) {
     const job = jobSystem.getJob(jobId);
     if (!job) return { ok: false, error: "Job não encontrado." };
-    return { ok: true, job: { ...job, resumable: this.canResume(job) } };
+    // `active`: running in this process now (the CLI follows an app job by it).
+    const active = [...this.activeTranslationJobs.values()].includes(jobId);
+    return { ok: true, job: { ...job, resumable: this.canResume(job), active } };
   }
 
   listJobs(gamePath) {
