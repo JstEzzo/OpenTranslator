@@ -212,7 +212,8 @@ test('W8 iniciar job sem jobId NÃO é declarado iniciado', () => {
 });
 
 test('W9 o job só é declarado concluído quando o servidor diz completed', () => {
-  const bloco = clickHandler('mTranslateJob');
+  assert.ok(/await followJob\(res\.jobId\)/.test(clickHandler('mTranslateJob')), 'o clique acompanha o job iniciado');
+  const bloco = APP.slice(APP.indexOf('async function followJob'), APP.indexOf('function showJobRunning'));
   assert.ok(/status === ['"]completed['"]/.test(bloco),
     'conclusão tem de vir do estado do job, não da ausência de erro');
   assert.ok(/status === ['"]failed['"]/.test(bloco),
@@ -221,11 +222,18 @@ test('W9 o job só é declarado concluído quando o servidor diz completed', () 
     'timeout de polling não pode virar sucesso nem sumir');
 });
 
-test('W10 o polling de job é cancelável', () => {
-  const bloco = APP.slice(APP.indexOf('async function pollJob'), APP.indexOf('$("mTranslateJob")?.addEventListener'));
-  assert.ok(bloco.includes('status?.isConnected') && bloco.includes("status: 'closed'"),
-    'fechar ou trocar o modal deve encerrar o polling');
+// Audit 2026-12-06: closing the game window used to stop following the job
+// while it kept running, and reopening it showed no progress.
+test('W10 fechar a janela do jogo não perde o acompanhamento do job', () => {
+  const bloco = APP.slice(APP.indexOf('async function pollJob'), APP.indexOf('async function followJob'));
+  assert.ok(!bloco.includes("status: 'closed'"), 'fechar a janela não pode encerrar o acompanhamento');
+  assert.ok(/attempt < \d+/.test(bloco), 'o acompanhamento continua limitado');
+  assert.ok(/const status = \$\("mJobStatus"\)/.test(bloco.slice(bloco.indexOf('getJobStatus'))),
+    'cada consulta escreve na janela aberta agora');
   assert.ok(!bloco.includes('setInterval'), 'consultas de status não devem se sobrepor');
+  const reabrir = APP.slice(APP.indexOf('Reopening the window'), APP.indexOf('$("mResumeJob")?.addEventListener'));
+  assert.ok(reabrir.includes('followedJobs.has(key)') && reabrir.includes('listTranslationJobs') && reabrir.includes('job.active'),
+    'reabrir a janela volta a mostrar o job em andamento, inclusive depois de recarregar');
 });
 
 test('W11 retomar job exige o job de volta, não só ok:true', () => {

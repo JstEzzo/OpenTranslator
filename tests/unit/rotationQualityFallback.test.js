@@ -77,7 +77,39 @@ const rows = () => Object.keys(good).map((clean, i) => ({ id: String(i + 1), cle
       error => error.code === 'PROVIDER_REQUEST_REJECTED');
   });
 
+  await check('a refusal is remembered: Bing is not asked again', async () => {
+    const before = calls.bing;
+    await assert.rejects(() => translator.translateBatch(rows(), 'en', 'pt', 'bing', [], null, {}),
+      error => error.code === 'PROVIDER_REQUEST_REJECTED');
+    assert.strictEqual(calls.bing, before);
+  });
+
+  await check('Papago gets only the text between game codes', async () => {
+    // Papago rewrites markers ("⟦OT_COLOR_1⟧" -> "OTOT_COLOR_1"); it must never see them.
+    const sent = [];
+    papagoReply = text => {
+      sent.push(text);
+      if (/OT_/.test(text)) return text.replace(/⟦(OT_[A-Z_]+_\d+)⟧/g, 'OT$1');
+      return { 'Ghost': 'Fantasma.', 'appeared!': 'apareceu!', 'opened the door.': 'abriu a porta.' }[text] || good[text];
+    };
+    const CodeProtector = require('../../src/core/codeProtector');
+    const B = String.fromCharCode(92);
+    const sources = [B + 'C[2]Ghost' + B + 'C[0] appeared!', B + 'N[1] opened the door.', 'Open the door.'];
+    const marked = sources.map((source, i) => {
+      const p = new CodeProtector().protect(source, 'rpgmaker');
+      return { id: 'm' + i, original: source, clean: source, protectedText: p.protectedText, tokens: p.tokens };
+    });
+    assert.ok(marked[0].tokens.length === 2 && marked[1].tokens.length === 1, 'synthetic codes are protected');
+    const result = await translator.translateBatch(marked, 'en', 'pt', 'papago', [], null, {});
+    assert.ok(sent.every(text => !/OT_/.test(text)), sent.join(' | '));
+    assert.strictEqual(result.get('m0'), B + 'C[2]Fantasma' + B + 'C[0] apareceu!');
+    assert.strictEqual(result.get('m1'), B + 'N[1] abriu a porta.');
+    assert.strictEqual(result.get('m2'), 'Abra a porta.');
+    assert.deepStrictEqual(result.rejectedTranslations, []);
+  });
+
   await check('HTTP 401 from Bing is a refusal too', async () => {
+    translator.clearEngineBans();
     http.post = async () => ({ status: 401, headers: {}, body: '{"ShowCaptcha":false}' });
     await assert.rejects(() => translator.translateBatch(rows(), 'en', 'pt', 'bing', [], null, {}),
       error => error.code === 'PROVIDER_REQUEST_REJECTED');

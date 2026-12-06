@@ -86,7 +86,10 @@ function service(result, shuttingDown = false) {
     const resumed = next.instance.resumeTranslationJob(first.jobId);
     assert(resumed.ok); assert.strictEqual(resumed.jobId, first.jobId);
     assert.strictEqual((await next.instance.startTranslationJob(temp)).ok, false);
+    // A reopened window finds the running job to follow it again.
+    assert.strictEqual(next.instance.listJobs(temp).jobs.find(job => job.id === first.jobId).active, true);
     await next.tracked[0];
+    assert.strictEqual(next.instance.listJobs(temp).jobs.find(job => job.id === first.jobId).active, false);
     const final = next.instance.getJob(first.jobId).job;
     assert.strictEqual(final.appliedCount, 2); assert.strictEqual(final.resultStatus, 'PARTIAL');
     assert.strictEqual(final.resumable, false);

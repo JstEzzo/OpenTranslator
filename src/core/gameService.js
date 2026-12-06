@@ -246,7 +246,10 @@ class GameService {
   listJobs(gamePath) {
     const target = gamePath && fs.existsSync(gamePath) ? fs.realpathSync(gamePath) : gamePath;
     const jobs = jobSystem.listRecentJobs().filter(job => !target || job.gameDir === target);
-    return { ok: true, jobs: jobs.map(job => ({ ...job, resumable: this.canResume(job) })) };
+    // `active`: the job is running in this server right now, so a reopened
+    // window can follow it again (a saved state alone may be stale).
+    const active = new Set(this.activeTranslationJobs.values());
+    return { ok: true, jobs: jobs.map(job => ({ ...job, resumable: this.canResume(job), active: active.has(job.id) })) };
   }
 
   /**

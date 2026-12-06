@@ -349,7 +349,12 @@ async function translateBingSingleRaw(text, sl, tl) {
 // protected codes are sent with their placeholders, like Google and Papago.
 // An unchanged answer is not a translation; a block stops the batch and leaves
 // the rest pending.
+// A refusal is remembered for a while, so later batches do not ask again.
+const BING_REFUSAL_MS = 30 * 60 * 1000;
+let bingRefusal = null;
+
 async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, options = {}) {
+  if (bingRefusal && bingRefusal.until > Date.now()) throw bingRefusal.error;
   const results = new Map();
   results.unchangedIds = [];
   const breaker = GlobalCircuitBreaker.getInstance();
@@ -383,7 +388,10 @@ async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, opt
   if (results.cancelled) throw Object.assign(new Error("Translation cancelled during shutdown"), { code: "TRANSLATION_CANCELLED" });
   // Every request would be refused the same way: say so instead of reporting
   // the texts as unchanged.
-  if (results.requestRejected) throw results.requestRejected;
+  if (results.requestRejected) {
+    bingRefusal = { error: results.requestRejected, until: Date.now() + BING_REFUSAL_MS };
+    throw results.requestRejected;
+  }
   if (results.rateLimited) {
     results.rateLimitError = "Bing bloqueou as requisições";
     results.cooldownUntil = engineBans["bing"] ? new Date(engineBans["bing"]).toISOString() : undefined;
@@ -424,6 +432,65 @@ function logRejectedAnswers(tally) {
     return `${names[provider] || provider} ${counts.get("")} (${issues})`;
   });
   global.log("warn", `[Revezamento] Respostas recusadas pela checagem de qualidade e enviadas a outro serviço: ${parts.join("; ")}.`);
+}
+
+// Audit 2026-12-06: Papago rewrites protection markers (⟦OT_COLOR_1⟧ came
+// back as "OTOT_COLOR_1"), so every answer for a text with game codes was
+// rejected. Papago gets only the text between the markers; the markers are
+// put back in place afterwards and the usual checks still run on the result.
+async function translatePapagoAroundMarkers(texts, sl, tl, glossary, onBatchTranslated, options = {}) {
+  const marker = new RegExp("(" + CodeProtector.MARKER_SOURCE + ")", "u");
+  const plain = [], partRows = [], split = [];
+  for (const row of texts) {
+    const text = row.tokens && row.tokens.length && typeof row.protectedText === "string" ? row.protectedText : null;
+    if (!text || !marker.test(text)) { plain.push(row); continue; }
+    const pieces = text.split(marker);
+    const parts = [];
+    pieces.forEach((piece, index) => {
+      if (index % 2 === 1 || !/\p{L}/u.test(piece)) return;
+      const part = { id: `${row.id}\u0000papago-part-${index}`, clean: piece.trim(), index,
+        leading: piece.slice(0, piece.length - piece.trimStart().length),
+        trailing: piece.slice(piece.trimEnd().length) };
+      parts.push(part);
+      partRows.push(part);
+    });
+    if (parts.length) split.push({ row, pieces, parts });
+    else plain.push(row);
+  }
+  if (!split.length) {
+    return translateBatchUnchecked(texts, sl, tl, "papago", glossary, onBatchTranslated, { ...options, papagoAroundMarkers: true });
+  }
+  // Pieces are not game texts: only whole texts are reported for the caches.
+  const plainSources = new Set(plain.map(row => (row.tokens && row.tokens.length && row.protectedText) || row.clean || row.original));
+  const report = typeof onBatchTranslated === "function"
+    ? chunk => { const kept = chunk.filter(item => !Array.isArray(item) || plainSources.has(item[0])); if (kept.length) onBatchTranslated(kept); }
+    : onBatchTranslated;
+  const inner = await translateBatchUnchecked(plain.concat(partRows), sl, tl, "papago", glossary, report,
+    { ...options, papagoAroundMarkers: true });
+  const unchanged = new Set(inner.unchangedIds || []);
+  const results = new Map();
+  for (const key of ["rateLimited", "rateLimitError", "cooldownUntil"]) if (inner[key] !== undefined) results[key] = inner[key];
+  for (const row of plain) if (inner.has(row.id)) results.set(row.id, inner.get(row.id));
+  results.unchangedIds = plain.filter(row => unchanged.has(row.id)).map(row => row.id);
+  results.attemptedIds = (inner.attemptedIds || []).filter(id => !String(id).includes("\u0000papago-part-"));
+  for (const { row, pieces, parts } of split) {
+    const values = parts.map(part => inner.has(part.id) ? inner.get(part.id) : (unchanged.has(part.id) ? part.clean : undefined));
+    if (parts.some(part => inner.has(part.id) || unchanged.has(part.id))) results.attemptedIds.push(row.id);
+    if (values.some(value => typeof value !== "string" || !value.trim())) continue;
+    if (parts.every(part => !inner.has(part.id))) { results.unchangedIds.push(row.id); continue; }
+    const rebuilt = [...pieces];
+    parts.forEach((part, i) => {
+      // A short piece ("幽霊" between colour codes) comes back as a sentence
+      // ("Fantasma."): the full stop was not in the game text.
+      let value = values[i].trim();
+      if (/[^.。．]$/u.test(part.clean) && /[^.]\.$/u.test(value)) value = value.slice(0, -1);
+      rebuilt[part.index] = part.leading + value + part.trailing;
+    });
+    results.set(row.id, rebuilt.join(""));
+  }
+  results.pendingTranslations = texts.filter(row => !results.has(row.id)).map(row => ({
+    id: row.id, reason: results.rateLimited ? "PROVIDER_UNAVAILABLE" : "NO_VALID_PROVIDER_RESPONSE" }));
+  return results;
 }
 
 async function translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated, options = {}) {
@@ -776,6 +843,9 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
   if (require('./offlineDisabled').isOfflineEngine(engine)) throw require('./offlineDisabled').error();
   options = { ...options, allowProviderFallback: options.allowProviderFallback === true || engine === "multi" };
   if (engine === "multi") return translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated, options);
+  if (engine === "papago" && !options.papagoAroundMarkers) {
+    return translatePapagoAroundMarkers(texts, sl, tl, glossary, onBatchTranslated, options);
+  }
   const results = new Map();
   if (texts.length === 0) return results;
 
@@ -1639,6 +1709,7 @@ async function translateYandexSingle(text, sl, tl) {
 
 function clearEngineBans() {
   engineBans = {};
+  bingRefusal = null;
 }
 
 module.exports = {
