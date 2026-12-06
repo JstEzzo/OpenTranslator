@@ -27,6 +27,7 @@ const IDLE_MS = 200;
 function unavailableReason(error) {
   if (!error) return null;
   if (error.code === 'PROVIDER_NOT_CONFIGURED') return 'NOT_CONFIGURED';
+  if (error.code === 'PROVIDER_REQUEST_REJECTED') return 'REQUEST_REJECTED';
   if (error.code === 'AUTH_ERROR' || error.statusCode === 401 || error.statusCode === 403
     || /\bHTTP 40[13]\b|AUTH_ERROR/.test(String(error.message || ''))) return 'AUTH_ERROR';
   return null;
