@@ -75,6 +75,9 @@ function runCli(args, env) {
   try {
     let run;
     await check('translate starts the job inside the open app with the app configuration', async () => {
+      // The app of this data folder announces itself in server.pid.
+      fs.mkdirSync(path.join(temp, 'data'), { recursive: true });
+      fs.writeFileSync(path.join(temp, 'data', 'server.pid'), '4242');
       run = await runCli(['translate', '--game', game, '--allow-partial', '--json'],
         { OPENT_APP_PORT: String(port), OPENT_DATA_DIR: path.join(temp, 'data') });
       const start = calls.find(call => call.method === 'startTranslationJob');
@@ -99,6 +102,16 @@ function runCli(args, env) {
       assert.ok(!run.stderr.includes('Bom dia') && !run.stderr.includes('幽霊'), run.stderr);
       assert.ok(!run.stderr.includes('progresso comum'), 'ordinary info lines are not repeated');
       assert.ok(!run.stderr.includes('old line'), 'lines from before the job are skipped');
+    });
+    await check('an app of another data folder is never used', async () => {
+      const empty = path.join(temp, 'empty-game');
+      fs.mkdirSync(empty);
+      const before = calls.length;
+      const other = await runCli(['translate', '--game', empty, '--provider', 'google', '--json'],
+        { OPENT_APP_PORT: String(port), OPENT_DATA_DIR: path.join(temp, 'other-data') });
+      assert.strictEqual(calls.length, before, 'no RPC call reached the unrelated app');
+      assert.ok(!/"using_app"/.test(other.stderr), other.stderr);
+      assert.strictEqual(JSON.parse(other.stdout).ranIn, 'cli');
     });
     await check('masking covers quotes, Japanese brackets and CJK runs', async () => {
       assert.strictEqual(maskGameText('a "x y" b 「台詞」 c 幽霊 d'), 'a "…" b 「…」 c … d');
