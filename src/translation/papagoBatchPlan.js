@@ -5,7 +5,7 @@
 // of repeating automatic language detection for every short label.
 function sourceFor(text, source) {
   if (source && source !== 'auto') return source;
-  const visible = text.replace(/⟦OT_[A-Z]+_\d+⟧/g, '');
+  const visible = text.replace(require('../core/codeProtector').markerRegex('g'), '');
   const letters = visible.replace(/[^\p{L}]/gu, '');
   if (/^[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]+$/u.test(letters) &&
       /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(letters)) return 'ja';

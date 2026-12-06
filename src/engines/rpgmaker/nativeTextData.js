@@ -1,4 +1,5 @@
 "use strict";
+const { replaceFile } = require('../../utils/replaceFile');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { choiceHelpCommands, inventory } = require('./pluginTextData');
 function dataDirectory(root) {
@@ -158,9 +159,9 @@ function apply(root,texts,translations) {
   }
   const modifiedFiles=[],fileHashes={};
   for(const [file,data] of files) {
-    const target=path.join(dir,file),temporary=target+'.opent-'+process.pid+'.tmp';
+    const target=path.join(dir,file);
     const bytes=Buffer.from(JSON.stringify(data));
-    fs.writeFileSync(temporary,bytes);fs.renameSync(temporary,target);
+    replaceFile(target,bytes);
     modifiedFiles.push(target);fileHashes[path.relative(root,target)]=crypto.createHash('sha256').update(bytes).digest('hex');
   }
   return {count,modifiedFiles,fileHashes};

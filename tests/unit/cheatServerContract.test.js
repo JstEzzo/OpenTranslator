@@ -14,6 +14,24 @@
 const http = require('http');
 const assert = require('assert');
 const WebSocket = require('ws');
+// Audit 2026-12-06 (flaky H6/W8): this suite tests the server contract, not a
+// provider. The real translator used the configured provider and its request
+// spacing, so a batch could outlast the 3 s client timeout. A deterministic
+// translator is installed before cheatServer binds to it.
+const translator = require('../../src/translation/translator');
+const translatedByTest = [];
+translator.translateSingle = async (text, sl, tl) => {
+  translatedByTest.push(text);
+  return '[' + tl + '] ' + text;
+};
+async function waitFor(condition, label, timeoutMs = 5000) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if (condition()) return;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error('timed out waiting for ' + label);
+}
 const {
   startHookServer,
   stopHookServer,
@@ -157,10 +175,10 @@ async function run() {
   // -------------------------------------------------------------
   // GRUPO 4: Servidor HTTP Real em Porta Efêmera
   // -------------------------------------------------------------
-  const TEST_PORT = 19450 + (process.pid % 300);
-
-  // Inicializa o servidor na porta efêmera de teste
-  await startHookServer(TEST_PORT, '127.0.0.1');
+  // Inicializa o servidor numa porta efêmera escolhida pelo sistema (sem
+  // colisão com outra suíte ou instância aberta).
+  const started = await startHookServer(0, '127.0.0.1');
+  const TEST_PORT = started.server.address().port;
 
   // Limpa estados globais de teste
   global.lastGameState = null;
@@ -242,6 +260,9 @@ async function run() {
     assert.strictEqual(data.status, 'success');
     assert.strictEqual(Array.isArray(data.translations), true);
     assert.strictEqual(data.translations.length, 2);
+    for (const item of data.translations) {
+      if (translatedByTest.includes(item.original)) assert.strictEqual(item.translated, '[pt] ' + item.original);
+    }
   });
 
   await test('H7: Preflight OPTIONS de origem autorizada devolve 204 com headers CORS', async () => {
@@ -337,17 +358,11 @@ async function run() {
       const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/`);
       ws.on('open', () => {
         ws.send(JSON.stringify({ type: 'register_cheat_client' }));
-        setTimeout(() => {
-          try {
-            assert(global.activeCheatSocket !== null, 'activeCheatSocket deve estar preenchido');
-            assert.strictEqual(global.activeCheatSocket.readyState, WebSocket.OPEN);
-            ws.close();
-            resolve();
-          } catch (e) {
-            ws.close();
-            reject(e);
-          }
-        }, 100);
+        waitFor(() => global.activeCheatSocket, 'activeCheatSocket').then(() => {
+          assert.strictEqual(global.activeCheatSocket.readyState, WebSocket.OPEN);
+          ws.close();
+          resolve();
+        }).catch(e => { ws.close(); reject(e); });
       });
       ws.on('error', reject);
     });
@@ -358,13 +373,11 @@ async function run() {
       const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/`);
       ws.on('open', () => {
         ws.send(JSON.stringify({ type: 'game_state', scene: 'Scene_Battle', gold: 5000 }));
-        setTimeout(() => {
-          assert.notStrictEqual(global.lastGameState, null);
-          assert.strictEqual(global.lastGameState.scene, 'Scene_Battle');
+        waitFor(() => global.lastGameState && global.lastGameState.scene === 'Scene_Battle', 'game state').then(() => {
           assert.strictEqual(global.lastGameState.gold, 5000);
           ws.close();
           resolve();
-        }, 100);
+        }).catch(e => { ws.close(); reject(e); });
       });
       ws.on('error', reject);
     });
@@ -396,6 +409,7 @@ async function run() {
         try {
           const resp = JSON.parse(data.toString());
           assert.strictEqual(typeof resp.translated, 'string');
+          assert.strictEqual(resp.id, 42);
           ws.close();
           resolve();
         } catch (e) {
@@ -411,6 +425,10 @@ async function run() {
     stopHookServer(() => {
       resolve();
     });
+  });
+  await test('Z1: o servidor encerrado não aceita mais conexões', async () => {
+    assert.strictEqual(started.server.listening, false);
+    await assert.rejects(rawHttp({ port: TEST_PORT, method: 'GET', path: '/' }));
   });
 
   console.log(`pass=${passed} fail=${failed}`);

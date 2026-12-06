@@ -26,6 +26,7 @@ const https = require("https");
 const { spawn } = require("child_process");
 if (!global.ROOT) global.ROOT = path.resolve(__dirname, '..', '..');
 const { loadGlossary, loadCfg, saveNewGlobalTranslations } = require("../services/cache");
+const { applyGlossaryTerms, normalizeEntries: normalizeGlossaryEntries } = require("./glossaryTerms");
 const http = require("http");
 const querystring = require("querystring");
 
@@ -145,7 +146,16 @@ function restoreProperNames(text) {
 function fixTranslation(orig, tr) {
   if (!tr || typeof tr !== "string") return tr;
   let out = tr;
-  out = out.replace(/([.!?])([A-Za-z\u00C0-\u00FF])/g, "$1 $2");
+  // Audit 2026-12-06 (A-11): a missing space is restored only at a sentence
+  // start (capital letter after . ! ?), never inside a token the source
+  // already had (file names, versions, abbreviations) or a web address, and
+  // never before a lowercase letter (index.html, e.g.).
+  const source = typeof orig === "string" ? orig : "";
+  out = out.replace(/(\S*?)([.!?]+)([A-Z\u00C0-\u00D6\u00D8-\u00DE])(\S*)/g, (whole, before, mark, capital, after) => {
+    if (source.includes(before + mark + capital)) return whole;
+    if (/^(?:[a-z][a-z0-9+.-]*:\/\/|www$|[\w-]+@)/i.test(before) || /\/\//.test(before)) return whole;
+    return before + mark + " " + capital + after;
+  });
   if (orig && typeof orig === "string") {
     if (orig.startsWith(" ") && !out.startsWith(" ")) out = " " + out;
     if (orig.endsWith(" ") && !out.endsWith(" ")) out = out + " ";
@@ -374,7 +384,35 @@ async function translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated
     });
 }
 
+// Audit 2026-12-06 (A-12): current Anthropic default. On this model sampling
+// parameters (temperature) are rejected with HTTP 400 and the reply may start
+// with a thinking block, so the request and the reply parsing follow it.
+const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
+
+// A missing key is reported before any request, instead of sending an empty
+// key and silently keeping the source text.
+function llmConfigProblem(config) {
+  const provider = (config && config.llmProvider) || "openai";
+  const known = ["openai", "deepseek", "local", "anthropic", "claude"];
+  if (!known.includes(provider)) {
+    return `Provedor LLM desconhecido: "${provider}". Use openai, deepseek, local ou anthropic.`;
+  }
+  if (provider !== "local" && !String((config && config.llmApiKey) || "").trim()) {
+    const label = provider === "claude" ? "anthropic" : provider;
+    return `LLM (${label}) sem chave de API. Informe a chave em Configurações > LLM (llmApiKey) antes de traduzir.`;
+  }
+  return null;
+}
+
+function llmConfigError(message) {
+  const err = new Error(message);
+  err.code = "PROVIDER_NOT_CONFIGURED";
+  return err;
+}
+
 async function translateLlm(text, sl, tl, config) {
+  const problem = llmConfigProblem(config);
+  if (problem) throw llmConfigError(problem);
   const provider = config.llmProvider || "openai";
   const apiKey = config.llmApiKey || "";
   const model =
@@ -383,7 +421,7 @@ async function translateLlm(text, sl, tl, config) {
       ? "gpt-4o-mini"
       : provider === "deepseek"
         ? "deepseek-chat"
-        : "claude-3-5-sonnet-20241022");
+        : DEFAULT_ANTHROPIC_MODEL);
   let baseUrl = config.llmBaseUrl || "";
   const promptSystem =
     config.llmPrompt ||
@@ -447,13 +485,16 @@ Regras estritas:
       "anthropic-version": "2023-06-01",
     };
 
-    const body = JSON.stringify({
+    const request = {
       model: model,
-      max_tokens: 1024,
+      max_tokens: 4096,
       system: promptSystem,
       messages: [{ role: "user", content: text }],
-      temperature: 0.3,
-    });
+    };
+    // Short translations need little reasoning; effort is only sent to the
+    // default model, since older models configured by hand may reject it.
+    if (model === DEFAULT_ANTHROPIC_MODEL) request.output_config = { effort: "low" };
+    const body = JSON.stringify(request);
 
     try {
       // G1/G2 ponto 2/10 — Anthropic/Claude. Endpoint e headers preservados;
@@ -468,7 +509,13 @@ Regras estritas:
         throw new Error(`HTTP ${response.status}: ${response.body}`);
       }
       const data = JSON.parse(response.body);
-      const tr = data.content?.[0]?.text;
+      if (data.stop_reason === "refusal") {
+        throw new Error("Claude recusou o pedido (stop_reason refusal)");
+      }
+      const textBlock = Array.isArray(data.content)
+        ? data.content.find((block) => block && block.type === "text" && block.text)
+        : null;
+      const tr = textBlock && textBlock.text;
       if (tr) return tr.trim();
     } catch (e) {
       global.log("error", `Falha na tradução via Claude: ` + e.message);
@@ -517,6 +564,8 @@ async function translateDeepL(text, sl, tl, config) {
 async function translateLlmBatchUnique(unique, sl, tl, config) {
   const results = new Map();
   const provider = config.llmProvider || "openai";
+  const problem = llmConfigProblem(config);
+  if (problem) throw llmConfigError(problem);
   global.log(
     "info",
     `Traduzindo ${unique.length} textos únicos usando LLM (${provider})...`
@@ -674,30 +723,30 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
       glos = [];
     }
   }
-  const glossaryMap = new Map();
-  for (const g of glos) {
-    if (g && g.term && g.translation) {
-      glossaryMap.set(String(g.term).toLowerCase(), String(g.translation));
-    }
-  }
+  // Audit 2026-12-06 (A-18): every occurrence, whole words only, longest
+  // term first, never inside a protected marker (see glossaryTerms.js).
+  const glossaryEntries = normalizeGlossaryEntries(glos);
   const dedup = new Map();
+  const sentToSources = new Map();
+  let glossaryChangedText = false;
   for (const t of texts) {
-    let clean = (t.tokens && t.tokens.length > 0 && t.protectedText && typeof t.protectedText === "string")
+    const source = (t.tokens && t.tokens.length > 0 && t.protectedText && typeof t.protectedText === "string")
       ? t.protectedText
       : (t.clean || t.original || "");
-    // Apply glossary substitutions before dedup
-    if (glossaryMap.size > 0) {
-      for (const [term, tr] of glossaryMap) {
-        const idx = clean.toLowerCase().indexOf(term);
-        if (idx >= 0) {
-          const before = clean.slice(0, idx);
-          const after = clean.slice(idx + term.length);
-          clean = before + tr + after;
-        }
-      }
-    }
+    const clean = glossaryEntries.length ? applyGlossaryTerms(source, glossaryEntries).text : source;
+    if (clean !== source) glossaryChangedText = true;
+    if (!sentToSources.has(clean)) sentToSources.set(clean, new Set());
+    sentToSources.get(clean).add(source);
     if (!dedup.has(clean)) dedup.set(clean, []);
     dedup.get(clean).push(t);
+  }
+  // The text sent to the provider is not the game's text: report each answer
+  // under the source text it belongs to, so caches never key on it.
+  if (glossaryChangedText && typeof onBatchTranslated === "function") {
+    const report = onBatchTranslated;
+    onBatchTranslated = chunk => report(chunk.flatMap(item => Array.isArray(item) && sentToSources.has(item[0])
+      ? [...sentToSources.get(item[0])].map(source => [source, ...item.slice(1)])
+      : [item]));
   }
   const unique = [...dedup.entries()];
 
@@ -1538,9 +1587,12 @@ module.exports = {
   translateYandexSingle,
   translateDeepL,
   translateLlm,
+  llmConfigProblem,
+  DEFAULT_ANTHROPIC_MODEL,
   getAvailableEngines,
   triggerSmartSwitch,
   limitConcurrency,
-  clearEngineBans
+  clearEngineBans,
+  fixTranslation
 };
 

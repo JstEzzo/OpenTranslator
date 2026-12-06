@@ -4,12 +4,33 @@
  */
 
 const responseEvents = new WeakMap();
+
+// Audit 2026-12-06 (A-20): an HTTP status is read from the structured
+// statusCode first. A message is trusted only when the number is written as a
+// status ("HTTP 503", "status 401", "statusCode: 429"), never as a fragment of
+// another number: "timeout de 15000ms" is not a 500 and "4010ms" is not a 401.
+const MESSAGE_STATUS = /\b(?:HTTP(?:\/\d(?:\.\d)?)?|status(?:\s*code)?|statusCode)\s*[:=]?\s*(\d{3})(?!\d)/i;
+function messageStatus(msg) {
+  const match = MESSAGE_STATUS.exec(msg || '');
+  return match ? Number(match[1]) : undefined;
+}
+const NETWORK_TOKENS = ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "EPIPE", "ECONNABORTED", "EAI_AGAIN", "timeout", "socket hang up"];
 let nextEvent = 0;
 class ProviderErrorClassifier {
   static classify(err, response = {}) {
-    const status = response.statusCode || (err && err.statusCode);
+    const structuredStatus = response.statusCode || (err && err.statusCode);
     const body = (response.body || (err && err.body) || "").toString();
     const msg = (err && err.message) || "";
+    const status = structuredStatus || messageStatus(msg);
+    // A dropped connection or a timeout without any HTTP status is a network
+    // failure, whatever digits its message carries.
+    if (!status && NETWORK_TOKENS.some(tok => msg.toLowerCase().includes(tok.toLowerCase()) || (err && err.code === tok))) {
+      return {
+        type: "NETWORK_ERROR",
+        isNetwork: true,
+        message: `Falha de rede/timeout: ${err && err.code ? err.code : msg}`
+      };
+    }
 
     // Google answers a blocked connection with HTTP 429 *and* a "Sorry..." /
     // "unusual traffic" CAPTCHA page. That is a block of the connection, not a
@@ -17,7 +38,7 @@ class ProviderErrorClassifier {
     const blockPage = body.includes("CAPTCHA") || body.includes("unusual traffic") || body.includes("Sorry...");
 
     // 1. RATE LIMIT (429)
-    if (!blockPage && (status === 429 || msg.includes("429") || msg.toLowerCase().includes("too many requests") || body.includes("Too Many Requests"))) {
+    if (!blockPage && (status === 429 || msg.toLowerCase().includes("too many requests") || body.includes("Too Many Requests"))) {
       let retryAfterMs = 15 * 1000; // 15s adaptive default, NOT 10 minutes!
       let retryAfterProvided = false;
       const headers = response.headers || (err && err.headers);
@@ -66,7 +87,7 @@ class ProviderErrorClassifier {
     }
 
     // 3. AUTH (401 / 403)
-    if (status === 401 || status === 403 || msg.includes("401") || msg.includes("403") || msg.includes("API key") || body.includes("Unauthorized")) {
+    if (status === 401 || status === 403 || msg.includes("API key") || body.includes("Unauthorized")) {
       return {
         type: "AUTH_ERROR",
         statusCode: status || 401,
@@ -76,7 +97,7 @@ class ProviderErrorClassifier {
     }
 
     // 4. PAYLOAD TOO LARGE (413 / 414)
-    if (status === 413 || status === 414 || msg.includes("413") || msg.includes("414") || msg.includes("URI Too Long") || msg.includes("Payload Too Large")) {
+    if (status === 413 || status === 414 || msg.includes("URI Too Long") || msg.includes("Payload Too Large")) {
       return {
         type: "PAYLOAD_TOO_LARGE",
         statusCode: status || 414,
@@ -86,7 +107,7 @@ class ProviderErrorClassifier {
     }
 
     // 5. SERVER ERROR (500 - 504)
-    if ((status >= 500 && status <= 504) || msg.includes("500") || msg.includes("502") || msg.includes("503") || msg.includes("504")) {
+    if (status >= 500 && status <= 504) {
       return {
         type: "SERVER_ERROR",
         statusCode: status || 500,
@@ -96,8 +117,7 @@ class ProviderErrorClassifier {
     }
 
     // 6. NETWORK ERROR
-    const netTokens = ["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "timeout", "socket hang up"];
-    if (netTokens.some(tok => msg.toLowerCase().includes(tok.toLowerCase()) || (err && err.code === tok))) {
+    if (NETWORK_TOKENS.some(tok => msg.toLowerCase().includes(tok.toLowerCase()) || (err && err.code === tok))) {
       return {
         type: "NETWORK_ERROR",
         isNetwork: true,

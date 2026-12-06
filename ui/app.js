@@ -666,6 +666,7 @@
       jobProviderHint: "Change it in Settings.",
       jobTranslateImages: "Translate images automatically",
       jobAllowPartial: "Apply validated texts even when some are pending (pending texts stay in the original language)",
+      jobAllowGeneric: "Use the generic text scan when this engine has no adapter (loose .txt and .json files only)",
       jobPauseImages: "Pause image step after the current batch",
       jobPauseImagesHint: "Stops the image translation queue after the batch in progress; text translation continues.",
       configSavedMsg: "Config saved successfully!",
@@ -996,6 +997,16 @@
       document.head.appendChild(layout);
     }
     applyTheme();
+    // Audit 2026-12-06 (A-30): tell the user when a write cut by a crash was
+    // undone at startup, or could not be undone.
+    rpc("getStartupRecovery").then((r) => {
+      if (!r) return;
+      if (r.notRecovered > 0 || r.corrupt > 0) {
+        showToast(t("An interrupted write could not be undone. See the log before translating that game again."), "error");
+      } else if (r.recovered > 0) {
+        showToast(t("An interrupted write was undone: the game files are back to their originals."), "success");
+      }
+    }).catch(() => {});
 
     const langOpts = Object.keys(LANGS)
       .map(
@@ -1762,6 +1773,7 @@
     <p class="section-description">${esc(t("jobProvider"))}: ${esc(ENG_NAMES[S.cfg.engine || 'google'] || S.cfg.engine)}. ${esc(t("jobProviderHint"))}</p>
     <label class="check-row"><input id="mTranslateImages" type="checkbox"> ${esc(t("jobTranslateImages"))}</label>
     <label class="check-row"><input id="mAllowPartial" type="checkbox" checked> ${esc(t("jobAllowPartial"))}</label>
+    <label class="check-row"><input id="mAllowGeneric" type="checkbox"> ${esc(t("jobAllowGeneric"))}</label>
     <button id="mPauseImages" type="button" class="btn" title="${attr(t("jobPauseImagesHint"))}">${esc(t("jobPauseImages"))}</button>
     <div class="translation-actions">
       <button id="mTranslateJob" class="btn pri">Start translation</button>
@@ -1846,7 +1858,8 @@
       tl: $("mJobTarget")?.value || S.cfg.tl || "pt",
       provider: S.cfg.engine || "google",
       translateImages: $("mTranslateImages")?.checked === true,
-      allowPartial: $("mAllowPartial")?.checked === true
+      allowPartial: $("mAllowPartial")?.checked === true,
+      allowGenericFallback: $("mAllowGeneric")?.checked === true
     });
     $("mPauseImages")?.addEventListener("click", async () => {
       try {
@@ -2458,9 +2471,15 @@
 
           if (fim.status === 'completed') {
             const j = fim.job;
-            const message = j.resultStatus === 'EXTRACTED_TEXTS_APPLIED'
-              ? `${j.appliedCount} changes applied · ${j.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.`
-              : `${j.resultStatus || j.state} · ${j.appliedCount ?? 0} texts applied`;
+            // Audit 2026-12-06 (A-05): the job's outcome decides the wording,
+            // so "nothing found" and "already translated" never read as a translation.
+            const message = j.outcome === 'ZERO_TEXTS'
+              ? 'No translatable text found. Nothing was changed.'
+              : j.outcome === 'NO_CHANGE_NEEDED'
+                ? 'Already translated. No game file needed changes.'
+                : j.resultStatus === 'EXTRACTED_TEXTS_APPLIED'
+                  ? `${j.appliedCount} changes applied · ${j.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.`
+                  : `${j.resultStatus || j.state} · ${j.appliedCount ?? 0} texts applied`;
             const status = $("mJobStatus");
             if (status && m.dataset.key === key) status.textContent = message;
             showToast(message, j.resultStatus === 'COMPLETED' ? 'success' : 'info');
@@ -2476,7 +2495,9 @@
             const canRetryPartial = fim.job?.resultStatus === 'INCOMPLETE' && fim.job?.partialAvailable === true;
             const message = canRetryPartial
               ? `${fim.job.pendingCount} texts are pending and nothing was applied. To install the validated texts, check the partial application option and start the translation again.`
-              : motivo;
+              : fim.job?.outcome === 'UNSUPPORTED_ENGINE'
+                ? motivo + ' To continue anyway, check the generic text scan option and start the translation again.'
+                : motivo;
             if (status && m.dataset.key === key) status.textContent = message;
             const title = partial ? "Translation incomplete" : "Job failed";
             log(partial ? "warn" : "error", `${title}: ${motivo}`);
@@ -2741,7 +2762,7 @@
     $("mDelCache")?.addEventListener("click", async () => {
       if (
         await customConfirm(
-          "Delete this game's translation cache? It will need to be translated again on the next launch.",
+          "Delete this game's own translation cache file? The cache shared by all games is kept, so texts already translated there are reused.",
         )
       ) {
         const r = await rpc("deleteGameCache", { gameKey: key });
