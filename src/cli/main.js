@@ -148,7 +148,12 @@ async function jobRunner(args) {
   if (!args.standalone) {
     const port = Number(process.env.OPENT_APP_PORT || process.env.PORT) || 8080;
     const app = await require('./appClient').connect(port);
-    if (app) {
+    // Only the app of this data folder: it writes its pid to server.pid
+    // there. A CLI run on another data folder (tests, a portable copy) never
+    // starts jobs in an unrelated app.
+    let ownPid = null;
+    try { ownPid = Number(fs.readFileSync(path.join(global.DATA_DIR, 'server.pid'), 'utf8').trim()); } catch { /* no app here */ }
+    if (app && app.pid === ownPid) {
       event({ event: 'using_app', port, pid: app.pid,
         message: 'Translating inside the open OpenTranslator app: the job shows in its window and log.' });
       return appJobs(app);
