@@ -201,8 +201,10 @@ class GenericAdapter extends BaseEngineAdapter {
     }
 
     const filesToBackup = Array.from(byFile.keys()).map(rel => path.join(gameDir, rel)).filter(p => fs.existsSync(p));
-    const backup=this.backupManager.createBackup(gameDir, filesToBackup, { engine: "generic" });
-    if(!backup?.success)return {success:false,count:0,modifiedFiles:[],error:'Backup failed; no files were modified'};
+    // Audit 2026-12-05 (F02): back up under the job session so the pipeline
+    // rollback restores this run and no other.
+    const backup = this.backupManager.createBackup(gameDir, filesToBackup, { engine: "generic", sessionId: options.sessionId });
+    if (!backup?.success) return { success: false, count: 0, modifiedFiles: [], error: 'Backup failed; no files were modified: ' + (backup?.error || 'unknown error') };
 
     const modifiedFiles = new Set();
     const applyErrors = [];
@@ -278,7 +280,8 @@ class GenericAdapter extends BaseEngineAdapter {
                 if(!restored.valid)throw Error('Protected tokens were not preserved');
                 const lIdx = t.line - 1;
                 if (lines[lIdx].includes(t.original)) {
-                  lines[lIdx] = lines[lIdx].replace(t.original, restored.restoredText);
+                  // A function replacer writes "$&", "$$" in the translation literally (A-07).
+                  lines[lIdx] = lines[lIdx].replace(t.original, () => restored.restoredText);
                 } else {
                   throw Error('Text source changed; extract again before applying');
                 }
@@ -344,7 +347,8 @@ class GenericAdapter extends BaseEngineAdapter {
   }
 
   async rollback(gameDir, options = {}) {
-    const res = this.backupManager.restoreOldestBackup(gameDir);
+    // A named session restores only that session; without one, the newest.
+    const res = this.backupManager.restoreSessionBackup(gameDir, options.sessionId ? { sessionId: options.sessionId } : {});
     return rollbackResult(res, this.id || this.engineId || "unknown");
   }
 }

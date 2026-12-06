@@ -180,7 +180,10 @@ class GameMakerAdapter extends BaseEngineAdapter {
     }
 
     const filesToBackup = Array.from(byFile.keys()).map(rel => path.join(gameDir, rel)).filter(p => fs.existsSync(p));
-    this.backupManager.createBackup(gameDir, filesToBackup, { engine: "gamemaker" });
+    // Audit 2026-12-05 (F07): write only after a verified backup, under the
+    // job session, so the pipeline rollback restores this run and no other.
+    const backup = this.backupManager.createBackup(gameDir, filesToBackup, { engine: "gamemaker", sessionId: options.sessionId });
+    if (!backup?.success) return { success: false, count: 0, modifiedFiles: [], error: 'Backup failed; no files were modified: ' + (backup?.error || 'unknown error') };
 
     const modifiedFiles = new Set();
     let appliedCount = 0;
@@ -267,7 +270,8 @@ class GameMakerAdapter extends BaseEngineAdapter {
   }
 
   async rollback(gameDir, options = {}) {
-    const res = this.backupManager.restoreOldestBackup(gameDir);
+    // A named session restores only that session; without one, the newest.
+    const res = this.backupManager.restoreSessionBackup(gameDir, options.sessionId ? { sessionId: options.sessionId } : {});
     return rollbackResult(res, this.id || this.engineId || "unknown");
   }
 }

@@ -1,0 +1,68 @@
+caminho	estado	ficha	nota
+server.js	revisado	docs/auditoria/01-entrada-cli.md	
+opentranslator.cmd	revisado	docs/auditoria/01-entrada-cli.md	
+package.json	revisado	docs/auditoria/01-entrada-cli.md	
+src/cli/main.js	revisado	docs/auditoria/01-entrada-cli.md	
+src/cli/inspection.js	revisado	docs/auditoria/01-entrada-cli.md	
+src/translation/offlineDisabled.js	revisado	docs/auditoria/01-entrada-cli.md	
+src/core/gameService.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/core/gameMutationLock.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/core/translationPipeline.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/core/backupManager.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/core/applyTransaction.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/core/applyVerifier.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/core/applyGate.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/core/jobSystem.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/core/partialApply.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/engines/rollbackResult.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/translation/extraction/reviewExtraction.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/translation/extraction/buildUniverse.js	revisado	docs/auditoria/02-nucleo-fluxo.md	
+src/core/codeProtector.js	revisado	docs/auditoria/03-nucleo-qualidade.md	
+src/core/qaEngine.js	revisado	docs/auditoria/03-nucleo-qualidade.md	
+src/core/translationQuality.js	revisado	docs/auditoria/03-nucleo-qualidade.md	
+src/core/coverageGuarantor.js	revisado	docs/auditoria/03-nucleo-qualidade.md	
+src/core/translationCertificate.js	revisado	docs/auditoria/03-nucleo-qualidade.md	
+src/core/translationAccounting.js	revisado	docs/auditoria/03-nucleo-qualidade.md	
+src/core/applyContract.js	revisado	docs/auditoria/03-nucleo-qualidade.md	
+src/core/engineDetector.js	revisado	docs/auditoria/04-deteccao-registro-cache.md	
+src/core/engineRegistry.js	revisado	docs/auditoria/04-deteccao-registro-cache.md	
+src/core/baseEngineAdapter.js	revisado	docs/auditoria/04-deteccao-registro-cache.md	
+src/core/providerGateway.js	revisado	docs/auditoria/04-deteccao-registro-cache.md	
+src/services/cache.js	revisado	docs/auditoria/04-deteccao-registro-cache.md	
+src/translation/translator.js	revisado	docs/auditoria/06-tradutor.md	A-11, A-12, A-18
+src/engines/cocos/cocos2dxAdapter.js	em análise	docs/auditoria/achados.md	apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente
+src/engines/cocos/cocosCreatorAdapter.js	em análise	docs/auditoria/achados.md	apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente
+src/engines/defold/defoldAdapter.js	em análise	docs/auditoria/achados.md	apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente
+src/engines/gamemaker/gameMakerAdapter.js	em análise	docs/auditoria/achados.md	apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente
+src/engines/unreal/unrealAdapter.js	em análise	docs/auditoria/achados.md	apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente
+src/engines/generic/genericAdapter.js	em análise	docs/auditoria/achados.md	apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente
+src/engines/electron/electronAdapter.js	em análise	docs/auditoria/achados.md	apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente
+src/services/rpcHandlers.js	em análise	docs/auditoria/achados.md	rollback/restoreOriginalData lidos (A-15); restante pendente
+tests/unit/adapterBackupGate.test.js	revisado	docs/auditoria/achados.md	novo (A-01, A-02)
+tests/unit/textReplacementSafety.test.js	revisado	docs/auditoria/achados.md	novo (A-07, A-08)
+tests/unit/unrealApplyHonesty.test.js	revisado	docs/auditoria/achados.md	stub de backup alinhado ao contrato real
+tests/index.js	revisado		registro de suítes; 31 arquivos de teste existem fora do runner (A-17)
+src/core/translationMemory.js	revisado	docs/auditoria/04-deteccao-registro-cache.md	
+src/core/providerHttp.js	revisado	docs/auditoria/04-deteccao-registro-cache.md	A-19 corrigido
+tests/unit/providerRequestSize.test.js	revisado	docs/auditoria/achados.md	novo (A-19)
+src/core/providerErrorClassifier.js	revisado	docs/auditoria/04-deteccao-registro-cache.md	A-20
+src/core/globalCircuitBreaker.js	revisado	docs/auditoria/04-deteccao-registro-cache.md	
+src/translation/googleBatchPlanner.js	revisado	docs/auditoria/05-traducao-lotes.md	
+src/translation/googleAdaptiveBatch.js	revisado	docs/auditoria/05-traducao-lotes.md	
+src/translation/papagoBatchPlan.js	revisado	docs/auditoria/05-traducao-lotes.md	
+src/translation/protectedTextRetry.js	revisado	docs/auditoria/05-traducao-lotes.md	
+src/translation/providerRotation.js	revisado	docs/auditoria/05-traducao-lotes.md	
+src/services/httpServer.js	revisado	docs/auditoria/07-servicos.md	
+AUDITORIA_OPENTRANSLATOR.md	revisado		relatório desta auditoria
+docs/auditoria/01-entrada-cli.md	revisado		relatório desta auditoria
+docs/auditoria/02-nucleo-fluxo.md	revisado		relatório desta auditoria
+docs/auditoria/03-nucleo-qualidade.md	revisado		relatório desta auditoria
+docs/auditoria/04-deteccao-registro-cache.md	revisado		relatório desta auditoria
+docs/auditoria/05-traducao-lotes.md	revisado		relatório desta auditoria
+docs/auditoria/06-tradutor.md	revisado		relatório desta auditoria
+docs/auditoria/07-servicos.md	revisado		relatório desta auditoria
+docs/auditoria/_cabecalho.md	revisado		relatório desta auditoria
+docs/auditoria/achados.md	revisado		relatório desta auditoria
+docs/auditoria/testes.md	revisado		relatório desta auditoria
+docs/auditoria/estado.tsv	revisado		relatório desta auditoria
+docs/auditoria/gerar-indice.js	revisado		relatório desta auditoria

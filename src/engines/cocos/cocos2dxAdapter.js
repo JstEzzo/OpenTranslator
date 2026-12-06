@@ -14,6 +14,25 @@ const { PartialReport } = require('../../core/partialApply');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
 const { startApplyContract } = require('../../core/applyContract');
 
+// A-08: values are decoded on extraction and encoded on write, so the text
+// sent to translation, the text written and the text read back agree.
+const XML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+function decodePlistText(value) {
+  return String(value).replace(/&(#x[0-9A-Fa-f]+|#\d+|amp|lt|gt|quot|apos);/g, (match, name) =>
+    name[0] === '#' ? String.fromCodePoint(name[1] === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1))) : XML_ENTITIES[name]);
+}
+function escapePlistText(value) {
+  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+const STRINGS_ESCAPES = { n: '\n', r: '\r', t: '\t' };
+function decodeStringsText(value) {
+  return String(value).replace(/\\(["\\nrt])/g, (match, c) => STRINGS_ESCAPES[c] || c);
+}
+function escapeStringsText(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    .replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t');
+}
+
 class Cocos2dxAdapter extends BaseEngineAdapter {
   constructor() {
     super("cocos2dx", "Cocos2d-x");
@@ -133,7 +152,7 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
                   let match;
                   while ((match = regex.exec(content)) !== null) {
                     const key = match[1];
-                    const val = match[2].trim();
+                    const val = decodePlistText(match[2]).trim();
                     if (val.length > 0) {
                       const { protectedText, tokens } = this.codeProtector.protect(val, "cocos");
                       allTexts.push({
@@ -162,7 +181,7 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
                   let match;
                   while ((match = regex.exec(content)) !== null) {
                     const key = match[1];
-                    const val = match[2].trim();
+                    const val = decodeStringsText(match[2]).trim();
                     if (val.length > 0) {
                       const { protectedText, tokens } = this.codeProtector.protect(val, "cocos");
                       allTexts.push({
@@ -256,7 +275,10 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
     }
 
     const filesToBackup = Array.from(byFile.keys()).map(rel => path.join(gameDir, rel)).filter(p => fs.existsSync(p));
-    this.backupManager.createBackup(gameDir, filesToBackup, { engine: "cocos2dx" });
+    // Audit 2026-12-05 (F07): write only after a verified backup, under the
+    // job session, so the pipeline rollback restores this run and no other.
+    const backup = this.backupManager.createBackup(gameDir, filesToBackup, { engine: "cocos2dx", sessionId: options.sessionId });
+    if (!backup?.success) return { success: false, count: 0, modifiedFiles: [], error: 'Backup failed; no files were modified: ' + (backup?.error || 'unknown error') };
 
     const modifiedFiles = new Set();
     let appliedCount = 0;
@@ -301,7 +323,9 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
               const escapedKey = t.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
               const pattern = new RegExp(`(<key>${escapedKey}<\\/key>\\s*<string>)[^<]*(<\\/string>)`, 'g');
               if (pattern.test(content)) {
-                content = content.replace(pattern, `$1${restored.restoredText}$2`);
+                // A-07/A-08: XML-escape the value and insert it literally.
+                const value = escapePlistText(restored.restoredText);
+                content = content.replace(pattern, (match, open, close) => open + value + close);
                 modified = true;
                 appliedCount++;
               }
@@ -325,9 +349,12 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
             if (tr && tr !== t.original) {
               const restored = this.codeProtector.restore(tr, t.tokens || []);
               const escapedKey = t.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-              const pattern = new RegExp(`("${escapedKey}"\\s*=\\s*")[^"]*(";)` , 'g');
+              // Same value grammar as extraction: escaped quotes belong to the value.
+              const pattern = new RegExp(`("${escapedKey}"\\s*=\\s*")(?:[^"\\\\]|\\\\.)*(";)` , 'g');
               if (pattern.test(content)) {
-                content = content.replace(pattern, `$1${restored.restoredText}$2`);
+                // A-07/A-08: escape quotes for the .strings syntax and insert literally.
+                const value = escapeStringsText(restored.restoredText);
+                content = content.replace(pattern, (match, open, close) => open + value + close);
                 modified = true;
                 appliedCount++;
               }
@@ -358,7 +385,8 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
   }
 
   async rollback(gameDir, options = {}) {
-    const res = this.backupManager.restoreOldestBackup(gameDir,options);
+    // A named session restores only that session; without one, the newest.
+    const res = this.backupManager.restoreSessionBackup(gameDir, options.sessionId ? { sessionId: options.sessionId } : {});
     return rollbackResult(res, this.id || this.engineId || "unknown");
   }
 }

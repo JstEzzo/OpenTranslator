@@ -272,6 +272,9 @@ const SUITES = [
     file: 'tests/unit/cheatServerContract.test.js',
     desc: 'Contratos do cheatServer: CORS desktop, preflight, parsing de payload e bloqueio de origens remotas',
   },
+  { group: 'unit', name: 'adapterBackupGate', file: 'tests/unit/adapterBackupGate.test.js', desc: 'Adapters stop on a failed backup and roll back only the named job session' },
+  { group: 'unit', name: 'textReplacementSafety', file: 'tests/unit/textReplacementSafety.test.js', desc: 'Translations are written literally; Cocos plist/strings values are decoded and re-encoded symmetrically' },
+  { group: 'unit', name: 'providerRequestSize', file: 'tests/unit/providerRequestSize.test.js', desc: 'Google POST batches report their real size to the gateway spacing' },
 ];
 
 function parseArgs(args = process.argv.slice(2)) {

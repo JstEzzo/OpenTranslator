@@ -96,7 +96,10 @@ function request({
   const isHttps = String(url).startsWith('https:');
   const agent = isHttps ? https : http;
   const submittedText = key.startsWith('google:')
-    ? (new URLSearchParams(typeof options.body === 'string' ? options.body : '').get('q') ||
+    // Audit 2026-12-06 (A-19): post() sends a Buffer; read it too, or the
+    // gateway never spaces POST batches by their size.
+    ? (new URLSearchParams(Buffer.isBuffer(options.body) ? options.body.toString('utf8')
+        : typeof options.body === 'string' ? options.body : '').get('q') ||
        new URL(url).searchParams.get('q') || '') : '';
 
   return ProviderGateway.executeRequest(key, () => new Promise((resolve, reject) => {
