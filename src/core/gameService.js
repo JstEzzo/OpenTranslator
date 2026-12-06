@@ -442,8 +442,15 @@ class GameService {
     for (const [store, manager] of this.getBackupStores(adapter)) {
       for (const backup of manager.listSessions(target)) sessions.push({ ...backup, store });
     }
+    // Audit 2026-12-06: a job that ended INCOMPLETE (state FAILED after a
+    // partial application of validated texts) finished normally. Every
+    // partial job was listed as "unfinished" before; a job stopped in the
+    // middle or failed with an error after writing still is.
+    const partial = new Set(['INCOMPLETE', 'PARTIAL', 'INCOMPLETE_RATE_LIMITED', 'EXTRACTED_TEXTS_APPLIED']);
+    const endedWell = job => ['COMPLETED', 'SKIPPED', 'ROLLED_BACK'].includes(job.state) ||
+      (job.state === 'FAILED' && partial.has(job.resultStatus) && Number(job.appliedCount) > 0);
     const interrupted = this.listJobs(root).jobs.filter(job =>
-      job.applyStarted && job.state !== 'COMPLETED' && ![...this.activeTranslationJobs.values()].includes(job.id));
+      job.applyStarted && !endedWell(job) && ![...this.activeTranslationJobs.values()].includes(job.id));
     const interruptedIds = new Set(interrupted.map(job => job.id));
     return { ok: true, interruptedCount: interrupted.length, backups: sessions
       .map(backup => ({ ...backup, interrupted: interruptedIds.has(backup.sessionId) }))
