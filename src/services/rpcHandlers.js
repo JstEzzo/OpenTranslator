@@ -983,6 +983,21 @@ const handlers = {
           + 'voltará a ser usada na próxima tradução.',
     };
   },
+  // Audit 2026-12-06 (A-30): what the startup crash recovery found and did.
+  getStartupRecovery() {
+    const state = global.STARTUP_RECOVERY || { checkedAt: null, results: [] };
+    const results = state.results || [];
+    return {
+      checkedAt: state.checkedAt,
+      error: state.error || null,
+      recovered: results.filter(r => r.status === 'RECOVERED').length,
+      notRecovered: results.filter(r => ['RECOVERY_FAILED', 'NO_USABLE_COPY'].includes(r.status)).length,
+      skipped: results.filter(r => ['SKIPPED_BUSY', 'GAME_MISSING'].includes(r.status)).length,
+      corrupt: (results.corrupt || []).length,
+      results: results.map(r => ({ txId: r.txId || null, gamePath: r.gamePath, status: r.status,
+        restored: r.restored || [], failed: r.failed || [], backupRetained: r.backupRetained || null, reason: r.reason || null })),
+    };
+  },
   async listRecoveryBackups(params = {}) {
     return gameService.listRecoveryBackups(resolveGameDir(params));
   },

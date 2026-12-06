@@ -286,6 +286,7 @@ const SUITES = [
   { group: 'unit', name: 'providerPauseResume', file: 'tests/unit/providerPauseResume.test.js', desc: "Rotation tells a short pause from a long one and from a provider unavailable for the job, keeps cancellation and reports the resume time (simulated clock)" },
   { group: 'unit', name: 'deleteGameCacheScope', file: 'tests/unit/deleteGameCacheScope.test.js', desc: "Deleting one game's cache keeps the caches shared by every game" },
   { group: 'unit', name: 'endToEndFlows', file: 'tests/unit/endToEndFlows.test.js', desc: 'CLI and RPC on a synthetic MZ copy: run, repeated run, backup failure, second-write error without leftovers, rollback to the original bytes' },
+  { group: 'unit', name: 'startupRecovery', file: 'tests/unit/startupRecovery.test.js', desc: 'Write cut by a crash undone at startup and before a new write, only under the game lock; busy and unreachable games left for later' },
   { group: 'unit', name: 'renpyPercentEscaping', file: 'tests/unit/renpyPercentEscaping.test.js', desc: "Ren'Py %, %%, interpolation and %s survive extraction, tl generation and re-reading (synthetic project)" },
   { group: 'unit', name: 'runnerRegistry', file: 'tests/unit/runnerRegistry.test.js', desc: 'Runner refuses forgotten test files, duplicate suites and exclusions without reason or command' },
   { group: 'unit', name: 'engineDetectionEvidence', file: 'tests/unit/engineDetectionEvidence.test.js', desc: 'Engine folder alone is not Unreal, exe plus _Data needs a Unity marker, unreadable folders are skipped, evidence is named' },

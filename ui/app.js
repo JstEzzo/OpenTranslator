@@ -997,6 +997,16 @@
       document.head.appendChild(layout);
     }
     applyTheme();
+    // Audit 2026-12-06 (A-30): tell the user when a write cut by a crash was
+    // undone at startup, or could not be undone.
+    rpc("getStartupRecovery").then((r) => {
+      if (!r) return;
+      if (r.notRecovered > 0 || r.corrupt > 0) {
+        showToast(t("An interrupted write could not be undone. See the log before translating that game again."), "error");
+      } else if (r.recovered > 0) {
+        showToast(t("An interrupted write was undone: the game files are back to their originals."), "success");
+      }
+    }).catch(() => {});
 
     const langOpts = Object.keys(LANGS)
       .map(

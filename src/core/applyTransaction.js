@@ -489,7 +489,12 @@ function recoverInterrupted({ journal = require('./transactionJournal'), gameDir
   const unfinished = journal.listUnfinished();
   const results = [];
   for (const record of unfinished) {
-    if (gameDir && path.resolve(record.gamePath) !== path.resolve(gameDir)) continue;
+    if (gameDir) {
+      // The game folder or one of its subfolders (the lock may be taken on
+      // the folder above the detected data folder).
+      const inside = path.relative(path.resolve(gameDir), path.resolve(record.gamePath));
+      if (inside.startsWith('..') || path.isAbsolute(inside)) continue;
+    }
     const game = record.gamePath;
     const outcome = { txId: record.id, gamePath: game, restored: [], unchanged: [], failed: [] };
     const backupDir = record.backupDir;
@@ -539,6 +544,52 @@ function recoverInterrupted({ journal = require('./transactionJournal'), gameDir
     results.push(outcome);
   }
   if (unfinished.corrupt) results.corrupt = unfinished.corrupt;
+  return results;
+}
+
+/**
+ * Audit 2026-12-06 (A-30): crash recovery when the application starts. Each
+ * game with an unfinished transaction is recovered only while this process
+ * holds its operation lock, so a transaction still running in another live
+ * process (the CLI, a second window) is never touched: its lock is busy and
+ * the game is skipped. A game folder that is not reachable now (removed
+ * drive, renamed folder) is skipped and its journal kept for the next start.
+ */
+function recoverAtStartup({ journal = require('./transactionJournal'), lock = require('./gameMutationLock'), log = () => {} } = {}) {
+  const unfinished = journal.listUnfinished();
+  const games = [...new Set(unfinished.map(record => path.resolve(record.gamePath)))];
+  const results = [];
+  for (const game of games) {
+    if (!fs.existsSync(game)) {
+      results.push({ gamePath: game, status: 'GAME_MISSING' });
+      log('warn', `[Recuperação] Transação interrompida em ${game}, mas a pasta não está acessível agora; o registro foi mantido para a próxima abertura.`);
+      continue;
+    }
+    let release;
+    try {
+      release = lock.acquire(game);
+    } catch (error) {
+      results.push({ gamePath: game, status: 'SKIPPED_BUSY', reason: error.message });
+      log('info', `[Recuperação] ${game} está em uso por outra operação; a transação dela não foi tocada.`);
+      continue;
+    }
+    try {
+      for (const outcome of recoverInterrupted({ journal, gameDir: game })) {
+        results.push(outcome);
+        if (outcome.status === 'RECOVERED') {
+          log('success', `[Recuperação] Gravação interrompida desfeita em ${game}: ${outcome.restored.length} arquivo(s) restaurado(s), ${outcome.unchanged.length} já original(is).`);
+        } else {
+          log('error', `[Recuperação] Gravação interrompida em ${game} NÃO foi desfeita (${outcome.status}): ${(outcome.failed || []).map(item => item.file + ': ' + item.error).join('; ') || outcome.reason || ''}. A cópia foi mantida em ${outcome.backupRetained || 'nenhum lugar registrado'}.`);
+        }
+      }
+    } finally {
+      if (release) release();
+    }
+  }
+  if (unfinished.corrupt) {
+    results.corrupt = unfinished.corrupt;
+    log('error', `[Recuperação] ${unfinished.corrupt.length} registro(s) de transação ilegível(is): ${unfinished.corrupt.map(item => item.file).join(', ')}.`);
+  }
   return results;
 }
 
@@ -601,6 +652,7 @@ async function rollback(gameDir, options, tx, adapter) {
 module.exports = {
   applyTransaction,
   recoverInterrupted,
+  recoverAtStartup,
   rollback,
   verifyBackup,
   verifyApplied,

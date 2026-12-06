@@ -235,6 +235,8 @@
     "Apply validated texts even when some are pending (pending texts stay in the original language)": "Aplicar os textos validados mesmo com pendências (os pendentes ficam no idioma original)",
     "Use the generic text scan when this engine has no adapter (loose .txt and .json files only)": "Usar a varredura genérica quando a engine não tem adaptador (só arquivos .txt e .json soltos)",
     "No translatable text found. Nothing was changed.": "Nenhum texto traduzível encontrado. Nada foi alterado.",
+    "An interrupted write could not be undone. See the log before translating that game again.": "Uma gravação interrompida não pôde ser desfeita. Veja o log antes de traduzir esse jogo de novo.",
+    "An interrupted write was undone: the game files are back to their originals.": "Uma gravação interrompida foi desfeita: os arquivos do jogo voltaram ao original.",
     "Already translated. No game file needed changes.": "Já traduzido. Nenhum arquivo do jogo precisou mudar.",
     "Pause image step after the current batch": "Pausar a etapa de imagens após o lote atual",
     "Stops the image translation queue after the batch in progress; text translation continues.": "Para a fila de imagens depois do lote em andamento; a tradução de textos continua.",

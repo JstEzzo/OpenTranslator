@@ -21,6 +21,30 @@ const DiagnosticBundle = require("./diagnosticBundle");
 const translationMemory = require("./translationMemory");
 const mutationLock = require('./gameMutationLock');
 
+// Audit 2026-12-06 (A-30): with the game lock held, an unfinished transaction
+// of this game belongs to a process that is gone (a crash, a closed console).
+// It is undone before any new write; a translation does not start on top of a
+// write that could not be undone.
+function recoverBeforeWriting(lockedDir) {
+  const results = require('./applyTransaction').recoverInterrupted({ gameDir: lockedDir });
+  for (const outcome of results) {
+    globalThis.log?.(outcome.status === 'RECOVERED' ? 'warn' : 'error',
+      `[Recuperação] Transação interrompida ${outcome.txId} em ${outcome.gamePath}: ${outcome.status}`
+      + (outcome.restored && outcome.restored.length ? ` (${outcome.restored.length} arquivo(s) restaurado(s))` : ''));
+  }
+  const failed = results.filter(outcome => outcome.status !== 'RECOVERED');
+  if (failed.length) {
+    const error = new Error('Uma gravação anterior deste jogo foi interrompida e não pôde ser desfeita ('
+      + failed.map(outcome => outcome.status + (outcome.failed && outcome.failed.length
+        ? ': ' + outcome.failed.map(item => item.file).join(', ') : '')).join('; ')
+      + '). Nada foi gravado agora; restaure pela sessão de backup antes de traduzir.');
+    error.code = 'INTERRUPTED_WRITE_NOT_RECOVERED';
+    error.recovery = failed;
+    throw error;
+  }
+  return results;
+}
+
 class GameService {
   constructor() {
     this.pipeline = new TranslationPipeline();
@@ -78,9 +102,15 @@ class GameService {
         error: 'Prepared translations must go through a validated import workflow.' };
     }
     const detection = await EngineDetector.detect(gamePath);
-    const release = mutationLock.acquire(detection.detectedSubdir ||
-      (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath)));
+    const lockedDir = detection.detectedSubdir ||
+      (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath));
+    const release = mutationLock.acquire(lockedDir);
     try {
+      try {
+        recoverBeforeWriting(lockedDir);
+      } catch (error) {
+        return { success: false, status: error.code, error: error.message, recovery: error.recovery };
+      }
       return await this.pipeline.run(gamePath, options);
     } finally {
       release();
@@ -130,6 +160,7 @@ class GameService {
       try {
         const detection = await EngineDetector.detect(gamePath);
         release = mutationLock.acquire(detection.detectedSubdir || gamePath);
+        recoverBeforeWriting(detection.detectedSubdir || gamePath);
         jobSystem.updateProgress(job.id, "extracting", 0, 0, { engine: detection.engine });
 
         const res = await this.pipeline.run(gamePath, {
