@@ -35,7 +35,11 @@ class ProviderErrorClassifier {
     // Google answers a blocked connection with HTTP 429 *and* a "Sorry..." /
     // "unusual traffic" CAPTCHA page. That is a block of the connection, not a
     // request-size limit, so it is classified as CAPTCHA_OR_BLOCK below.
-    const blockPage = body.includes("CAPTCHA") || body.includes("unusual traffic") || body.includes("Sorry...");
+    // Audit 2026-12-06: only a page can be a block page. A JSON answer echoes
+    // the game's text, and "Sorry..." is a common line of dialogue: it made a
+    // valid translation read as a CAPTCHA and paused Google for 5 minutes.
+    const jsonAnswer = /^\s*[[{]/.test(body);
+    const blockPage = !jsonAnswer && (body.includes("CAPTCHA") || body.includes("unusual traffic") || body.includes("Sorry..."));
 
     // 1. RATE LIMIT (429)
     if (!blockPage && (status === 429 || msg.toLowerCase().includes("too many requests") || body.includes("Too Many Requests"))) {

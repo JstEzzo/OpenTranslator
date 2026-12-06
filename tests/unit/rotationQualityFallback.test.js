@@ -56,7 +56,7 @@ const rows = () => Object.keys(good).map((clean, i) => ({ id: String(i + 1), cle
     assert.strictEqual(result.get('2'), 'Abra a porta.');
     assert.strictEqual(result.get('3'), 'Suba as escadas.');
     assert.deepStrictEqual(result.rejectedTranslations, []);
-    assert.ok(logs.some(line => /Papago 1 \(REPEATED_TRANSLATION 1\)/.test(line)), logs.join('\n'));
+    assert.ok(logs.some(line => /Papago: \d+ enviados; 1 recusados pela checagem de qualidade \(REPEATED_TRANSLATION 1\)/.test(line)), logs.join('\n'));
   });
 
   await check('a refused Bing request drops Bing and Papago does the work', async () => {
@@ -108,11 +108,81 @@ const rows = () => Object.keys(good).map((clean, i) => ({ id: String(i + 1), cle
     assert.deepStrictEqual(result.rejectedTranslations, []);
   });
 
+  await check('the rotation summary says what each service did not translate and why', async () => {
+    // Papago fails one text and returns another unchanged; both used to leave no line in the log.
+    const summaryOf = async () => {
+      logs.length = 0;
+      await translator.translateBatch(rows(), 'en', 'pt', 'multi', [], null, { rotationProviders: ['papago'] });
+      const summary = logs.find(line => line.includes('Resumo por serviço'));
+      assert.ok(summary, logs.join('\n'));
+      return summary;
+    };
+    papagoReply = text => (text === 'Open the door.' ? text : good[text]);
+    const unchanged = await summaryOf();
+    assert.match(unchanged, /Papago: 3 enviados; 1 voltaram iguais ao original/);
+    papagoReply = () => { throw Object.assign(new Error('Papago returned HTTP 403'), { code: 'PAPAGO_HTTP_403' }); };
+    const failed = await summaryOf();
+    assert.match(failed, /Papago: 3 enviados; erros: PAPAGO_HTTP_403 3/);
+    papagoReply = text => good[text];
+  });
+
   await check('HTTP 401 from Bing is a refusal too', async () => {
     translator.clearEngineBans();
     http.post = async () => ({ status: 401, headers: {}, body: '{"ShowCaptcha":false}' });
     await assert.rejects(() => translator.translateBatch(rows(), 'en', 'pt', 'bing', [], null, {}),
       error => error.code === 'PROVIDER_REQUEST_REJECTED');
+  });
+
+  await check('kanji-only and mixed Japanese texts share Papago batches in a Japanese job', async () => {
+    // They used to go one at a time with language detection: three requests each.
+    const plan = require('../../src/translation/papagoBatchPlan');
+    const entry = (text, i) => [text, [{ id: String(i) }]];
+    const japaneseJob = plan(['おはよう', '元気？', '鍵', '日記', 'OK、おはよう', 'Save'].map(entry), 'auto');
+    assert.deepStrictEqual(japaneseJob.map(batch => [batch.source, batch.length]), [['ja', 5], ['auto', 1]]);
+    const chinese = plan(['你好', '谢谢', '鍵'].map(entry), 'auto');
+    assert.ok(chinese.every(batch => batch.source === 'auto' && batch.length === 1), 'Han alone is not Japanese');
+    const mixed = plan(['안녕', 'こんにちは', '鍵', 'おはよう'].map(entry), 'auto');
+    assert.ok(mixed.some(batch => batch.source === 'auto' && batch[0][0] === '鍵'), 'not with Korean texts around');
+  });
+
+  await check('with a Microsoft Translator key Bing uses the official API in batches and keeps game codes', async () => {
+    fs.writeFileSync(global.CFG_PATH, JSON.stringify({ bingApiKey: 'test-key', bingRegion: 'brazilsouth' }));
+    const realPost = http.post;
+    const requests = [];
+    http.post = async request => {
+      requests.push(request);
+      const items = JSON.parse(request.body);
+      const answer = items.map(({ Text }) => ({ translations: [{ to: 'pt', text: Text
+        .replace('Ghost', 'Fantasma').replace(' appeared!', ' apareceu!').replace('Open the door.', 'Abra a porta.') }] }));
+      return { status: 200, headers: {}, body: JSON.stringify(answer) };
+    };
+    try {
+      const CodeProtector = require('../../src/core/codeProtector');
+      const B = String.fromCharCode(92);
+      const sources = [B + 'C[2]Ghost' + B + 'C[0] appeared!', 'Open the door.', 'A & B < C'];
+      const marked = sources.map((source, i) => {
+        const p = new CodeProtector().protect(source, 'rpgmaker');
+        return { id: 'k' + i, original: source, clean: source, protectedText: p.protectedText, tokens: p.tokens };
+      });
+      const result = await translator.translateBatch(marked, 'en', 'pt', 'bing', [], null, {});
+      assert.strictEqual(requests.length, 1, 'one request for the whole batch');
+      assert.ok(requests[0].url.startsWith('https://api.cognitive.microsofttranslator.com/translate?'));
+      assert.ok(/textType=html/.test(requests[0].url) && /from=en/.test(requests[0].url) && /to=pt/.test(requests[0].url));
+      assert.strictEqual(requests[0].headers['Ocp-Apim-Subscription-Key'], 'test-key');
+      assert.strictEqual(requests[0].headers['Ocp-Apim-Subscription-Region'], 'brazilsouth');
+      assert.ok(JSON.parse(requests[0].body)[0].Text.includes('<span class="notranslate">⟦OT_'), 'codes are marked as not translatable');
+      assert.strictEqual(result.get('k0'), B + 'C[2]Fantasma' + B + 'C[0] apareceu!');
+      assert.strictEqual(result.get('k1'), 'Abra a porta.');
+      assert.ok(!result.has('k2'), 'an unchanged answer is not a translation');
+
+      http.post = async () => ({ status: 401, headers: {}, body: '{"error":{"code":401000}}' });
+      logs.length = 0;
+      const rotated = await translator.translateBatch(rows(), 'en', 'pt', 'multi', [], null, { rotationProviders: ['bing', 'papago'] });
+      assert.deepStrictEqual(rotated.unavailableProviders, [{ provider: 'bing', reason: 'AUTH_ERROR' }]);
+    } finally {
+      http.post = realPost;
+      fs.rmSync(global.CFG_PATH, { force: true });
+    }
   });
 
   await check('repeated Japanese sentences may stay repeated', async () => {

@@ -338,6 +338,8 @@
     if (llmArea) llmArea.style.display = engine === "llm" ? "flex" : "none";
     if (deeplArea)
       deeplArea.style.display = engine === "deepl" ? "flex" : "none";
+    const bingArea = $("bingConfigArea");
+    if (bingArea) bingArea.style.display = engine === "multi" || engine === "bing" ? "flex" : "none";
   }
 
   // ==================== CONFIG ====================
@@ -366,6 +368,8 @@
       $("cfgDeeplApiKey").value = S.cfg.deeplApiKey || "";
     if ($("cfgDeeplUseFree"))
       $("cfgDeeplUseFree").checked = S.cfg.deeplUseFreeApi !== false;
+    if ($("cfgBingApiKey")) $("cfgBingApiKey").value = S.cfg.bingApiKey || "";
+    if ($("cfgBingRegion")) $("cfgBingRegion").value = S.cfg.bingRegion || "";
 
     updateEngineVisibility();
 
@@ -394,6 +398,8 @@
     if ($("cfgDeeplApiKey")) S.cfg.deeplApiKey = $("cfgDeeplApiKey").value;
     if ($("cfgDeeplUseFree"))
       S.cfg.deeplUseFreeApi = $("cfgDeeplUseFree").checked;
+    if ($("cfgBingApiKey")) S.cfg.bingApiKey = $("cfgBingApiKey").value.trim();
+    if ($("cfgBingRegion")) S.cfg.bingRegion = $("cfgBingRegion").value.trim();
 
     // Save theme settings
     if (!S.cfg.theme) S.cfg.theme = {};
@@ -1140,6 +1146,12 @@
             <div id="deeplConfigArea" style="display:none;flex-direction:column;gap:6px;margin-top:8px;padding:8px;background:var(--bg2);border:1px dashed var(--bd);border-radius:4px">
               <div class="ci"><label>DeepL API Key</label><input id="cfgDeeplApiKey" type="password" placeholder="API key DeepL" style="width:120px;padding:2px 4px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px"></div>
               <div class="ci" style="justify-content:space-between;align-items:center"><label>Use the free API</label><input id="cfgDeeplUseFree" type="checkbox" checked style="margin:0"></div>
+            </div>
+            <!-- Audit 2026-12-06: Bing through the official Microsoft Translator API -->
+            <div id="bingConfigArea" style="display:none;flex-direction:column;gap:6px;margin-top:8px;padding:8px;background:var(--bg2);border:1px dashed var(--bd);border-radius:4px">
+              <div class="ci"><label>Microsoft Translator key (Bing)</label><input id="cfgBingApiKey" type="password" placeholder="Azure AI Translator key" style="width:120px;padding:2px 4px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px"></div>
+              <div class="ci"><label>Key region</label><input id="cfgBingRegion" type="text" placeholder="e.g. brazilsouth" style="width:120px;padding:2px 4px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px"></div>
+              <div class="ci" style="font-size:10px;opacity:.8">Without a key, Bing's free page refuses requests and Bing is left out.</div>
             </div>
             <div class="ci">
               <label>${t("wordWrapLimit")}</label>
@@ -3210,6 +3222,8 @@
   $("cfgLlmPrompt")?.addEventListener("change", saveCfg);
   $("cfgDeeplApiKey")?.addEventListener("change", saveCfg);
   $("cfgDeeplUseFree")?.addEventListener("change", saveCfg);
+  $("cfgBingApiKey")?.addEventListener("change", saveCfg);
+  $("cfgBingRegion")?.addEventListener("change", saveCfg);
   $("cfgWordWrapLimit")?.addEventListener("change", saveCfg);
   for (const id of ["cfgUiFontSize", "cfgLibrarySort", "cfgShowPaths", "cfgReduceMotion"]) {
     $(id)?.addEventListener("change", () => saveCfg().catch(error => {

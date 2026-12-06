@@ -265,7 +265,8 @@ async function translateBingSingle(text, sl, tl) {
 }
 
 function bingRejected(detail) {
-  return Object.assign(new Error(`Bing recusou o pedido (${detail}); o serviço gratuito não aceitou a requisição.`),
+  return Object.assign(new Error(`Bing recusou o pedido (${detail}); o serviço gratuito não aceitou a requisição. `
+    + "Para usar o Bing, informe uma chave do Microsoft Translator nas configurações."),
     { code: "PROVIDER_REQUEST_REJECTED", provider: "bing" });
 }
 
@@ -353,7 +354,82 @@ async function translateBingSingleRaw(text, sl, tl) {
 const BING_REFUSAL_MS = 30 * 60 * 1000;
 let bingRefusal = null;
 
+// Audit 2026-12-06: the free Bing web page refuses the app's requests (HTTP
+// 401). With a Microsoft Translator key (Azure AI Translator; its free tier
+// gives 2 million characters a month) Bing uses the official API, which
+// takes up to 100 texts per request.
+const MICROSOFT_TRANSLATOR_URL = "https://api.cognitive.microsofttranslator.com/translate";
+const escapeHtml = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const unescapeHtml = text => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+
+// Protection markers are wrapped so the service leaves them as they are.
+function toMicrosoftHtml(text) {
+  return escapeHtml(text).replace(CodeProtector.markerRegex("g"), marker => `<span class="notranslate">${marker}</span>`);
+}
+function fromMicrosoftHtml(text) {
+  return unescapeHtml(String(text).replace(/<span class="notranslate">([\s\S]*?)<\/span>/g, "$1"));
+}
+
+function microsoftBatches(unique, maxItems = 100, maxCharacters = 40000) {
+  const batches = [];
+  let batch = [], characters = 0;
+  for (const entry of unique) {
+    const length = toMicrosoftHtml(entry[0]).length;
+    if (batch.length && (batch.length >= maxItems || characters + length > maxCharacters)) { batches.push(batch); batch = []; characters = 0; }
+    batch.push(entry); characters += length;
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
+async function translateMicrosoftOfficial(unique, sl, tl, cfg, onBatchTranslated) {
+  const results = new Map();
+  results.unchangedIds = [];
+  results.attemptedIds = [];
+  const query = new URLSearchParams({ "api-version": "3.0", to: tl, textType: "html" });
+  if (sl && sl !== "auto") query.set("from", sl);
+  const headers = { "Content-Type": "application/json", "Ocp-Apim-Subscription-Key": String(cfg.bingApiKey).trim() };
+  if (String(cfg.bingRegion || "").trim()) headers["Ocp-Apim-Subscription-Region"] = String(cfg.bingRegion).trim();
+  for (const batch of microsoftBatches(unique)) {
+    if (require("../core/shutdownCoordinator").isShuttingDown()) {
+      throw Object.assign(new Error("Translation cancelled during shutdown"), { code: "TRANSLATION_CANCELLED" });
+    }
+    results.attemptedIds.push(...batch.flatMap(([, related]) => related.map(row => row.id)));
+    const response = await ProviderHttp.post({
+      url: `${MICROSOFT_TRANSLATOR_URL}?${query}`, providerKey: "bing", timeoutMs: 30000, headers,
+      body: JSON.stringify(batch.map(([clean]) => ({ Text: toMicrosoftHtml(clean) }))),
+    });
+    if (response.status === 401 || response.status === 403) {
+      throw Object.assign(new Error(`Microsoft Translator recusou a chave (HTTP ${response.status}). Confira a chave e a região nas configurações.`),
+        { code: "AUTH_ERROR", statusCode: response.status });
+    }
+    if (response.status === 429) {
+      const retry = Number(response.headers && response.headers["retry-after"]) || 60;
+      results.rateLimited = true;
+      results.rateLimitError = "Microsoft Translator: limite de uso atingido (HTTP 429)";
+      results.cooldownUntil = new Date(Date.now() + retry * 1000).toISOString();
+      return results;
+    }
+    if (response.status !== 200) throw new Error(`Microsoft Translator HTTP ${response.status}`);
+    const answers = JSON.parse(response.body);
+    if (!Array.isArray(answers) || answers.length !== batch.length) throw new Error("Microsoft Translator returned a missing or extra batch item");
+    const saved = [];
+    batch.forEach(([clean, related], index) => {
+      const text = answers[index] && answers[index].translations && answers[index].translations[0] && answers[index].translations[0].text;
+      if (typeof text !== "string" || !text.trim()) return;
+      const translated = fromMicrosoftHtml(text);
+      if (translated.trim() === clean.trim()) { results.unchangedIds.push(...related.map(row => row.id)); return; }
+      for (const row of related) results.set(row.id, translated);
+      saved.push([clean, translated]);
+    });
+    if (saved.length) onBatchTranslated?.(saved);
+  }
+  return results;
+}
+
 async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, options = {}) {
+  const cfg = loadCfg();
+  if (cfg && String(cfg.bingApiKey || "").trim()) return translateMicrosoftOfficial(unique, sl, tl, cfg, onBatchTranslated);
   if (bingRefusal && bingRefusal.until > Date.now()) throw bingRefusal.error;
   const results = new Map();
   results.unchangedIds = [];
@@ -416,22 +492,38 @@ function dropRejectedAnswers(outcome, rows, tl, provider, tally) {
     const issues = restored.valid ? TranslationQuality.inspect(source, corrected, tl).issues : ["MISSING_PROTECTED_TOKEN"];
     if (!issues.length) continue;
     outcome.delete(id);
-    const counts = tally.get(provider) || new Map();
-    for (const issue of issues) counts.set(issue, (counts.get(issue) || 0) + 1);
-    counts.set("", (counts.get("") || 0) + 1);
-    tally.set(provider, counts);
+    const entry = tallyFor(tally, provider);
+    entry.rejected++;
+    for (const issue of issues) entry.issues.set(issue, (entry.issues.get(issue) || 0) + 1);
   }
+  // Audit 2026-12-06: what a service did not translate is counted too, so the
+  // log says why texts moved on instead of hiding it behind the progress line.
+  const entry = tallyFor(tally, provider);
+  entry.sent += rows.length;
+  entry.unchanged += (outcome.unchangedIds || []).length;
+  for (const { error, count } of outcome.providerErrors || []) entry.errors.set(error, (entry.errors.get(error) || 0) + count);
   return outcome;
+}
+
+function tallyFor(tally, provider) {
+  if (!tally.has(provider)) tally.set(provider, { sent: 0, rejected: 0, unchanged: 0, issues: new Map(), errors: new Map() });
+  return tally.get(provider);
 }
 
 function logRejectedAnswers(tally) {
   if (!tally.size || !global.log) return;
   const names = { google: "Google", bing: "Bing", papago: "Papago" };
-  const parts = [...tally].map(([provider, counts]) => {
-    const issues = [...counts].filter(([issue]) => issue).map(([issue, n]) => `${issue} ${n}`).join(", ");
-    return `${names[provider] || provider} ${counts.get("")} (${issues})`;
+  const list = map => [...map].map(([key, n]) => `${key} ${n}`).join(", ");
+  const parts = [...tally].map(([provider, entry]) => {
+    const notes = [`${entry.sent} enviados`];
+    if (entry.rejected) notes.push(`${entry.rejected} recusados pela checagem de qualidade (${list(entry.issues)})`);
+    if (entry.unchanged) notes.push(`${entry.unchanged} voltaram iguais ao original`);
+    if (entry.errors.size) notes.push(`erros: ${list(entry.errors)}`);
+    return `${names[provider] || provider}: ${notes.join("; ")}`;
   });
-  global.log("warn", `[Revezamento] Respostas recusadas pela checagem de qualidade e enviadas a outro serviço: ${parts.join("; ")}.`);
+  const anything = [...tally.values()].some(entry => entry.rejected || entry.unchanged || entry.errors.size);
+  global.log(anything ? "warn" : "info",
+    `[Revezamento] Resumo por serviço (o que um serviço não traduziu foi para outro): ${parts.join(" | ")}.`);
 }
 
 // Audit 2026-12-06: Papago rewrites protection markers (⟦OT_COLOR_1⟧ came
@@ -469,14 +561,20 @@ async function translatePapagoAroundMarkers(texts, sl, tl, glossary, onBatchTran
     { ...options, papagoAroundMarkers: true });
   const unchanged = new Set(inner.unchangedIds || []);
   const results = new Map();
-  for (const key of ["rateLimited", "rateLimitError", "cooldownUntil"]) if (inner[key] !== undefined) results[key] = inner[key];
+  let incompleteSplits = 0;
+  for (const key of ["rateLimited", "rateLimitError", "cooldownUntil", "providerErrors"]) if (inner[key] !== undefined) results[key] = inner[key];
   for (const row of plain) if (inner.has(row.id)) results.set(row.id, inner.get(row.id));
   results.unchangedIds = plain.filter(row => unchanged.has(row.id)).map(row => row.id);
   results.attemptedIds = (inner.attemptedIds || []).filter(id => !String(id).includes("\u0000papago-part-"));
   for (const { row, pieces, parts } of split) {
     const values = parts.map(part => inner.has(part.id) ? inner.get(part.id) : (unchanged.has(part.id) ? part.clean : undefined));
     if (parts.some(part => inner.has(part.id) || unchanged.has(part.id))) results.attemptedIds.push(row.id);
-    if (values.some(value => typeof value !== "string" || !value.trim())) continue;
+    if (values.some(value => typeof value !== "string" || !value.trim())) {
+      // One piece between codes came back empty or failed: the text stays
+      // untranslated, and the summary says so.
+      incompleteSplits++;
+      continue;
+    }
     if (parts.every(part => !inner.has(part.id))) { results.unchangedIds.push(row.id); continue; }
     const rebuilt = [...pieces];
     parts.forEach((part, i) => {
@@ -487,6 +585,9 @@ async function translatePapagoAroundMarkers(texts, sl, tl, glossary, onBatchTran
       rebuilt[part.index] = part.leading + value + part.trailing;
     });
     results.set(row.id, rebuilt.join(""));
+  }
+  if (incompleteSplits) {
+    results.providerErrors = [...(results.providerErrors || []), { error: "PART_BETWEEN_CODES_NOT_TRANSLATED", count: incompleteSplits }];
   }
   results.pendingTranslations = texts.filter(row => !results.has(row.id)).map(row => ({
     id: row.id, reason: results.rateLimited ? "PROVIDER_UNAVAILABLE" : "NO_VALID_PROVIDER_RESPONSE" }));
@@ -912,7 +1013,8 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     let processed = 0;
     let attempted = 0;
     let lastProgress = Date.now();
-    const errors = new Set();
+    // error -> texts it left untranslated; reported to the rotation too.
+    const errors = new Map();
     await limitConcurrency(2, batches, async batch => {
       if (results.rateLimited || results.cancelled) return;
       if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled = true; return; }
@@ -939,7 +1041,8 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
         }
         processed += batch.length;
       } catch (error) {
-        errors.add(error.code || error.message);
+        const errorKey = error.code || error.message;
+        errors.set(errorKey, (errors.get(errorKey) || 0) + batch.reduce((n, [, related]) => n + related.length, 0));
         const health = breaker.canExecute("papago", { reserveProbe: false });
         if (!health.allowed || error.code === 'PAPAGO_UNAVAILABLE' || error.code === 'GATEWAY_BLOCKED') {
           results.rateLimited = true;
@@ -960,11 +1063,12 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     results.pendingTranslations = texts.filter(row => !results.has(row.id)).map(row => ({
       id: row.id, reason: results.rateLimited ? 'PROVIDER_UNAVAILABLE' : 'NO_VALID_PROVIDER_RESPONSE'
     }));
+    results.providerErrors = [...errors].map(([error, count]) => ({ error, count }));
     if (global.log && !options.rotationPart) {
       global.log(results.pendingTranslations.length ? "warn" : "info",
         "[Papago] " + results.size + "/" + texts.length + " changed responses received; " +
         results.pendingTranslations.length + " pending; " + processed + "/" + unique.length + " unique items processed." +
-        (errors.size ? " Errors: " + [...errors].join(', ') : ''));
+        (errors.size ? " Errors: " + [...errors.keys()].join(', ') : ''));
     }
     return results;
   }
