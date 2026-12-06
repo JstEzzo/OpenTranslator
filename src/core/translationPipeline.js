@@ -387,6 +387,7 @@ class TranslationPipeline {
       return null;
     }
 
+    const cacheRejected = { count: 0, reasons: new Map() };
     // Consulta Cache Local e Translation Memory 2.0
     for (let i = 0; i < texts.length; i++) {
       const t = texts[i];
@@ -425,10 +426,20 @@ class TranslationPipeline {
       }
 
       cached = TranslationQuality.normalize(t.clean, cached, tl);
-      const isActuallyTranslated = typeof cached === 'string' && cached.trim().length > 0 &&
-        cached.trim() !== t.clean.trim() && cached.trim() !== (t.original || '').trim() &&
-        TranslationQuality.inspect(t.clean, cached, tl).valid &&
-        QAEngine.validate(t.original || t.clean, cached, {expectedTokens:t.tokens}).qaStatus !== 'fail';
+      const hasEntry = typeof cached === 'string' && cached.trim().length > 0;
+      const unchanged = hasEntry && (cached.trim() === t.clean.trim() || cached.trim() === (t.original || '').trim());
+      const inspection = hasEntry && !unchanged ? TranslationQuality.inspect(t.clean, cached, tl) : null;
+      const qaFailed = inspection && inspection.valid &&
+        QAEngine.validate(t.original || t.clean, cached, {expectedTokens:t.tokens}).qaStatus === 'fail';
+      const isActuallyTranslated = Boolean(inspection && inspection.valid && !qaFailed);
+      // Audit 2026-12-06: a saved translation that fails the checks makes the
+      // text "new" again on every run, so it is retranslated every time. The
+      // log says how many and why instead of counting them as plain new texts.
+      if (hasEntry && !isActuallyTranslated) {
+        const reasons = unchanged ? ['SAME_AS_SOURCE'] : qaFailed ? ['QA_FAIL'] : inspection.issues;
+        cacheRejected.count++;
+        for (const reason of reasons) cacheRejected.reasons.set(reason, (cacheRejected.reasons.get(reason) || 0) + 1);
+      }
       if (isActuallyTranslated) {
         translations.set(t.id, cached);
         cacheHits++;
@@ -444,6 +455,9 @@ class TranslationPipeline {
     }
 
     if (global.log) global.log('info', '[Pipeline] Cache Hit: ' + cacheHits + ' textos. Traduzindo ' + pendingTexts.length + ' inéditos...');
+    if (cacheRejected.count && global.log) {
+      global.log('warn', `[Pipeline] ${cacheRejected.count} dos ${pendingTexts.length} textos a traduzir já tinham tradução salva, recusada pela checagem (${[...cacheRejected.reasons].map(([reason, n]) => reason + ' ' + n).join(', ')}); eles são traduzidos de novo.`);
+    }
     options.onProgress?.('translating', cacheHits, texts.length);
 
     const accounting = new TranslationAccounting(texts.length);

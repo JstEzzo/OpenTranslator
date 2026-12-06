@@ -159,6 +159,21 @@ let pass = 0;
   assert.strictEqual(Gateway.bingMinIntervalMs ?? 500, 500, 'default spacing is 500 ms');
   pass++;
 
+  // Audit 2026-12-06: a slow Papago takes small pieces, so the fast service
+  // does most of the work instead of waiting for a 30-text Papago group.
+  {
+    const sizes = { google: [], papago: [] };
+    const result = await translateRotating(rows(64), async (list, provider) => {
+      sizes[provider].push(list.length);
+      await sleep(provider === 'papago' ? 60 : 5);
+      return answer(list, provider);
+    }, { providers: ['google', 'papago'] });
+    assert.strictEqual(result.size, 64);
+    assert.ok(sizes.papago.length && sizes.papago.every(n => n <= 4), 'Papago pieces: ' + sizes.papago);
+    assert.ok(result.providerCounts.google > result.providerCounts.papago, JSON.stringify(result.providerCounts));
+    pass++;
+  }
+
   console.log('pass=' + pass + ' fail=0');
 })().catch(error => { console.error(error); console.log('pass=' + pass + ' fail=1'); process.exitCode = 1; })
   .finally(() => {

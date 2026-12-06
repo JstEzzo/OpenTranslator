@@ -15,6 +15,10 @@ const DEFAULT_PROVIDERS = ['google', 'bing', 'papago'];
 const BREAKER_KEYS = { google: 'google:gtx', bing: 'bing', papago: 'papago' };
 const NAMES = { google: 'Google', bing: 'Bing', papago: 'Papago' };
 const GROUP_SIZE = 30;              // unique texts per piece of work
+// Audit 2026-12-06: Papago answers one text per request (two through English
+// for pt), so a 30-text group kept it busy for minutes while Google, done
+// with everything else, sat idle. Papago takes small pieces instead.
+const PROVIDER_GROUP_SIZE = { papago: 4 };
 const DEFAULT_BLOCK_MS = 60 * 1000; // when the service gives no pause length
 const DEFAULT_MAX_WAIT_MS = 60 * 60 * 1000;
 // A text waits for a paused service only when the pause ends this soon;
@@ -140,9 +144,17 @@ async function translateRotating(rows, translateWith, options = {}) {
   };
   const available = provider => pauseEnds(provider) <= now();
   const usable = () => providers.filter(p => !unavailable.has(p));
+  const groupSizes = { ...PROVIDER_GROUP_SIZE, ...(options.providerGroupSizes || {}) };
   const nextFor = provider => {
     const index = queue.findIndex(group => !group.tried.has(provider));
-    return index < 0 ? null : queue.splice(index, 1)[0];
+    if (index < 0) return null;
+    const group = queue.splice(index, 1)[0];
+    const limit = groupSizes[provider];
+    if (!limit) return group;
+    // The rest goes back where it was, for whichever service is free first.
+    const [piece, ...rest] = groupRows(group.rows, limit);
+    queue.splice(index, 0, ...rest.map(part => ({ rows: part.rows, tried: new Set(group.tried) })));
+    return { rows: piece.rows, tried: group.tried };
   };
   // A text that came back unchanged waits only for services that can answer
   // it. A service on a short pause (shortPauseMs) is waited for; a longer
@@ -280,4 +292,4 @@ async function translateRotating(rows, translateWith, options = {}) {
   return results;
 }
 
-module.exports = { translateRotating, groupRows, unavailableReason, DEFAULT_PROVIDERS, GROUP_SIZE, DEFAULT_SHORT_PAUSE_MS };
+module.exports = { translateRotating, groupRows, unavailableReason, DEFAULT_PROVIDERS, GROUP_SIZE, PROVIDER_GROUP_SIZE, DEFAULT_SHORT_PAUSE_MS };

@@ -98,7 +98,7 @@ class CodeProtector {
       return { restoredText: translatedText || "", valid: true, missingTokens: [] };
     }
 
-    let restored = translatedText;
+    let restored = healDistortedMarkers(translatedText, tokens);
     let valid = true;
     const missingTokens = [];
 
@@ -185,6 +185,30 @@ class CodeProtector {
       { expectedTokens: originalTokens }
     );
   }
+}
+
+// Audit 2026-12-06: machine translators return a marker slightly changed
+// ("⟦ OT_COLOR_1 ⟧", "[OT_COLOR_1]", "ot_color_1", "OT COLOR 1"); XUnity
+// AutoTranslator repairs its placeholders the same way. A distorted marker
+// that matches exactly one place is put back; anything ambiguous stays as it
+// is and fails the usual checks.
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function healDistortedMarkers(text, tokens) {
+  let healed = text;
+  for (const t of tokens) {
+    const marker = t.token || t.placeholder || '';
+    const core = marker.startsWith('⟦') && marker.endsWith('⟧') ? marker.slice(1, -1) : '';
+    if (!core || healed.includes(marker)) continue;
+    const parts = core.split('_').map(part => [...part].map(escapeRegex).join('\\s*'));
+    const pattern = new RegExp(
+      '(?:[⟦\\[【〚(]\\s*)?(?<![\\p{L}\\p{N}])' + parts.join('[\\s_]*') + '(?![\\p{N}])(?:\\s*[⟧\\]】〛)])?', 'giu');
+    const found = healed.match(pattern);
+    if (found && found.length === 1) healed = healed.replace(pattern, () => marker);
+  }
+  return healed;
 }
 
 // Audit 2026-12-06: the one grammar of protection markers. Types may contain

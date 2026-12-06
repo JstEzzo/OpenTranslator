@@ -484,7 +484,7 @@ async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, opt
 // Audit 2026-12-06: an answer that fails the quality checks is not a
 // translation. It is removed before the rotation counts it, so the next
 // service tries the text instead of it being rejected after the job.
-function dropRejectedAnswers(outcome, rows, tl, provider, tally) {
+function dropRejectedAnswers(outcome, rows, tl, provider, tally, lostMarkerIds = null) {
   if (!(outcome instanceof Map)) return outcome;
   const protector = new CodeProtector();
   const byId = new Map(rows.map(row => [row.id, row]));
@@ -497,6 +497,7 @@ function dropRejectedAnswers(outcome, rows, tl, provider, tally) {
     const issues = restored.valid ? TranslationQuality.inspect(source, corrected, tl).issues : ["MISSING_PROTECTED_TOKEN"];
     if (!issues.length) continue;
     outcome.delete(id);
+    if (lostMarkerIds && issues.includes("MISSING_PROTECTED_TOKEN")) lostMarkerIds.push(id);
     const entry = tallyFor(tally, provider);
     entry.rejected++;
     for (const issue of issues) entry.issues.set(issue, (entry.issues.get(issue) || 0) + 1);
@@ -521,7 +522,7 @@ function seconds(ms) {
 
 function logRejectedAnswers(tally, wallMs) {
   if (!tally.size || !global.log) return;
-  const names = { google: "Google", bing: "Bing", papago: "Papago" };
+  const names = { google: "Google", google_parts: "Google (só o texto entre os códigos)", bing: "Bing", papago: "Papago" };
   const list = map => [...map].map(([key, n]) => `${key} ${n}`).join(", ");
   const parts = [...tally].map(([provider, entry]) => {
     const notes = [`${entry.sent} enviados em ${entry.calls} pedidos (${seconds(entry.ms)} respondendo)`];
@@ -552,6 +553,13 @@ function recordProviderStats(tally, wallMs) {
 // rejected. Papago gets only the text between the markers; the markers are
 // put back in place afterwards and the usual checks still run on the result.
 async function translatePapagoAroundMarkers(texts, sl, tl, glossary, onBatchTranslated, options = {}) {
+  return translateAroundMarkers(texts, sl, tl, "papago", glossary, onBatchTranslated, options);
+}
+
+// Audit 2026-12-06: Google also drops markers now and then (48 of 205 texts
+// in a real job); those texts then went to Papago at ~6 s each. The same
+// split keeps them on Google.
+async function translateAroundMarkers(texts, sl, tl, engine, glossary, onBatchTranslated, options = {}) {
   const marker = new RegExp("(" + CodeProtector.MARKER_SOURCE + ")", "u");
   const plain = [], partRows = [], split = [];
   for (const row of texts) {
@@ -571,14 +579,14 @@ async function translatePapagoAroundMarkers(texts, sl, tl, glossary, onBatchTran
     else plain.push(row);
   }
   if (!split.length) {
-    return translateBatchUnchecked(texts, sl, tl, "papago", glossary, onBatchTranslated, { ...options, papagoAroundMarkers: true });
+    return translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchTranslated, { ...options, papagoAroundMarkers: true });
   }
   // Pieces are not game texts: only whole texts are reported for the caches.
   const plainSources = new Set(plain.map(row => (row.tokens && row.tokens.length && row.protectedText) || row.clean || row.original));
   const report = typeof onBatchTranslated === "function"
     ? chunk => { const kept = chunk.filter(item => !Array.isArray(item) || plainSources.has(item[0])); if (kept.length) onBatchTranslated(kept); }
     : onBatchTranslated;
-  const inner = await translateBatchUnchecked(plain.concat(partRows), sl, tl, "papago", glossary, report,
+  const inner = await translateBatchUnchecked(plain.concat(partRows), sl, tl, engine, glossary, report,
     { ...options, papagoAroundMarkers: true });
   const unchanged = new Set(inner.unchangedIds || []);
   const results = new Map();
@@ -627,6 +635,31 @@ async function translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated
   }
 }
 
+// Texts whose markers Google lost get one more Google try with only the
+// words between the markers; answers that still fail the checks move on.
+async function retryGoogleAroundMarkers(outcome, rows, sl, tl, glossary, onBatchTranslated, options, tally) {
+  const entry = tallyFor(tally, "google_parts");
+  const started = Date.now();
+  entry.calls++;
+  let retry;
+  try {
+    retry = await translateAroundMarkers(rows, sl, tl, "google", glossary, onBatchTranslated,
+      { ...options, allowProviderFallback: false, rotationPart: true });
+  } catch (error) {
+    entry.errors.set(error.code || "ERROR", (entry.errors.get(error.code || "ERROR") || 0) + rows.length);
+    return outcome;
+  } finally {
+    entry.ms += Date.now() - started;
+  }
+  const checked = dropRejectedAnswers(retry, rows, tl, "google_parts", tally);
+  if (checked instanceof Map) for (const [id, value] of checked) outcome.set(id, value);
+  if (checked && checked.rateLimited) {
+    outcome.rateLimited = true;
+    if (checked.cooldownUntil) outcome.cooldownUntil = checked.cooldownUntil;
+  }
+  return outcome;
+}
+
 async function translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslated, options, tally) {
   return require("./providerRotation").translateRotating(texts,
     (rows, provider) => {
@@ -636,7 +669,13 @@ async function translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslat
       return translateBatchUnchecked(rows, sl, tl, provider, glossary, onBatchTranslated,
         { ...options, allowProviderFallback: false, rotationPart: true })
         .finally(() => { entry.ms += Date.now() - callStarted; })
-        .then(outcome => dropRejectedAnswers(outcome, rows, tl, provider, tally));
+        .then(outcome => {
+          const lostMarkerIds = [];
+          const checked = dropRejectedAnswers(outcome, rows, tl, provider, tally, lostMarkerIds);
+          if (provider !== "google" || !lostMarkerIds.length || !(checked instanceof Map) || checked.rateLimited) return checked;
+          return retryGoogleAroundMarkers(checked, rows.filter(row => lostMarkerIds.includes(row.id)),
+            sl, tl, glossary, onBatchTranslated, options, tally);
+        });
     },
     {
       providers: options.rotationProviders,
