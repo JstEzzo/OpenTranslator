@@ -23,7 +23,7 @@ const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest
 
 function inst() {
   const a = new UnrealAdapter();
-  a.backupManager = { createBackup: () => ({ ok: true }), restoreOldestBackup: () => ({ ok: false }) };
+  a.backupManager = { createBackup: () => ({ success: true }) /* contrato real do BackupManager */, restoreOldestBackup: () => ({ ok: false }) };
   return a;
 }
 async function caso(nome, conteudo, expectSuccess) {

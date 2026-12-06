@@ -14,6 +14,7 @@ const CodeProtector = require("../../core/codeProtector");
 const BackupManager = require("../../core/backupManager");
 const AsarUtil = require("./asarUtil");
 const { PartialReport } = require('../../core/partialApply');
+const { rollbackResult } = require('../rollbackResult.js');
 
 class ElectronAdapter extends BaseEngineAdapter {
   constructor() {
@@ -134,7 +135,16 @@ class ElectronAdapter extends BaseEngineAdapter {
 
     // Caso 1: Aplicação direta em pasta unpacked
     if (unpackedDir && !asarPath) {
-      this.backupManager.createBackup(gameDir, [unpackedDir], { engine: "electron" });
+      // Audit 2026-12-05 (F07): the backup manager copies regular files only,
+      // so backing up the folder always failed and the files were written
+      // with no backup. Back up each file that will change, under the job
+      // session, and stop if that fails.
+      const plannedFiles = [...new Set(texts.filter(t => {
+        const tr = translations.get ? translations.get(t.id) : translations[t.id];
+        return tr && tr !== t.clean && t.keyPath;
+      }).map(t => path.join(unpackedDir, t.file)))].filter(file => fs.existsSync(file));
+      const backup = this.backupManager.createBackup(gameDir, plannedFiles, { engine: "electron", sessionId: options.sessionId });
+      if (!backup?.success) return { success: false, count: 0, modifiedFiles: [], error: 'Backup failed; no files were modified: ' + (backup?.error || 'unknown error') };
       let patchedCount = 0;
       const modifiedFiles = new Set();
       const applyErrors = [];
@@ -270,6 +280,11 @@ class ElectronAdapter extends BaseEngineAdapter {
    */
   async rollback(gameDir, options = {}) {
     const asarPath = this.findAsarPath(gameDir);
+    if (!asarPath && this.findUnpackedAppDir(gameDir)) {
+      // Unpacked apps are restored from the session backup taken by apply().
+      const res = this.backupManager.restoreSessionBackup(gameDir, options.sessionId ? { sessionId: options.sessionId } : {});
+      return rollbackResult(res, 'electron');
+    }
     if (!asarPath) return { success: false, error: "app.asar não encontrado." };
 
     const origBackup = asarPath + ".orig";
