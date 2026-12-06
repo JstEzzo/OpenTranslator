@@ -151,4 +151,23 @@ function service(result, shuttingDown = false) {
     assert.strictEqual(fs.readFileSync(file, 'utf8'), 'from engine backup');
     assert.strictEqual((await instance.listRecoveryBackups(game)).backups[0].store, 'default');
   });
+  await test('a partial translation that applied its validated texts is not listed as interrupted', async () => {
+    const game = path.join(temp, 'partial');
+    fs.mkdirSync(game);
+    const file = path.join(game, 'dialogue.txt');
+    fs.writeFileSync(file, 'original');
+    const standard = new BackupManager();
+    const { instance, tracked } = service((gamePath, options) => {
+      options.onProgress('applying', 0, 0);
+      assert(standard.createSessionBackup(gamePath, [file], { sessionId: options.sessionId }).success);
+      fs.writeFileSync(file, 'partly translated');
+      return { success: false, status: 'INCOMPLETE', appliedCount: 3, pendingCount: 2, error: 'Translation incomplete' };
+    });
+    await instance.startTranslationJob(game, { allowPartial: true });
+    await tracked[0];
+    const listing = await instance.listRecoveryBackups(game);
+    assert.strictEqual(listing.backups.length, 1);
+    assert.strictEqual(listing.interruptedCount, 0);
+    assert.strictEqual(listing.backups[0].interrupted, false);
+  });
 })().finally(() => { fs.rmSync(temp, { recursive: true, force: true }); console.log(`pass=${pass} fail=${fail}`); process.exitCode = fail ? 1 : 0; });
