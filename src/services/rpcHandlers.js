@@ -82,6 +82,7 @@ const {
   restoreOldestBackup,
   checkProcessRunning,
   findGameOnDisk,
+  pickGameExecutable,
   runPythonScript,
   healGameData,
   executeTranslationPipeline
@@ -1317,8 +1318,17 @@ const handlers = {
    * lote era exatamente a arquitetura concorrente da auditoria.
    */
 
-   async findGame({ name, size, mtime }) {
+   async findGame({ name, size, mtime, isFolder }) {
     if (!name) return null;
+    if (isFolder === true) {
+      // A dropped game folder: the first match comes from an open Explorer
+      // window when there is one; the executable inside is picked only when
+      // the folder makes it clear, otherwise the UI asks.
+      const folders = await findGameOnDisk(name, { directory: true });
+      if (!folders.length) return null;
+      const gameDir = folders[0].exePath;
+      return { ...folders[0], gameDir, exePath: pickGameExecutable(gameDir), matches: folders.length };
+    }
     const found = await findGameOnDisk(name);
     if (found.length === 0) return null;
     if (size && mtime) {
