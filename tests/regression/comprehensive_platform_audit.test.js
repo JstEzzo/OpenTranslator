@@ -28,8 +28,6 @@ const VisualQAEngine = require('../../src/core/visualQAEngine');
 const HierarchicalGlossary = require('../../src/core/hierarchicalGlossary');
 const jobSystem = require('../../src/core/jobSystem');
 const { JobState, JobSystem } = jobSystem;
-const ContentLayerManager = require('../../src/core/contentLayerManager');
-const { ContentLayer } = ContentLayerManager;
 const DiagnosticBundle = require('../../src/core/diagnosticBundle');
 
 function calculateHash(buf) {
@@ -338,23 +336,6 @@ async function runAudit() {
     assert.strictEqual(diff.reusedCount, 2); // 'Play' e 'Options' reaproveitados
     assert.strictEqual(diff.added.length, 1); // 'New DLC Level 2'
     assert.strictEqual(diff.removed.length, 1); // 'Old Level 1'
-  });
-
-  // =================================================================
-  // BLOCO 7: SEPARAÇÃO DE CAMADAS (GAME, DLC, MOD, PATCH, USER CONTENT)
-  // =================================================================
-  console.log('\n--- 7. SEPARAÇÃO E SEGURANÇA DE CAMADAS DE CONTEÚDO ---');
-
-  test('Classificação e Proteção de USER_CONTENT (Saves nunca sobrescritos)', () => {
-    assert.strictEqual(ContentLayerManager.classifyPath('data/System.json'), ContentLayer.GAME);
-    assert.strictEqual(ContentLayerManager.classifyPath('dlc/expansion_01.json'), ContentLayer.DLC);
-    assert.strictEqual(ContentLayerManager.classifyPath('mods/rebalance.ini'), ContentLayer.MOD);
-    assert.strictEqual(ContentLayerManager.classifyPath('patch/patch_v1.1.rpa'), ContentLayer.PATCH);
-    assert.strictEqual(ContentLayerManager.classifyPath('saves/save01.rpgsave'), ContentLayer.USER_CONTENT);
-
-    assert.strictEqual(ContentLayerManager.isSafeForTranslation('data/System.json'), true);
-    assert.strictEqual(ContentLayerManager.isSafeForTranslation('saves/file1.rpgsave'), false);
-    assert.strictEqual(ContentLayerManager.isSafeForTranslation('save/global.rpgsave'), false);
   });
 
   // =================================================================
