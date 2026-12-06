@@ -37,6 +37,13 @@ const check = async (name, fn) => { await fn(); pass++; console.log('ok ' + name
       assert.equal(looksLikeTargetLanguage(text, 'pt'), false, text);
     }
   });
+  await check('a Portuguese text with an English part left still goes to translation', () => {
+    for (const text of ['Você encontrou a chave, but the door is still locked.', 'Eu não sei what this is.',
+      'Ela está aqui and she wants to talk.', 'Let me go now, please.']) {
+      assert.equal(looksLikeTargetLanguage(text, 'pt'), false, text);
+    }
+    assert.equal(looksLikeTargetLanguage('Me ajude, por favor, eu não consigo.', 'pt'), true, '"me" is Portuguese too');
+  });
   await check('short labels and unknown target languages are not judged', () => {
     assert.equal(looksLikeTargetLanguage('Não sei', 'pt'), false);
     assert.equal(looksLikeTargetLanguage('Eu não sei onde ela está.', 'xx'), false);

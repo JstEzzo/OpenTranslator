@@ -356,7 +356,7 @@ const LANGUAGE_MARKERS = {
     // Common words shared with a neighbour count here too; the comparison
     // with that neighbour's own markers below keeps them from deciding alone.
     'o', 'os', 'do', 'de', 'que', 'e', 'em', 'na', 'nas', 'nos', 'te', 'lhe', 'esse', 'essa', 'este', 'esta', 'pra', 'quem', 'sim',
-    'depois', 'sempre', 'nunca', 'coisa', 'porque', 'como', 'se', 'por', 'até', 'para', 'a', 'as'],
+    'depois', 'sempre', 'nunca', 'coisa', 'porque', 'como', 'se', 'por', 'até', 'para', 'a', 'as', 'me'],
   es: ['el', 'los', 'las', 'es', 'y', 'una', 'con', 'pero', 'yo', 'mi', 'del', 'al', 'sí', 'muy', 'eso', 'esto', 'aquí', 'usted',
     'también', 'ahora', 'qué', 'cómo', 'porque', 'están', 'estoy', 'vamos', 'nosotros', 'ella', 'ellos', 'gracias', 'dónde', 'todo',
     'la', 'lo', 'le', 'en', 'un', 'tienes', 'tengo', 'voy', 'soy', 'eres', 'hay', 'nada', 'aquí',
@@ -377,23 +377,52 @@ const LANGUAGE_MARKERS = {
  * target language and at least twice as many as of any other listed one.
  * Unknown target languages and short labels return false (still translated).
  */
-function looksLikeTargetLanguage(text, targetLang) {
+// Word shapes found in one of these languages only (Portuguese nasal endings
+// and ã/õ); a word with one of them is an exclusive marker of that language.
+const LANGUAGE_WORD_SHAPES = {
+  pt: /[ãõ]|(?:ção|ções|ões|ão|ães)$/u,
+  es: /ñ/u,
+  de: /ß|[äöü]/u,
+};
+const MARKER_SETS = Object.fromEntries(Object.entries(LANGUAGE_MARKERS).map(([lang, list]) => [lang, new Set(list)]));
+
+// For `targetLang`: marker words in `text` (`hits`), those no other listed
+// language has (`exclusive`), and the most words exclusive to another
+// language (`other`). Shared words such as "a", "de", "que" add to `hits`
+// only, so they can support a verdict but never decide it.
+function languageMarkerCounts(text, targetLang) {
   const base = String(targetLang || '').toLowerCase().split(/[-_]/)[0];
-  const own = LANGUAGE_MARKERS[base];
-  if (!own) return false;
+  const words = String(text == null ? '' : text).toLowerCase().match(/\p{L}+/gu) || [];
+  if (!MARKER_SETS[base]) return { known: false, words: words.length, hits: 0, exclusive: 0, other: 0 };
+  const isMarker = (lang, word) => MARKER_SETS[lang].has(word) || Boolean(LANGUAGE_WORD_SHAPES[lang]?.test(word));
+  const langs = Object.keys(MARKER_SETS);
+  let hits = 0, exclusive = 0;
+  const others = Object.fromEntries(langs.filter(lang => lang !== base).map(lang => [lang, 0]));
+  for (const word of words) {
+    const own = isMarker(base, word);
+    if (own) hits++;
+    const elsewhere = langs.filter(lang => lang !== base && isMarker(lang, word));
+    if (own && !elsewhere.length) exclusive++;
+    if (!own) for (const lang of elsewhere) others[lang]++;
+  }
+  return { known: true, words: words.length, hits, exclusive, other: Math.max(0, ...Object.values(others)) };
+}
+
+function looksLikeTargetLanguage(text, targetLang) {
   const value = String(text == null ? '' : text);
   if (hasNonLatinScript(value)) return false;
-  const words = value.toLowerCase().match(/\p{L}+/gu) || [];
-  if (words.length < 3) return false;
-  const count = list => { const set = new Set(list); return words.filter(word => set.has(word)).length; };
-  const hits = count(own);
-  if (hits < 2 || hits < words.length * 0.2) return false;
-  const other = Math.max(0, ...Object.entries(LANGUAGE_MARKERS).filter(([lang]) => lang !== base).map(([, list]) => count(list)));
-  return hits >= other * 2 && hits > other;
+  const { known, words, hits, exclusive, other } = languageMarkerCounts(value, targetLang);
+  // A word only the target language has and none that only another one has.
+  // Any word of another language sends the text on: a Portuguese text with an
+  // English part left needs the service, which keeps the Portuguese and
+  // translates the rest. Measured on 3 games' known sources and translations
+  // (2026-12-06): no English source text taken as Portuguese.
+  return known && words >= 3 && exclusive >= 1 && other === 0 && hits >= 1;
 }
 
 module.exports = {
   looksLikeTargetLanguage,
+  languageMarkerCounts,
   SCRIPT_PATTERNS,
   SCRIPT_GROUPS,
   NON_LATIN_GROUPS,
