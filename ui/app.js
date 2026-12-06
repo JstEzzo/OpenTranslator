@@ -1741,6 +1741,11 @@
     updSB();
   }
 
+  // Audit 2026-12-06: translation jobs this page follows, by game. Following
+  // a job outlives the game window, so closing and reopening it shows the
+  // progress again instead of losing it while the job keeps running.
+  const followedJobs = new Map();
+
   function openEdit(key, translationFirst = false) {
     const g = S.games[key];
     const lc = g?.libConf || {};
@@ -2423,18 +2428,18 @@
     // que é.
     // ======================================================================
     async function pollJob(jobId) {
-      const status = $("mJobStatus");
       let failures = 0;
       for (let attempt = 0; attempt < 3600; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 1000));
-        if (!status?.isConnected) return { status: 'closed' };
         try {
           const res = await rpc("getJobStatus", { jobId });
           const job = res?.ok ? res.job : null;
           if (!job) return { status: 'notfound', jobId };
           failures = 0;
           const stage = String(job.currentStage || job.state || 'Running').toLowerCase();
-          if (m.classList.contains("on") && m.dataset.key === key) {
+          // The window may have been closed and reopened: use the current one.
+          const status = $("mJobStatus");
+          if (status && m.classList.contains("on") && m.dataset.key === key) {
             status.textContent = job.imagePhase === 'RUNNING'
               ? 'Images · ' + Object.entries(job.imageTranslation || {}).map(([state, count]) => state + ': ' + count).join(' · ')
               : job.total ? `${stage} · ${job.progress}%` : stage;
@@ -2451,9 +2456,83 @@
       return { status: 'timeout', jobId };
     }
 
+    // Follows one job to its end and reports it. The game window may be
+    // closed meanwhile: messages go to the window only when it shows this
+    // game, and a toast always says how the job ended.
+    async function followJob(jobId) {
+      followedJobs.set(key, jobId);
+      showJobRunning();
+      try {
+        const fim = await pollJob(jobId);
+        if (fim.job?.imageTranslation) {
+          const imageSummary = Object.entries(fim.job.imageTranslation).map(([state, count]) => state + ': ' + count).join(' · ');
+          showToast('Images · ' + imageSummary, 'info');
+        }
+        const shown = () => (m.classList.contains("on") && m.dataset.key === key ? $("mJobStatus") : null);
+
+        if (fim.status === 'completed') {
+          const j = fim.job;
+          // Audit 2026-12-06 (A-05): the job's outcome decides the wording,
+          // so "nothing found" and "already translated" never read as a translation.
+          const message = j.outcome === 'ZERO_TEXTS'
+            ? 'No translatable text found. Nothing was changed.'
+            : j.outcome === 'NO_CHANGE_NEEDED'
+              ? 'Already translated. No game file needed changes.'
+              : j.resultStatus === 'EXTRACTED_TEXTS_APPLIED'
+                ? `${j.appliedCount} changes applied · ${j.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.`
+                : `${j.resultStatus || j.state} · ${j.appliedCount ?? 0} texts applied`;
+          const status = shown();
+          if (status) status.textContent = message;
+          showToast(message, j.resultStatus === 'COMPLETED' ? 'success' : 'info');
+        } else if (fim.status === 'skipped') {
+          const message = `Translation skipped to preserve the current game files. Selected folder: ${fim.job.gameDir || 'unavailable'}. To translate a fresh installation, select its folder.`;
+          const status = shown();
+          if (status) status.textContent = message;
+          showToast(message, 'info');
+        } else if (fim.status === 'failed') {
+          const motivo = fim.job?.errors?.at(-1) || fim.job?.state || "No error details";
+          const status = shown();
+          const partial = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(fim.job?.resultStatus);
+          const canRetryPartial = fim.job?.resultStatus === 'INCOMPLETE' && fim.job?.partialAvailable === true;
+          const message = canRetryPartial
+            ? `${fim.job.pendingCount} texts are pending and nothing was applied. To install the validated texts, check the partial application option and start the translation again.`
+            : fim.job?.outcome === 'UNSUPPORTED_ENGINE'
+              ? motivo + ' To continue anyway, check the generic text scan option and start the translation again.'
+              : motivo;
+          if (status) status.textContent = message;
+          const title = partial ? "Translation incomplete" : "Job failed";
+          log(partial ? "warn" : "error", `${title}: ${motivo}`);
+          showToast(title + ": " + message, partial ? "warn" : "error");
+        } else if (fim.status === 'timeout') {
+          log("warn", `Job ${jobId} is still running; tracking stopped. `
+            + 'Use "Resume job" to inspect the saved state.');
+          showToast("Tracking timed out. The job remains saved on disk.", "warn");
+        } else if (fim.status === 'notfound') {
+          log("warn", `Job ${jobId} was not found by the server.`);
+          showToast("The server could not find the job.", "error");
+        } else {
+          log("warn", `Tracking interrupted: ${fim.error || fim.status}`);
+          showToast("Tracking interrupted: " + (fim.error || fim.status), "warn");
+        }
+      } finally {
+        if (followedJobs.get(key) === jobId) followedJobs.delete(key);
+        showJobRunning();
+      }
+    }
+
+    // The start button of the window shown now says whether a job runs.
+    function showJobRunning() {
+      const btn = m.classList.contains("on") && m.dataset.key === key ? $("mTranslateJob") : null;
+      if (!btn) return;
+      const running = followedJobs.has(key);
+      if (!btn.dataset.idleLabel) btn.dataset.idleLabel = btn.textContent;
+      btn.disabled = running;
+      btn.textContent = running ? "Translation running... ⏳" : btn.dataset.idleLabel;
+    }
+
     $("mTranslateJob")?.addEventListener("click", async () => {
       const btn = $("mTranslateJob");
-      const label = btn.textContent;
+      btn.dataset.idleLabel = btn.dataset.idleLabel || btn.textContent;
       btn.disabled = true;
       btn.textContent = "Starting job... ⏳";
       log("info", `Starting translation job for ${key}...`);
@@ -2462,57 +2541,7 @@
         // FASE 8 — `ok:true` sem `jobId` não é um job iniciado.
         if (res && res.ok && res.jobId) {
           log("success", `Job ${res.jobId} created; tracking progress.`);
-          const fim = await pollJob(res.jobId);
-          if (fim.status === 'closed') return;
-          if (fim.job?.imageTranslation) {
-            const imageSummary = Object.entries(fim.job.imageTranslation).map(([state, count]) => state + ': ' + count).join(' · ');
-            showToast('Images · ' + imageSummary, 'info');
-          }
-
-          if (fim.status === 'completed') {
-            const j = fim.job;
-            // Audit 2026-12-06 (A-05): the job's outcome decides the wording,
-            // so "nothing found" and "already translated" never read as a translation.
-            const message = j.outcome === 'ZERO_TEXTS'
-              ? 'No translatable text found. Nothing was changed.'
-              : j.outcome === 'NO_CHANGE_NEEDED'
-                ? 'Already translated. No game file needed changes.'
-                : j.resultStatus === 'EXTRACTED_TEXTS_APPLIED'
-                  ? `${j.appliedCount} changes applied · ${j.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.`
-                  : `${j.resultStatus || j.state} · ${j.appliedCount ?? 0} texts applied`;
-            const status = $("mJobStatus");
-            if (status && m.dataset.key === key) status.textContent = message;
-            showToast(message, j.resultStatus === 'COMPLETED' ? 'success' : 'info');
-          } else if (fim.status === 'skipped') {
-            const message = `Translation skipped to preserve the current game files. Selected folder: ${fim.job.gameDir || 'unavailable'}. To translate a fresh installation, select its folder.`;
-            const status = $("mJobStatus");
-            if (status && m.dataset.key === key) status.textContent = message;
-            showToast(message, 'info');
-          } else if (fim.status === 'failed') {
-            const motivo = fim.job?.errors?.at(-1) || fim.job?.state || "No error details";
-            const status = $("mJobStatus");
-            const partial = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(fim.job?.resultStatus);
-            const canRetryPartial = fim.job?.resultStatus === 'INCOMPLETE' && fim.job?.partialAvailable === true;
-            const message = canRetryPartial
-              ? `${fim.job.pendingCount} texts are pending and nothing was applied. To install the validated texts, check the partial application option and start the translation again.`
-              : fim.job?.outcome === 'UNSUPPORTED_ENGINE'
-                ? motivo + ' To continue anyway, check the generic text scan option and start the translation again.'
-                : motivo;
-            if (status && m.dataset.key === key) status.textContent = message;
-            const title = partial ? "Translation incomplete" : "Job failed";
-            log(partial ? "warn" : "error", `${title}: ${motivo}`);
-            showToast(title + ": " + message, partial ? "warn" : "error");
-          } else if (fim.status === 'timeout') {
-            log("warn", `Job ${res.jobId} is still running; tracking stopped. `
-              + 'Use "Resume job" to inspect the saved state.');
-            showToast("Tracking timed out. The job remains saved on disk.", "warn");
-          } else if (fim.status === 'notfound') {
-            log("warn", `Job ${res.jobId} was not found by the server.`);
-            showToast("The server could not find the job.", "error");
-          } else {
-            log("warn", `Tracking interrupted: ${fim.error || fim.status}`);
-            showToast("Tracking interrupted: " + (fim.error || fim.status), "warn");
-          }
+          await followJob(res.jobId);
         } else {
           const motivo = res?.error || "resposta sem jobId";
           log("error", "Job NOT started: " + motivo);
@@ -2522,10 +2551,29 @@
         log("error", "Could not start job: " + e.message);
         showToast("Could not start job: " + e.message, "error");
       } finally {
-        btn.disabled = false;
-        btn.textContent = label;
+        showJobRunning();
+        if (!followedJobs.has(key) && btn.isConnected) {
+          btn.disabled = false;
+          btn.textContent = btn.dataset.idleLabel;
+        }
       }
     });
+
+    // Reopening the window: show the job that is still running for this game,
+    // whether this page started it or it was started before a reload.
+    if (key && followedJobs.has(key)) {
+      showJobRunning();
+      const status = $("mJobStatus");
+      if (status) status.textContent = "Translation running...";
+    } else if (key) {
+      rpc("listTranslationJobs", { gameKey: key }).then(res => {
+        const running = res?.ok && Array.isArray(res.jobs) ? res.jobs.find(job => job.active) : null;
+        if (!running || followedJobs.has(key) || m.dataset.key !== key) return;
+        const status = $("mJobStatus");
+        if (status) status.textContent = "Translation running...";
+        followJob(running.id).catch(error => showToast("Tracking interrupted: " + error.message, "warn"));
+      }).catch(() => {});
+    }
 
     $("mResumeJob")?.addEventListener("click", async () => {
       try {
