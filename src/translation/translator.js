@@ -1024,7 +1024,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
   // repeated 429s at the smallest size, or a long cooldown pause the job and
   // leave the rest pending (resume later; translated texts stay cached).
   const adaptive = options.googleAdaptiveBatch || require("./googleAdaptiveBatch").shared;
-  const { take } = require("./googleBatchPlanner");
+  const { take, measure } = require("./googleBatchPlanner");
   const queue = batches.flat();
   const MAX_CONSECUTIVE_429 = 6, MAX_COOLDOWN_WAIT_MS = 120000;
   let batchIndex = 0, consecutive429 = 0;
@@ -1033,7 +1033,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     const outcome = await processBatch(queue.slice(0, count), batchIndex++);
     if (outcome === "rate") {
       consecutive429++;
-      const smaller = adaptive.shrink();
+      const smaller = adaptive.shrink(measure(queue, count));
       const health = breaker.canExecute("google:gtx", { reserveProbe: false });
       const waitMs = health.allowed ? 0 : Math.max(0, health.remainingMs || 0);
       if (!smaller || consecutive429 > MAX_CONSECUTIVE_429 || waitMs > MAX_COOLDOWN_WAIT_MS) {
