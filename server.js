@@ -98,6 +98,8 @@ tryListen(global.PORT);
 
 // ==================== HOOK SERVER (WebSocket + HTTP 16005) ====================
 const { startHookServer } = require("./src/services/cheatServer");
-startHookServer().catch((err) => {
+// OPENT_HOOK_PORT lets a test server run beside the user's app, which owns
+// 16005 (the port game hooks connect to).
+startHookServer(Number(process.env.OPENT_HOOK_PORT) || 16005).catch((err) => {
   global.log("error", "Falha ao iniciar servidor de hooks: " + err.message);
 });

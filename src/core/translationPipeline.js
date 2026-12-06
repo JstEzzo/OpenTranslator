@@ -715,7 +715,23 @@ class TranslationPipeline {
       }
     }
 
-    if (global.log) global.log('info', '[Pipeline QA] Status: ' + qaErrorsCount + ' erros, ' + qaWarningsCount + ' alertas.');
+    // Audit 2026-12-06: the count alone hid what failed. The reasons are
+    // grouped without the texts (a QA message may quote a game code, never
+    // the sentence).
+    const qaReasons = new Map();
+    const qaReason = message => {
+      const text = String(message);
+      const quality = /^Translation quality rejected: (\S+)/.exec(text);
+      return quality ? quality[1] : text.split(/[:'(]/)[0].trim();
+    };
+    for (const failure of structuralFailures) {
+      for (const reason of new Set((failure.issues || []).map(qaReason))) qaReasons.set(reason, (qaReasons.get(reason) || 0) + 1);
+    }
+    for (const failure of qualityFailures) {
+      for (const issue of failure.issues || []) qaReasons.set(issue, (qaReasons.get(issue) || 0) + 1);
+    }
+    const qaDetail = qaReasons.size ? ' Motivos: ' + [...qaReasons].map(([reason, n]) => `${reason} ${n}`).join(', ') + '.' : '';
+    if (global.log) global.log(qaReasons.size ? 'warn' : 'info', '[Pipeline QA] Status: ' + qaErrorsCount + ' erros, ' + qaWarningsCount + ' alertas.' + qaDetail);
 
     const rejectedIds = new Set([...qualityFailures, ...structuralFailures].map(item => item.id));
     for (const id of rejectedIds) translations.delete(id);

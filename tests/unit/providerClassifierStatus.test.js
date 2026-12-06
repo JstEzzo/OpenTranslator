@@ -75,5 +75,18 @@ test('a plain number in text is not a status', () => {
   assert.notStrictEqual(C.classify(new Error('line 500 of 4290 lines')).type, 'RATE_LIMITED');
 });
 
+// Audit 2026-12-06: a translation answer that echoes "Sorry..." from the game
+// read as Google's CAPTCHA page and paused Google for 5 minutes.
+test('a JSON translation answer with "Sorry..." or "CAPTCHA" in it is not a block page', () => {
+  const answer = JSON.stringify([[['Desculpe...', 'Sorry...', null, null, 10], ['Digite o CAPTCHA', 'Enter the CAPTCHA', null, null, 10]], null, 'en']);
+  assert.notStrictEqual(C.classify(null, { statusCode: 200, body: answer }).type, 'CAPTCHA_OR_BLOCK');
+  assert.notStrictEqual(C.classify(null, { statusCode: 200, body: '{"text":"unusual traffic"}' }).type, 'CAPTCHA_OR_BLOCK');
+});
+test('the real block page is still a block', () => {
+  const page = '<html><head><title>Sorry...</title></head><body>Our systems have detected unusual traffic</body></html>';
+  assert.strictEqual(C.classify(null, { statusCode: 200, body: page }).type, 'CAPTCHA_OR_BLOCK');
+  assert.strictEqual(C.classify(null, { statusCode: 429, body: page }).type, 'CAPTCHA_OR_BLOCK');
+});
+
 console.log(`pass=${pass} fail=${fail}`);
 process.exit(fail ? 1 : 0);

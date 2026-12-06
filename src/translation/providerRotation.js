@@ -33,6 +33,9 @@ function unavailableReason(error) {
   return null;
 }
 
+const UNAVAILABLE_LOG_MS = 30 * 60 * 1000;
+const unavailableLogged = new Map();
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sourceKey = row => (row.tokens && row.tokens.length && typeof row.protectedText === 'string')
   ? row.protectedText : (row.clean || row.original || '');
@@ -109,7 +112,14 @@ async function translateRotating(rows, translateWith, options = {}) {
   const markUnavailable = (provider, reason) => {
     if (unavailable.has(provider)) return;
     unavailable.set(provider, reason);
-    log('warn', `[Revezamento] ${NAMES[provider] || provider} não pode ser usado neste trabalho (${reason}); os textos seguem nos outros serviços.`);
+    // Said once per provider and reason for a while: a job calls the rotation
+    // many times, and the same warning on every call buried the other lines.
+    const key = provider + '|' + reason;
+    if (now() - (unavailableLogged.get(key) ?? -Infinity) < UNAVAILABLE_LOG_MS) return;
+    unavailableLogged.set(key, now());
+    const hint = provider === 'bing' && reason === 'REQUEST_REJECTED'
+      ? ' Para usar o Bing, informe uma chave do Microsoft Translator nas configurações.' : '';
+    log('warn', `[Revezamento] ${NAMES[provider] || provider} não pode ser usado neste trabalho (${reason}); os textos seguem nos outros serviços.${hint}`);
   };
   const pauseEnds = provider => {
     if (unavailable.has(provider)) return Infinity;
