@@ -4,29 +4,39 @@ Classificação: **Defeito confirmado** (reproduzido ou demonstrado pelo código
 
 Prioridade: perda de dados, backup inválido, tradução no texto errado, arquivo corrompido, falso aviso de sucesso.
 
-| ID | Classe | Arquivo e função | Linhas (versão final) | Estado |
-|---|---|---|---|---|
-| A-01 | Defeito confirmado | 6 adaptadores, `apply` | ver abaixo | Corrigido |
-| A-02 | Defeito confirmado | 6 adaptadores, `rollback` | ver abaixo | Corrigido |
-| A-03 | Sugestão | `src/core/gameMutationLock.js`, `acquire` | 6-26 | Registrado |
-| A-04 | Suspeita | `src/core/backupManager.js`, `restoreSessionBackup` | 404-414 | Registrado |
-| A-05 | Suspeita (inconsistência) | `src/core/translationPipeline.js`, `run` × `dryRun` | 72-77, 193-205 | Registrado |
-| A-06 | Sugestão | 8 módulos sem nenhum chamador + `applyGate.js` | — | Registrado |
-| A-07 | Defeito confirmado | `genericAdapter.apply`, `cocos2dxAdapter.apply` | ver abaixo | Corrigido |
-| A-08 | Defeito confirmado | `cocos2dxAdapter.extract/apply` (.plist/.strings) | ver abaixo | Corrigido |
-| A-09 | Suspeita | `src/core/engineRegistry.js`, `resolveAdapter` | 29-55 | Registrado |
-| A-10 | Suspeita | `src/core/engineDetector.js`, `detect` | 543-554, 597-600 | Registrado |
-| A-11 | Suspeita | `src/translation/translator.js`, `fixTranslation` | 145-155 | Registrado |
-| A-12 | Sugestão | `src/translation/translator.js`, modelo padrão Anthropic | 386 | Registrado |
-| A-13 | Sugestão | `gameMakerAdapter.apply` (ramo .ini), `unrealAdapter.apply` | gm 218-221; unreal 186-199 | Registrado |
-| A-14 | Suspeita | `src/engines/electron/electronAdapter.js`, `extract` | 75 | Registrado |
-| A-15 | Suspeita | `src/services/rpcHandlers.js`, `rollback` → `restoreOriginalData` | 990-1016 | Registrado |
-| A-16 | Sugestão | `resources/sidecar-manifest.json` | — | Registrado |
-| A-17 | Sugestão | `tests/index.js` | — | Registrado |
-| A-18 | Suspeita | `src/translation/translator.js`, `translateBatchUnchecked` (glossário) | 668-698 | Registrado |
-| A-19 | Defeito confirmado | `src/core/providerHttp.js`, `request` | 98-103 | Corrigido |
-| A-20 | Suspeita | `src/core/providerErrorClassifier.js`, `classify` | 69-96 | Registrado |
-| A-21 | Defeito confirmado (teste) | `tests/unit/renpyPercentEscaping.test.js` | 104 | Registrado |
+| ID | Classe | Arquivo e função | Estado |
+|---|---|---|---|
+| A-01 | Defeito confirmado | 6 adaptadores, `apply` | Corrigido (1ª etapa) |
+| A-02 | Defeito confirmado | 6 adaptadores, `rollback` | Corrigido (1ª etapa) |
+| A-03 | Defeito confirmado | `src/core/gameMutationLock.js`, `acquire` | Corrigido |
+| A-04 | Defeito confirmado | `src/core/backupManager.js`, sessão mais recente | Corrigido |
+| A-05 | Defeito confirmado | `translationPipeline` `run` × `dryRun`; CLI, job, UI, certificado | Corrigido |
+| A-06 | Sugestão | 8 módulos sem chamador + `applyGate.js` | Registrado (reverificado) |
+| A-07 | Defeito confirmado | `genericAdapter.apply`, `cocos2dxAdapter.apply` | Corrigido (1ª etapa) |
+| A-08 | Defeito confirmado | `cocos2dxAdapter` (.plist/.strings) | Corrigido (1ª etapa) |
+| A-09 | Defeito confirmado | `engineRegistry` → adaptador genérico | Corrigido |
+| A-10 | Defeito confirmado | `engineDetector.detect` | Corrigido |
+| A-11 | Defeito confirmado | `translator.fixTranslation` | Corrigido |
+| A-12 | Defeito confirmado | `translator.translateLlm` (Anthropic) | Corrigido |
+| A-13 | Defeito confirmado | `gameMakerAdapter.apply`, `unrealAdapter.apply` | Corrigido |
+| A-14 | Defeito confirmado | `electronAdapter.extract` | Corrigido |
+| A-15 | Defeito confirmado | `rpcHandlers.rollbackGame` → `restoreOriginalData` | Corrigido |
+| A-16 | Sugestão | `resources/sidecar-manifest.json` | Registrado (decisão do dono) |
+| A-17 | Defeito confirmado | `tests/index.js` | Corrigido |
+| A-18 | Defeito confirmado | glossário em `translator.js` e no pipeline | Corrigido |
+| A-19 | Defeito confirmado | `src/core/providerHttp.js`, `request` | Corrigido (1ª etapa) |
+| A-20 | Defeito confirmado | `providerErrorClassifier.classify` | Corrigido |
+| A-21 | Defeito confirmado (teste) | `tests/unit/renpyPercentEscaping.test.js` | Corrigido |
+| A-22 | Defeito confirmado | `rpcHandlers.deleteGameCache` | Corrigido |
+| A-23 | Sugestão | `rpcHandlers.importExcel` | Registrado |
+| A-24 | Defeito confirmado | gravação temporária + `rename` (RPG Maker, Cocos) | Corrigido |
+| A-25 | Defeito confirmado | `translationPipeline.providerStopStatus` | Corrigido |
+| A-26 | Defeito confirmado | `providerRotation.translateRotating` | Corrigido |
+| A-27 | Defeito confirmado | `codeProtector`, `qaEngine` (códigos idênticos) | Corrigido |
+| A-28 | Defeito confirmado | `translationPipeline` (memória em disco) | Corrigido |
+| A-29 | Suspeita (instabilidade) | `owned_process_security`, `cheatServerContract` | Corrigido (sem reprodução) |
+| A-30 | Sugestão | `applyTransaction.recoverInterrupted` | Registrado |
+| A-31 | Suspeita | 7 suítes legadas que falham no HEAD | Registrado |
 
 ---
 
@@ -57,6 +67,7 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 - **Condição:** queda do processo (energia, kill) durante tradução ou restauração.
 - **Impacto:** o usuário precisa apagar o arquivo à mão; a mensagem diz isso.
 - **Proposta (não aplicada):** registrar o PID e aceitar a trava como órfã se o PID não existir mais, mantendo o aviso. Não alterado porque muda a política de segurança da trava, que é deliberadamente conservadora.
+- **Resultado (2ª etapa, 2026-12-06):** a trava grava pid, horário de início do processo e um token; só é retomada quando o dono comprovadamente acabou (pid inexistente, ou pid reaproveitado por outro processo com outro início). Dono vivo, início ilegível ou arquivo ilegível continuam bloqueando; duas recuperações simultâneas são serializadas, e `release()` só remove a trava que ainda tem o próprio token. Teste `gameMutationLockRecovery`.
 
 ## A-04 — "Sessão mais recente" pela ordem alfabética
 
@@ -65,18 +76,21 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 - **Condição:** o mesmo jogo com sessões dos dois formatos (antes da correção A-02 os adaptadores acima usavam `session_…`; o RPG Maker usa o id do job) e restauração sem escolher a sessão (botão legado).
 - **Impacto possível:** restaurar uma sessão mais antiga antes da mais nova.
 - **O que falta:** confirmar com uma pasta real que tenha os dois formatos. A interface principal ("Restore this session") sempre passa a sessão escolhida e não é afetada.
+- **Resultado (2ª etapa, 2026-12-06):** sem identidade, a sessão mais recente vem da data gravada em `metadata.json` (ou, em backups antigos, do carimbo em milissegundos no nome), nunca da ordem alfabética; se a ordem não pode ser estabelecida, quem chama recebe os candidatos. Testes `backupSessionOrder` e `rpcPartialRestore`.
 
 ## A-05 — Zero textos: sucesso em `run`, falha em `dryRun`
 
 - **Arquivo:** `src/core/translationPipeline.js`.
 - **Sintoma:** com extração bem-sucedida e vazia, `dryRun` devolve `success:false, NO_DISPLAY_TEXT_FOUND`, mas `run` devolve `success:true, NOTHING_TO_TRANSLATE`; o job fica `COMPLETED` com 0 textos e a CLI sai com código 0.
 - **Por que não foi alterado:** o teste `tests/unit/universeCount.test.js` (U7/U8) fixa esse comportamento como decisão de projeto, e a interface mostra o status literal (`NOTHING_TO_TRANSLATE · 0 texts applied`), não uma mensagem de tradução concluída. Fica para decisão do dono.
+- **Resultado (2ª etapa, 2026-12-06):** campo único `outcome` (ZERO_TEXTS, UNSUPPORTED_ENGINE, NO_CHANGE_NEEDED, APPLIED, DRY_RUN) em `run` e `dryRun`, gravado no certificado e no job, lido pela CLI (código de saída 5 para ZERO_TEXTS e UNSUPPORTED_ENGINE) e pela interface ("Nenhum texto traduzível…", "Já traduzido…"). Teste `pipelineOutcome`: 0/8 no HEAD, 8/8 depois; U7/U8 de `universeCount` continuam 11/11.
 
 ## A-06 — Código sem chamadores
 
 - Nenhum arquivo do projeto carrega: `src/core/performanceProfiler.js`, `src/core/screenDiff.js`, `src/engines/electron/electronRuntimeBridge.js`, `src/engines/renpy/renpyV7Handler.js`, `src/engines/renpy/renpyV8Handler.js`, `src/engines/rpgmaker/rpgMakerMvMzHandler.js`, `src/runtime/providers/runtimeProviders.js`, `src/runtime/textFrameworkProvider.js`. `src/ocr/ocrProvider.js` só é citado por `tools/successAudit.js` e um teste; `src/core/applyGate.js` só por um teste de regressão.
 - **Evidência:** grafo de `require` gerado por script sobre os 471 arquivos JS + busca textual do nome de cada módulo.
 - **Proposta:** remover ou marcar como não usados em uma mudança separada; não removidos aqui.
+- **Resultado (2ª etapa, 2026-12-06):** reverificado com `git grep` em 2026-12-06: os 8 módulos continuam sem chamador; `ocrProvider` só em `tools/successAudit.js` e um teste; `applyGate` só em `tests/regression/run-phase5-tests.js`. Não removidos: remoção em mudança separada, com decisão do dono.
 
 ## A-07 — Tradução interpretada como padrão de substituição
 
@@ -100,6 +114,7 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 - **Condição:** jogo TyranoScript ou Kirikiri.
 - **Impacto possível:** arquivos de cenário `.ks` não são lidos (tradução incompleta) ou um `.txt`/`.json` qualquer da pasta é traduzido sem saber se é texto exibido. O certificado não declara `UNSUPPORTED`. O `config/engineCompatibility.json` marca as duas engines como `INCOMPLETE`, e o AGENTS.md pede formatos sem suporte "explícitos".
 - **O que falta:** decidir entre recusar (`UNSUPPORTED`) ou manter o genérico com aviso. Não alterado porque muda o comportamento do produto.
+- **Resultado (2ª etapa, 2026-12-06):** a tradução recusa o adaptador genérico com `UNSUPPORTED_ENGINE` e nada é gravado, a menos que o usuário confirme (`--allow-generic` na CLI, opção na interface). `dryRun` mostra `adapterResolution` com aviso. Teste `pipelineOutcome` (jogo Tyrano sintético).
 
 ## A-10 — Detecção: falso positivo Unreal e erro em subpasta ilegível
 
@@ -108,6 +123,7 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 - **Sintoma 2 (543-554):** `fs.readdirSync(sub)` sem `try`: uma subpasta sem permissão de leitura lança erro e a detecção inteira falha.
 - **Impacto possível:** adaptador errado (a extração Unreal não acha `.locres` e falha) ou erro de detecção em vez de resultado.
 - **O que falta:** amostra real com esse layout. Não alterado.
+- **Resultado (2ª etapa, 2026-12-06):** Unity sem `UnityPlayer.dll` exige um marcador na pasta `*_Data`; Unreal exige `.uproject`, `Content/Paks`, `Content/Localization` ou o layout `Engine/Binaries/ThirdParty`; pasta ilegível vira aviso. Teste `engineDetectionEvidence`: 0/7 no HEAD, 7/7 depois.
 
 ## A-11 — `fixTranslation` insere espaço depois de ponto
 
@@ -115,21 +131,25 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 - **Sintoma:** `/([.!?])([A-Za-z…])/` vira "ponto + espaço + letra" em todo o texto: `index.html` → `index. html`, `e.g.` → `e. g.`.
 - **Atenuante:** URLs e caminhos com barra são protegidos pelo `codeProtector` antes de ir ao tradutor; nomes de arquivo sem barra não são.
 - **Impacto possível:** nome de arquivo ou abreviação alterada no texto do jogo. Não alterado (sem amostra real).
+- **Resultado (2ª etapa, 2026-12-06):** o espaço só é inserido antes de letra maiúscula, nunca quando o mesmo trecho já existe no original, nem em URL, `www` ou e-mail. Teste `textToGame`.
 
 ## A-12 — Modelo Anthropic padrão desatualizado
 
 - **Arquivo:** `src/translation/translator.js`, linha 386: `claude-3-5-sonnet-20241022` quando a configuração não informa modelo. Sugestão: tornar o modelo obrigatório na configuração ou atualizar o padrão.
+- **Resultado (2ª etapa, 2026-12-06):** padrão `claude-opus-5-5`; o pedido não manda `temperature` (rejeitado com HTTP 400 nesse modelo) e manda `effort: low` só ao modelo padrão; o texto é lido do bloco `text` (o primeiro bloco pode ser `thinking`); `refusal` mantém o original; sem chave, erro `PROVIDER_NOT_CONFIGURED` antes de qualquer pedido, também no lote. Teste `anthropicProviderConfig`: 2/7 no HEAD, 7/7 depois.
 
 ## A-13 — Falha parcial de gravação tratada como sucesso pelo adaptador
 
 - **GameMaker (.ini, 218-221):** `catch (e) {}` engole erro de leitura/gravação; o arquivo some do resultado sem aviso. O ramo também regrava o arquivo quando nada mudou.
 - **Unreal (186-199):** devolve `success:true` quando só parte dos `.locres` falha (a mensagem lista as falhas).
 - **Atenuante:** a verificação em disco do pipeline reextrai e deixa pendentes os textos não gravados, e o certificado não sai como `COMPLETED`. Sugestão: devolver falha parcial explícita.
+- **Resultado (2ª etapa, 2026-12-06):** um arquivo que falha torna a aplicação parcial, com a lista do que já tinha sido gravado. Teste `partialWriteReport`.
 
 ## A-14 — Extração Electron grava na pasta do jogo
 
 - **Arquivo:** `src/engines/electron/electronAdapter.js`, `extract` (linha 75): o `app.asar` é desempacotado em `<jogo>/.opent_asar_staging`.
 - **Impacto possível:** a etapa de leitura escreve na pasta do jogo (inclusive em `dryRun`), e a pasta fica lá. Sugestão: usar uma pasta de trabalho fora do jogo.
+- **Resultado (2ª etapa, 2026-12-06):** o `app.asar` é desempacotado numa pasta temporária fora do jogo, removida ao fim da leitura (com sucesso ou erro); `dryRun` não escreve na pasta do jogo. Teste `electronExtractNoWrite`.
 
 ## A-15 — Restauração pode ser tentada duas vezes
 
@@ -137,16 +157,19 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 - **Sintoma:** se `gameService.rollback` não devolve `ok`, o handler chama `restoreOriginalData`, que chama `gameService.rollback` de novo e espera `restoredFiles` no topo do resultado, campo que o caminho dos adaptadores não devolve. Depois cai no caminho legado (pasta `*_original`).
 - **Impacto possível:** segunda tentativa de restauração sobre um estado já parcialmente restaurado; mensagem de origem diferente da que falhou.
 - **O que falta:** reproduzir com uma restauração que falha no meio. Não alterado.
+- **Resultado (2ª etapa, 2026-12-06):** uma única tentativa moderna; a falha é a resposta, com o que foi restaurado, o que falhou e a sessão para tentar de novo; o caminho legado `*_bak_*` só quando não há sessão moderna. Teste `rpcPartialRestore`.
 
 ## A-16 — Manifesto de ferramentas externas com caminhos antigos
 
 - **Arquivo:** `resources/sidecar-manifest.json`: lista hashes SHA-256 de ferramentas externas, mas nenhum código do projeto lê esse arquivo (busca em todo o repositório, fora `node_modules` e `third-party`). Ele cita `wolf/UberWolfCli.exe`, enquanto o arquivo versionado e usado pelo código é `resources/UberWolfCli.exe`. Sugestão: ligar o manifesto a uma verificação de hash antes de executar a ferramenta, ou removê-lo.
+- **Resultado (2ª etapa, 2026-12-06):** conferido em 2026-12-06: das 27 entradas, 6 batem com o arquivo, 17 não existem em `resources/` e 4 têm hash diferente; `resources/UberWolfCli.exe` bate com a entrada `wolf/UberWolfCli.exe` (caminho antigo). Nenhum código lê o manifesto. Regenerar seria declarar confiáveis os binários de terceiros atuais, decisão do dono; não alterado.
 
 ## A-17 — 31 arquivos de teste fora do runner
 
 - **Arquivo:** `tests/index.js`. `npm test` executa só as suítes registradas; 31 arquivos `tests/unit/*.test.js` não estão registrados. Entre eles: `wolfRecoveryIntegrity`, `auditTranslationContracts` e `uiControlContracts`, que o AGENTS.md cita como referência, e `cocosCompiledLocalization`/`cocosSerializedLabels`.
 - **Impacto:** uma regressão nesses fluxos passa pelo `npm run verify` sem aviso.
 - **Resultado avulso nesta auditoria:** ver "Testes fora do runner" abaixo. Sugestão: registrá-los, ou documentar por que ficam fora.
+- **Resultado (2ª etapa, 2026-12-06):** todas as suítes em disco estão registradas ou listadas em `EXCLUDED` com motivo e comando; `registryProblems()` acusa arquivo esquecido, duplicado, exclusão sem motivo e exclusão de arquivo inexistente, e `tests/index.js` sai com código 2 nesses casos. Teste `runnerRegistry`.
 
 ## A-18 — Glossário troca só a primeira ocorrência e casa dentro de palavras e marcadores
 
@@ -156,6 +179,7 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 - **Efeito no cache:** com glossário, a chave enviada ao cache é o texto já trocado, ou o texto com marcadores sem restaurar, e não o original. A entrada fica inútil, mas não chega ao jogo.
 - **Também:** `applyGlossaryPost` (173-181) e `TranslationMemory.applyGlossary` não têm chamador.
 - **O que falta:** decidir a regra (limite de palavra, todas as ocorrências, nunca dentro de `⟦…⟧`). Não alterado.
+- **Resultado (2ª etapa, 2026-12-06):** glossário numa passada só, todas as ocorrências, palavra inteira (exceto escritas sem espaço), termo mais longo primeiro, nunca dentro de `⟦…⟧`; o glossário do jogo vence o global; chave do cache = texto original; memória com glossário fica no escopo do jogo (`#glossary:<impressão>`). Teste `textToGame`.
 
 ## A-19 — Lote do Google por POST não informava o tamanho ao espaçamento
 
@@ -172,6 +196,7 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 - **Sintoma:** os códigos HTTP também são procurados como substring da mensagem (`msg.includes("500")`, `"401"`, `"403"`…). O timeout do `providerHttp` gera "timeout de 15000ms ao contatar …", que contém "500" e vira `SERVER_ERROR` em vez de `NETWORK_ERROR`. O mesmo vale para 25000 ms. Demonstração sem rede: `classify(new Error('timeout de 15000ms ao contatar google:gtx')).type === 'SERVER_ERROR'`, e uma mensagem com "4010ms" vira `AUTH_ERROR`.
 - **Impacto com os valores atuais** (10000, 12000, 15000 e 25000 ms): o timeout entra em cooldown de erro de servidor, e não de rede; nos dois casos o provedor pausa. Se alguma mensagem trouxer "401" ou "403" por acaso, o disjuntor põe o provedor em `AUTH_ERROR` e só o libera ao reiniciar.
 - **Proposta (não aplicada):** comparar só o `statusCode`, ou casar números inteiros (`\b401\b`), e testar a rede antes. Não alterado porque muda a semântica do disjuntor, que tem testes próprios (`providerRateLimitSemantics`).
+- **Resultado (2ª etapa, 2026-12-06):** status estruturado primeiro; número na mensagem só com contexto (`HTTP 503`, `status 401`); timeout e conexão derrubada sem status são rede. Teste `providerClassifierStatus`: 9/15 no HEAD (`timeout de 15000ms` virava 500, `4010ms` virava 401), 15/15 depois; `provider_error_classifier`, `providerRateLimitSemantics` e `persistentProviderPause` continuam passando.
 
 ## A-21 — Teste depende de um jogo real do usuário
 
@@ -179,3 +204,57 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 - **Efeito:** em outra máquina, ou com o jogo removido, falha com `ENOENT`. O teste só lê, não escreve no jogo. Está fora do runner (A-17), por isso não quebra o `npm test`.
 - **Nesta auditoria:** o arquivo foi executado uma vez na varredura dos testes fora do runner. A leitura foi só de leitura, e a saída que ele gerou foi apagada sem ser analisada.
 - **Proposta:** trocar por uma fixture sintética com as mesmas formas de `%%`, ou remover. Não alterado.
+- **Resultado (2ª etapa, 2026-12-06):** o trecho do jogo real foi trocado por um projeto Ren'Py sintético em pasta temporária (PC.9–PC.12). 12/12.
+
+## A-22 — "Apagar cache deste jogo" apagava o cache de todos os jogos
+
+- **Arquivo:** `src/services/rpcHandlers.js`, `deleteGameCache`.
+- **Sintoma:** além do `trans_cache.json` do jogo, apagava `global_trans_cache.json` (atual e legado), compartilhado por todos os jogos; a interface dizia "cache deste jogo".
+- **Correção:** remove só o arquivo do jogo e devolve `sharedCacheKept: true` com uma nota; a mensagem da interface (EN/PT) diz que o cache compartilhado é mantido. Teste `deleteGameCacheScope`: 0/3 no HEAD, 3/3 depois.
+
+## A-23 — Importação do Excel grava o cache sem arquivo temporário
+
+- **Arquivo:** `src/services/rpcHandlers.js`, `importExcel`: `writeFileSync` direto no `trans_cache.json`. Uma interrupção deixa o JSON truncado; na leitura seguinte o `catch` descarta as traduções existentes. Sugestão: gravar pelo mesmo caminho temporário + `rename` de `src/utils/replaceFile.js`. Não alterado.
+
+## A-24 — Falha de gravação deixava arquivo temporário na pasta do jogo
+
+- **Arquivos:** `src/engines/rpgmaker/nativeTextData.js`, `pluginTextData.js`, `src/engines/cocos/compiledLocalization.js`, `serializedLabels.js`.
+- **Sintoma:** gravam `<arquivo>.opent-<pid>.tmp` e renomeiam; se o `rename` falhava, o `.tmp` ficava no jogo (ex.: `data/System.json.opent-41672.tmp`), mesmo depois do rollback.
+- **Correção:** `src/utils/replaceFile.js` remove o temporário antes de repassar o erro. Teste `endToEndFlows` (erro na segunda gravação pela CLI): 5/6 no HEAD, 6/6 depois.
+
+## A-25 — Motivo da parada lia o Bing como Google e não dizia quando retomar
+
+- **Arquivo:** `src/core/translationPipeline.js`, `providerStopStatus`.
+- **Sintoma:** qualquer motor fora de `papago` era lido na chave `google:gtx` (Bing e "multi" incluídos); nenhum horário de retomada.
+- **Correção:** `providerStopDetails(engine, now)` lê a chave de cada provedor, devolve `resumeAt` (pausa temporária) ou `needsConfiguration` (chave rejeitada); o certificado grava `providerResumeAt` e o motivo termina com "Retome a partir de …". Teste `providerPauseResume` (relógio simulado).
+
+## A-26 — Revezamento não distinguia pausa curta de provedor indisponível
+
+- **Arquivo:** `src/translation/providerRotation.js`, `translateRotating`/`dropStuck`.
+- **Sintoma:** um texto que só faltava tentar num serviço pausado ficava pendente na hora, mesmo para uma pausa de segundos; um serviço sem chave ou com chave rejeitada era tratado como erro comum e continuava recebendo trabalho; o resultado não dizia quando retomar.
+- **Correção:** pausa de até 60 s (`shortPauseMs`) é aguardada; pausa maior deixa o texto pendente com `resumeAt`; `PROVIDER_NOT_CONFIGURED`, 401 e 403 tiram o serviço do trabalho (`unavailableProviders`); com todos indisponíveis o resultado é `providerUnavailable`, não limite de taxa. O cancelamento continua igual. Teste `providerPauseResume`: 4 casos falham no HEAD, 13/13 depois; `providerRotation` continua 7/7.
+
+## A-27 — Tradução que perdia um de dois códigos idênticos era aceita
+
+- **Arquivos:** `src/core/codeProtector.js` (`restore`), `src/core/qaEngine.js`.
+- **Sintoma:** `\V[1]` duas vezes virava dois marcadores, mas a conferência só procurava cada código uma vez; uma tradução com um só passava.
+- **Correção:** gramática única de marcador (`CodeProtector.MARKER_SOURCE`, usada também pelo chunker e pelo plano de lotes do Papago); a contagem de cada código tem de bater ("aparece X de Y vezes"). Teste `textToGame`.
+
+## A-28 — Erro do SQLite da memória de tradução sumia em silêncio
+
+- **Arquivo:** `src/core/translationPipeline.js` (`storeMany`).
+- **Correção:** `memoryPersistence` (`DISK`, `MEMORY_ONLY`, `FAILED`, entradas gravadas e falhas, último erro) no resultado, com aviso no log. Teste `textToGame` (SQLite falhando simulado).
+
+## A-29 — Suítes instáveis com processos reais e servidor local
+
+- **Arquivos:** `tests/security/owned_process_security.test.js`, `tests/unit/cheatServerContract.test.js`.
+- **Sintoma registrado na 1ª etapa:** `PROCESS_IDENTITY_CHANGED` (V5, V8b, X1, X2) e timeout em H6. **Antes da correção:** 0/15 falhas em cada suíte sem carga e 0/10 com 6 processos ocupando a CPU (não reproduzido nesta máquina).
+- **Correção:** espera de prontidão (`__readStartTime`) no lugar de `sleep(250)`, espera do evento `exit` depois de encerrar, porta efêmera, esperas por condição no lugar de 100 ms fixos e Z1 que confirma o servidor fechado; as conferências de identidade continuam. **Depois:** 0/10 falhas em cada suíte com a mesma carga.
+
+## A-30 — Recuperação de transação interrompida não é chamada na abertura
+
+- **Arquivo:** `src/core/applyTransaction.js`, `recoverInterrupted` (novo, testado em `txBackupRecovery`: processo morto entre duas gravações e recuperado por outro processo). Ainda não é chamado pelo `server.js` nem pela interface. Sugestão: chamar na abertura para transações `pending` do journal.
+
+## A-31 — 7 suítes legadas falham também no HEAD
+
+- `bugs_regression` (caminho antigo), `comprehensive_platform_audit` e `engine_adapter_contract` (esperam 14 adaptadores), `plugin_rollback`, `test_coverage_guarantor`, `test_translation_completeness`, `renpy/validator`. Falham igual em `7c78f88`; estão em `EXCLUDED` com motivo e comando. Precisam de investigação própria.

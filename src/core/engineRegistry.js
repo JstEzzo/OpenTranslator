@@ -53,7 +53,27 @@ class EngineRegistry {
 
     return this.adapters.get("generic") || null;
   }
+
+  /**
+   * Audit 2026-12-06 (A-09): which adapter really handles a detected engine,
+   * and whether that is the generic scanner standing in for an engine that has
+   * no adapter of its own (tyrano, krkr, krkrz today).
+   */
+  describeResolution(detectionResult, adapter = this.resolveAdapter(detectionResult)) {
+    const detectedEngine = (detectionResult && detectionResult.engine) || 'unknown';
+    const adapterId = (adapter && adapter.id) || null;
+    const genericFallback = adapterId === 'generic' && detectedEngine !== 'generic';
+    return {
+      detectedEngine,
+      adapterId,
+      genericFallback,
+      coverage: genericFallback ? GENERIC_FALLBACK_COVERAGE : (adapterId ? 'engine adapter' : 'none'),
+    };
+  }
 }
+
+const GENERIC_FALLBACK_COVERAGE = 'Generic scan of loose .txt and .json files only. Engine scripts and archives '
+  + '(for example TyranoScript .ks or Kirikiri .xp3) are not read, and the files found are not known to be shown in the game.';
 
 const defaultRegistry = new EngineRegistry();
 
@@ -91,3 +111,4 @@ defaultRegistry.register(new GenericAdapter());
 
 module.exports = defaultRegistry;
 module.exports.EngineRegistry = EngineRegistry;
+module.exports.GENERIC_FALLBACK_COVERAGE = GENERIC_FALLBACK_COVERAGE;

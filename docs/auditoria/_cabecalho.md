@@ -2,7 +2,7 @@
 
 Branch `audit/full-review`, iniciada em 2026-12-05. Este arquivo é gerado por `bin/node.exe docs/auditoria/gerar-indice.js`: o cabeçalho vem de `docs/auditoria/_cabecalho.md`, o estado de cada arquivo vem de `docs/auditoria/estado.tsv`, e a lista de arquivos vem de `git ls-files`.
 
-- **Achados:** [docs/auditoria/achados.md](docs/auditoria/achados.md), A-01 a A-21.
+- **Achados:** [docs/auditoria/achados.md](docs/auditoria/achados.md), A-01 a A-31.
 - **Fichas por pasta:**
   - [01 — entrada e linha de comando](docs/auditoria/01-entrada-cli.md)
   - [02 — fluxo central, backup e aplicação](docs/auditoria/02-nucleo-fluxo.md)
@@ -11,6 +11,7 @@ Branch `audit/full-review`, iniciada em 2026-12-05. Este arquivo é gerado por `
   - [05 — lotes de tradução](docs/auditoria/05-traducao-lotes.md)
   - [06 — tradutor](docs/auditoria/06-tradutor.md)
   - [07 — serviços HTTP](docs/auditoria/07-servicos.md)
+  - [08 — operações RPC da interface](docs/auditoria/08-rpc.md)
 - **Testes executados:** [docs/auditoria/testes.md](docs/auditoria/testes.md)
 
 ## Como o programa funciona
@@ -40,17 +41,19 @@ Branch `audit/full-review`, iniciada em 2026-12-05. Este arquivo é gerado por `
 | Nível | Onde se aplica |
 |---|---|
 | Código revisado | todas as fichas |
-| Testado com amostra | A-01, A-02, A-07, A-08 e A-19: testes sintéticos novos, que falhavam antes da correção e passam depois |
+| Testado com amostra | A-01 a A-05, A-07 a A-15, A-17 a A-22, A-24 a A-29: testes sintéticos; os novos desta etapa foram rodados também numa cópia do HEAD `7c78f88` e falham lá (contagens em achados.md) |
+| Ponta a ponta (CLI e RPC) | `endToEndFlows`: cópia sintética de RPG Maker MZ, Google simulado, falhas injetadas (backup, segunda gravação), execução repetida e restauração byte a byte; `automationCli` cobre cancelamento e retomada; `txBackupRecovery` cobre processo morto entre duas gravações |
 | Testado com jogo real | nada nesta auditoria |
 
 ## Cobertura e ponto de retomada
 
-- **Revisados com ficha:** 41 arquivos próprios, entre eles o núcleo inteiro do fluxo de tradução, backup, aplicação, certificado, detecção e cache.
-- **Em análise:** os 7 adaptadores corrigidos e `rpcHandlers.js` (só rollback e restauração). Todos foram lidos e corrigidos onde houve defeito; a ficha linha a linha ainda falta.
-- **Pendentes:** os demais arquivos próprios, testes e documentação, listados abaixo com estado `pendente`.
-- **Próximo arquivo:** `src/services/rpcHandlers.js` (2492 linhas), a partir da linha 1. Ordem sugerida a seguir:
-  1. `src/services/cheatServer.js`, `rpcResponse.js`
-  2. os adaptadores em `src/engines/*`, cada um com sua ficha
-  3. `ui/app.js`
-  4. `tools/`, `launcher/`, `config/`, `.agents/`, `.github/`
-  5. testes e documentação
+- **Revisados com ficha:** 44 arquivos próprios (mais 13 documentos e 5 testes), entre eles o núcleo do fluxo de tradução, backup, aplicação, certificado, detecção, cache, provedores e `rpcHandlers.js` ([ficha 08](docs/auditoria/08-rpc.md)).
+- **Trecho corrigido:** 10 arquivos em que só o trecho do achado foi revisado (estado `trecho corrigido`).
+- **Em análise:** os 7 adaptadores corrigidos na 1ª etapa; lidos e corrigidos onde houve defeito, ficha linha a linha ainda falta.
+- **Pendentes:** os demais arquivos próprios, testes e documentação, listados abaixo com estado `pendente`. `tools/`, `launcher/`, `.agents/` e `.github/` não foram revisados linha a linha nesta etapa.
+- **Próximo passo sugerido:**
+  1. fichas dos 7 adaptadores em `src/engines/*`;
+  2. `src/services/cheatServer.js` e `rpcResponse.js`;
+  3. `ui/app.js`;
+  4. `tools/`, `launcher/`, `config/`, `.agents/`, `.github/`;
+  5. A-30 (recuperação na abertura) e A-31 (suítes legadas).

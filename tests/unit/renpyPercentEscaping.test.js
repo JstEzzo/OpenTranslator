@@ -76,47 +76,64 @@ test('PC.8 ida e volta com %% do jogo', () => {
   assert.strictEqual(lido, c, `round-trip %% falhou: ${gerado} -> "${lido}"`);
 });
 
-console.log('');
-console.log('='.repeat(70));
-console.log('DIAGNOSTICO: por que o jogo tem %% e o gerador tambem troca por %%');
-console.log('='.repeat(70));
-console.log('');
+// Audit 2026-12-06 (A-21): this section read a real installed game. It is
+// now a synthetic Ren'Py project in a temporary folder: a script with %, %%,
+// [interpolation] and %s, extracted, written as a tl file and read back.
+const os = require('os');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'opent-renpy-percent-'));
+try {
+  const script = [
+    'label start:',
+    '    e "That was 100%% worth it."',
+    '    e "Buffer usage: [game.size:.0%%] now"',
+    '    e "Hello [player], take 75% off."',
+    '    "%s and %d"',
+    '',
+  ].join('\n');
+  fs.mkdirSync(path.join(tmp, 'game', 'tl', 'pt_BR'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'game', 'script.rpy'), script);
+  const extracted = RC.extractRenpyRpyTexts(fs.readFileSync(path.join(tmp, 'game', 'script.rpy'), 'utf8'), 'game/script.rpy');
+  const translations = {
+    'That was 100%% worth it.': 'Valeu 100%% a pena.',
+    'Buffer usage: [game.size:.0%%] now': 'Uso do buffer: [game.size:.0%%] agora',
+    'Hello [player], take 75% off.': 'Olá [player], leve 75% de desconto.',
+    '%s and %d': '%s e %d',
+  };
 
-const amostras = [
-  'LOL!! That was 100%% worth all the effort.',
-  'Buffer usage: [game.size:.0%%]',
-  '75%% OFF',
-];
-for (const a of amostras) {
-  const g = RC.formatRenpyStringLiteral(a);
-  const volta = RC.unescapeRenpyString(g.slice(1, -1));
-  console.log('  jogo tem : ' + JSON.stringify(a));
-  console.log('  gerado   : ' + JSON.stringify(g));
-  console.log('  relido   : ' + JSON.stringify(volta));
-  console.log('  preserva : ' + (volta === a ? 'SIM' : 'NAO  <<< CORRUPIDO'));
-  console.log('');
-}
+  test('PC.9 the extractor keeps the script form of %, %%, [..] and %s', () => {
+    assert.deepStrictEqual(extracted.map(e => e.original), Object.keys(translations));
+  });
 
-// As 3 entradas que faltaram
-console.log('='.repeat(70));
-console.log('AS 3 ENTRADAS %% QUE NAO FORAM GERADAS');
-console.log('='.repeat(70));
-const TL = 'C:/Users/Teste/Desktop/Nova pasta/summertimesaga-21.0.0-wip.8189-pc/game/tl/pt_BR/';
-const targets = ['That was 100', 'Buffer usage', 'OFF'];
-for (const f of ['dialogues', 'strings', 'screens']) {
-  const s = fs.readFileSync(TL + f + '.rpy', 'utf8');
-  for (const t of targets) {
-    const i = s.indexOf(t);
-    if (i < 0) continue;
-    const ini = s.lastIndexOf('    old "', i);
-    console.log('  ' + f + '.rpy:');
-    console.log('    ' + JSON.stringify(s.slice(ini, ini + 120)));
-  }
+  const tlFile = path.join(tmp, 'game', 'tl', 'pt_BR', 'strings.rpy');
+  fs.writeFileSync(tlFile, RC.buildRenpyStringTlContent(
+    extracted.map(e => ({ oldText: e.original, newText: translations[e.original] })), 'pt_BR'));
+  const reread = fs.readFileSync(tlFile, 'utf8');
+  const pairs = [];
+  const re = /^ {4}old "((?:[^"\\]|\\.)*)"\r?\n {4}new "((?:[^"\\]|\\.)*)"/gm;
+  for (let m; (m = re.exec(reread));) pairs.push([RC.unescapeRenpyString(m[1]), RC.unescapeRenpyString(m[2])]);
+  const byOld = new Map(pairs);
+
+  test('PC.10 every old line read back from disk equals the script text exactly', () => {
+    for (const source of Object.keys(translations)) {
+      assert.ok(byOld.has(source), 'missing old for ' + JSON.stringify(source));
+    }
+  });
+
+  test('PC.11 every new line read back keeps %, %% and the interpolation', () => {
+    for (const [source, target] of Object.entries(translations)) {
+      assert.strictEqual(byOld.get(source), target);
+      assert.deepStrictEqual(RC.extractRenpyInterpolations(byOld.get(source)), RC.extractRenpyInterpolations(source));
+    }
+  });
+
+  test('PC.12 no single % became %% and no %% lost a sign on disk', () => {
+    assert.ok(reread.includes('old "Hello [player], take 75% off."'), 'single % must stay single');
+    assert.ok(reread.includes('new "Valeu 100%% a pena."'), '%% must keep both signs');
+    assert.ok(reread.includes('[game.size:.0%%]'));
+  });
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
 }
-console.log('');
-console.log('  (o verificador comparava a chave CRUA do piloto-result.json com a');
-console.log('   chave gerada. Para %% o valor ja vem com %% do jogo, e o gerador');
-console.log('   aplica %%->%% de novo: a chave bate, mas a forma e a do JOGO.)');
 console.log('');
 console.log(`RESULTADO: pass=${pass} fail=${fail}`);
 if (fail > 0) { for (const f of failures) console.log(`  * ${f.n}: ${f.m}`); process.exitCode = 1; }

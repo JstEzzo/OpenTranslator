@@ -19,7 +19,7 @@ class QAEngine {
     }
 
     // 2. Integridade de Tokens de Proteção
-    const tokenRegex = /⟦OT_[A-Z]+_\d+⟧/g;
+    const tokenRegex = require('./codeProtector').markerRegex('g');
     const origTokens = (original.match(tokenRegex) || []).sort();
     const transTokens = (translated.match(tokenRegex) || []).sort();
 
@@ -35,6 +35,18 @@ class QAEngine {
 
     // 3. Validação de tokens esperados
     if (options.expectedTokens && Array.isArray(options.expectedTokens)) {
+      // Audit 2026-12-06: identical codes are counted, not just found once.
+      const { countOccurrences } = require('./codeProtector');
+      const needed = new Map();
+      for (const tok of options.expectedTokens) {
+        const rawStr = typeof tok === 'object' && tok.raw ? tok.raw : '';
+        if (rawStr) needed.set(rawStr, (needed.get(rawStr) || 0) + 1);
+      }
+      for (const [rawStr, count] of needed) {
+        const tokenCount = options.expectedTokens.filter(tok => typeof tok === 'object' && tok.raw === rawStr && tok.token && translated.includes(tok.token)).length;
+        const found = countOccurrences(translated, rawStr) + tokenCount;
+        if (found < count) qaErrors.push("Token obrigatório '" + rawStr + "' aparece " + found + " de " + count + " vezes na tradução.");
+      }
       for (const tok of options.expectedTokens) {
         const tokenStr = typeof tok === 'string' ? tok : (tok.token || '');
         const rawStr = typeof tok === 'object' && tok.raw ? tok.raw : '';

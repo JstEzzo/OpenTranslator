@@ -31,12 +31,56 @@ const { reviewExtraction } = require('../translation/extraction/reviewExtraction
  * a rate limit, or an unavailable provider (5xx, network). The pipeline keeps
  * the INCOMPLETE_RATE_LIMITED code for all three; the message names the cause.
  */
-function providerStopStatus(engine) {
-  const key = engine === 'papago' ? 'papago' : 'google:gtx';
+const STOP_KEYS = {
+  google: ['google:gtx'], papago: ['papago'], bing: ['bing'],
+  multi: ['google:gtx', 'bing', 'papago'],
+};
+function providerStopOne(key, now) {
   const health = GlobalCircuitBreaker.getInstance().getProviderHealth(key);
-  if (/CAPTCHA|bloque/i.test(String(health.lastError || ''))) return 'BLOCKED';
-  if (health.state === 'RATE_LIMITED') return 'RATE_LIMITED';
-  return 'UNAVAILABLE';
+  const until = health.cooldownUntil ? Date.parse(health.cooldownUntil) : 0;
+  const resumeAt = until > now ? new Date(until).toISOString() : null;
+  if (['AUTH_ERROR', 'DISABLED', 'NOT_CONFIGURED'].includes(health.state)) {
+    return { key, status: 'UNAVAILABLE', resumeAt: null, needsConfiguration: true };
+  }
+  let status = 'UNAVAILABLE';
+  if (/CAPTCHA|bloque/i.test(String(health.lastError || ''))) status = 'BLOCKED';
+  else if (health.state === 'RATE_LIMITED') status = 'RATE_LIMITED';
+  return { key, status, resumeAt, needsConfiguration: false };
+}
+/**
+ * Audit 2026-12-06: the stop cause with the time work can resume. Bing and
+ * the "multi" rotation are read from their own breaker keys (Bing used to be
+ * read as Google). For several providers the one that comes back first is
+ * reported, since the job can resume as soon as any of them answers.
+ */
+function providerStopDetails(engine, now = Date.now()) {
+  const keys = STOP_KEYS[engine] || STOP_KEYS.google;
+  const providers = keys.map(key => providerStopOne(key, now));
+  const paused = providers.filter(p => p.resumeAt).sort((a, b) => a.resumeAt.localeCompare(b.resumeAt));
+  const lead = paused[0] || providers.find(p => !p.needsConfiguration) || providers[0];
+  return { status: lead.status, resumeAt: paused.length ? paused[0].resumeAt : null, providers };
+}
+function providerStopStatus(engine, now = Date.now()) {
+  return providerStopDetails(engine, now).status;
+}
+
+/**
+ * Audit 2026-12-06 (A-05/A-09): one field that says what happened to the game,
+ * shared by run and dryRun and read by the CLI, the job and the UI:
+ *   ZERO_TEXTS          extraction worked and found nothing to translate
+ *   UNSUPPORTED_ENGINE  no adapter of its own; nothing was written
+ *   NO_CHANGE_NEEDED    every translation was already in the game files
+ *   APPLIED             texts were written (completeness is in `status`)
+ *   DRY_RUN             read-only preview succeeded
+ */
+function withOutcome(result) {
+  if (!result || typeof result !== 'object' || result.outcome) return result;
+  let outcome = null;
+  // Zero-text returns carry outcome ZERO_TEXTS themselves (see run/dryRun).
+  if (result.status === 'UNSUPPORTED_ENGINE' || result.status === 'UNSUPPORTED') outcome = 'UNSUPPORTED_ENGINE';
+  else if (result.certificate && result.certificate.outcome) outcome = result.certificate.outcome;
+  else if (result.dryRun === true && result.success === true) outcome = 'DRY_RUN';
+  return outcome ? { ...result, outcome } : result;
 }
 
 class TranslationPipeline {
@@ -46,6 +90,10 @@ class TranslationPipeline {
   }
 
   async dryRun(gameDir, options = {}) {
+    return withOutcome(await this.dryRunInner(gameDir, options));
+  }
+
+  async dryRunInner(gameDir, options = {}) {
     const detection = await EngineDetector.detect(gameDir);
     if (detection.noGame) return { success: false, dryRun: true, status: 'NO_GAME_FOUND', detection,
       totalStrings: 0, universeComplete: false, error: 'A pasta não contém um jogo.' };
@@ -61,6 +109,7 @@ class TranslationPipeline {
         detection
       };
     }
+    const adapterResolution = this.registry.describeResolution ? this.registry.describeResolution(detection, adapter) : null;
 
     const extractResult = reviewExtraction(await adapter.extract(targetDir, options));
     if (!extractResult || extractResult.success !== true) {
@@ -71,7 +120,7 @@ class TranslationPipeline {
     }
     // Zero texts is not a successful extraction: nothing of the game was read.
     if (!(extractResult.texts || []).length) {
-      return { success: false, dryRun: true, status: 'NO_DISPLAY_TEXT_FOUND', detection,
+      return { success: false, dryRun: true, status: 'NO_DISPLAY_TEXT_FOUND', outcome: 'ZERO_TEXTS', detection, adapterResolution,
         extractionReview: extractResult.extractionReview, totalStrings: 0, universeComplete: false,
         error: 'Nenhum texto exibível foi encontrado nos formatos suportados.' };
     }
@@ -96,6 +145,10 @@ class TranslationPipeline {
       confidence: detection.confidence,
       evidence: detection.evidence,
       capabilities: adapter.getCapabilities(targetDir),
+      adapterResolution,
+      warnings: adapterResolution && adapterResolution.genericFallback
+        ? ['No adapter for ' + detection.engine + '; preview made with the generic scanner. ' + adapterResolution.coverage
+          + ' Applying requires an explicit confirmation.'] : [],
       totalStrings: extractResult.count || 0,
       extractionReview: extractResult.extractionReview,
       extractionDiagnostics: extractResult.diagnostics,
@@ -108,6 +161,10 @@ class TranslationPipeline {
   }
 
   async run(gameDir, options = {}) {
+    return withOutcome(await this.runInner(gameDir, options));
+  }
+
+  async runInner(gameDir, options = {}) {
     const performanceInfo = { stagesMs: {}, nodePeakSampledRssBytes: process.memoryUsage.rss() };
     let stageStart = performance.now();
     const finishStage = name => {
@@ -140,6 +197,16 @@ class TranslationPipeline {
 
     if (!adapter) {
       return { success: false, error: 'Adapter não localizado para engine: ' + detection.engine };
+    }
+    // Audit 2026-12-06 (A-09): the generic scanner standing in for a detected
+    // engine is announced before anything is read or written, and only runs
+    // when the caller confirms it.
+    const adapterResolution = this.registry.describeResolution ? this.registry.describeResolution(detection, adapter) : null;
+    if (adapterResolution && adapterResolution.genericFallback && options.allowGenericFallback !== true) {
+      return { success: false, status: 'UNSUPPORTED_ENGINE', appliedCount: 0, totalStrings: 0,
+        engine: detection.engine, engineVersion: detection.engineVersion, detection, adapterResolution,
+        error: 'No adapter for ' + detection.engine + '. Only the generic scanner is available: '
+          + adapterResolution.coverage + ' Nothing was written. Confirm the generic scan to continue.' };
     }
 
     if (global.log) global.log('info', '[Pipeline] Iniciando tradução para: ' + path.basename(targetDir) + ' (' + detection.engine + ')');
@@ -194,6 +261,7 @@ class TranslationPipeline {
       return {
         success: true,
         status: 'NOTHING_TO_TRANSLATE',
+        outcome: 'ZERO_TEXTS',
         count: 0,
         message: 'Nenhum texto traduzível encontrado. A extração foi concluída e o jogo não expõe texto a traduzir.',
         detection,
@@ -221,8 +289,43 @@ class TranslationPipeline {
     }
     for (const entry of [...(Array.isArray(configuredGlossary) ? configuredGlossary : []), ...scopedGlossary]) {
       if (typeof entry?.term === 'string' && typeof entry.translation === 'string' &&
-          entry.term.trim() && entry.translation.trim()) glossary.set(entry.term.trim(), entry.translation);
+          entry.term.trim() && entry.translation.trim()) {
+        // Audit 2026-12-06 (A-18): the game's own glossary overrides the
+        // configured one, also when the two spell the term with other case.
+        for (const known of [...glossary.keys()]) {
+          if (known.toLowerCase() === entry.term.trim().toLowerCase()) glossary.delete(known);
+        }
+        glossary.set(entry.term.trim(), entry.translation);
+      }
     }
+    // Audit 2026-12-06 (A-18): a translation shaped by the glossary is only
+    // valid for this game with this glossary. Such entries go to the game
+    // scope under the glossary's identity and are looked up only there; texts
+    // the glossary does not touch keep the shared memory.
+    const GlossaryTerms = require('../translation/glossaryTerms');
+    const glossaryEntries = GlossaryTerms.normalizeEntries([...glossary].map(([term, translation]) => ({ term, translation })));
+    const glossaryId = GlossaryTerms.glossaryFingerprint(glossaryEntries.map(({ term, translation }) => ({ term, translation })));
+    const memoryScope = text => (glossaryId && GlossaryTerms.applyGlossaryTerms(String(text || ''), glossaryEntries).hits.length)
+      ? { scope: 'game', gameId: gameIdentity + '#glossary:' + glossaryId, exclusiveGameScope: true }
+      : {};
+    // Audit 2026-12-06: whether the memory reached the disk is part of the result.
+    const memoryPersistence = { mode: translationMemory.hasSqlite ? 'DISK' : 'MEMORY_ONLY',
+      storedEntries: 0, failedEntries: 0, lastError: null };
+    const persistMemory = entries => {
+      if (!entries.length) return;
+      const scoped = entries.map(entry => ({ ...entry, options: { ...entry.options, ...memoryScope(entry.source) } }));
+      try {
+        translationMemory.storeMany(scoped);
+        memoryPersistence.storedEntries += scoped.length;
+        if (!translationMemory.hasSqlite) memoryPersistence.mode = 'MEMORY_ONLY';
+      } catch (error) {
+        memoryPersistence.failedEntries += scoped.length;
+        memoryPersistence.lastError = error.message;
+        memoryPersistence.mode = 'FAILED';
+        if (global.log) global.log('warn', '[Pipeline] Translation memory was not saved to disk: ' + error.message
+          + '. The translations of this run are kept for this run only.');
+      }
+    };
 
     let cacheHits = 0;
     let glossaryHits = 0;
@@ -287,7 +390,8 @@ class TranslationPipeline {
         cached = translationMemory.lookup(t.clean, {
           engine: detection.engine,
           gameId: gameIdentity,
-          langSource: sl, langTarget: tl
+          langSource: sl, langTarget: tl,
+          ...memoryScope(t.clean)
         });
       }
 
@@ -366,7 +470,7 @@ class TranslationPipeline {
                   } });
                 }
               }
-              translationMemory.storeMany(memoryEntries);
+              persistMemory(memoryEntries);
             }
           },
           { ...options, allowProviderFallback }
@@ -436,7 +540,7 @@ class TranslationPipeline {
             }
           }
         }
-        translationMemory.storeMany(memoryEntries);
+        persistMemory(memoryEntries);
 
         // Se o lote inicial foi interrompido por Rate Limit, tenta fallback automático (ex: Papago)
         if (newTranslations && newTranslations.rateLimited) {
@@ -480,7 +584,7 @@ class TranslationPipeline {
                   }
                 }
               }
-              translationMemory.storeMany(fallbackMemoryEntries);
+              persistMemory(fallbackMemoryEntries);
               remainingPending = pendingTexts.filter(pt => !translations.has(pt.id));
               if (remainingPending.length === 0) {
                 isRateLimitedEncountered = false; // Recuperação completa!
@@ -538,6 +642,7 @@ class TranslationPipeline {
               appliedCount: 0,
               isRateLimited: true,
               providerStatus: providerStopStatus(activeEngine),
+              providerResumeAt: providerStopDetails(activeEngine).resumeAt,
               fallbackStatus: providerFallbackAttempted ? 'FAILED' : 'NONE',
               isCriticallyDeficient: true,
               qaErrorsCount: 0
@@ -653,13 +758,17 @@ class TranslationPipeline {
     // Calling the writer here only produced "application not verified" and
     // hid the real cause (the provider failed).
     if (translations.size === 0 && remainingBeforeApply > 0) {
-      const stop = isRateLimitedEncountered ? providerStopStatus(options.engine || options.provider) : null;
+      const stopDetails = isRateLimitedEncountered ? providerStopDetails(options.engine || options.provider) : null;
+      const stop = stopDetails ? stopDetails.status : null;
       const cause = stop ? require('./translationCertificate').providerStopLabel(stop)
         : 'Nenhuma tradução válida foi obtida do provedor';
       return {
         success: false,
         status: stop ? 'INCOMPLETE_RATE_LIMITED' : 'INCOMPLETE',
-        error: `${cause}: ${remainingBeforeApply} textos pendentes. Nenhum arquivo do jogo foi modificado.`,
+        error: `${cause}: ${remainingBeforeApply} textos pendentes. Nenhum arquivo do jogo foi modificado.`
+          + (stopDetails && stopDetails.resumeAt ? ` Retome a partir de ${stopDetails.resumeAt}.` : ''),
+        providerStatus: stop,
+        providerResumeAt: stopDetails ? stopDetails.resumeAt : null,
         appliedCount: 0,
         partialAvailable: false,
         pending: remainingBeforeApply,
@@ -773,11 +882,15 @@ class TranslationPipeline {
           return { success: false, status: tx.status, clean: tx.clean === true,
             error: tx.error, rollback: tx.rollback, transactionInfo, appliedCount: 0 };
         }
+        const failureList = Array.isArray(applyResult?.failedFiles) ? applyResult.failedFiles
+          : Array.isArray(applyResult?.failures) ? applyResult.failures.map(item => ({ file: item.alvo, error: item.error })) : [];
         const errorDetail = (applyResult && applyResult.error)
           ? applyResult.error
           : (applyResult && applyResult.validation && applyResult.validation.errors && applyResult.validation.errors.length > 0
               ? applyResult.validation.errors.join('; ')
-              : 'Erro desconhecido na aplicação do adapter');
+              : failureList.length
+                ? 'Write failed for ' + failureList.map(item => item.file + ' (' + item.error + ')').join('; ')
+                : 'Erro desconhecido na aplicação do adapter');
         if (global.log) global.log('warn', `[Pipeline] Falha na aplicação: ${errorDetail}. Executando rollback seguro...`);
         // FASE 2 / PASSO 23 — o resultado do rollback é verificado e declarado.
         // Antes o retorno era descartado: uma falha de aplicação com rollback
@@ -804,9 +917,14 @@ class TranslationPipeline {
         }
         return {
           success: false,
+          status: rollbackInfo.ok ? 'FAILED_ROLLED_BACK' : 'FAILED_APPLICATION',
           clean: rollbackInfo.ok,
           rollback: rollbackInfo,
           error: errorDetail,
+          // Audit 2026-12-06 (A-13): what the failed apply had changed before
+          // the rollback, and what it could not write.
+          modifiedFiles: Array.isArray(applyResult?.modifiedFiles) ? applyResult.modifiedFiles : [],
+          failedFiles: failureList,
           warning: rollbackInfo.ok
             ? null
             : 'ATENÇÃO: o rollback não foi confirmado. O jogo pode estar em estado parcial.',
@@ -955,6 +1073,8 @@ class TranslationPipeline {
         isRateLimited: !!isRateLimitedEncountered,
         providerStatus: isRateLimitedEncountered
           ? providerStopStatus(options.engine || options.provider) : 'OK',
+        providerResumeAt: isRateLimitedEncountered
+          ? providerStopDetails(options.engine || options.provider).resumeAt : null,
         fallbackStatus: coverageReport.fallbackAttempted
           ? (coverageReport.fallbackSucceeded ? 'SUCCEEDED' : 'FAILED')
           : providerFallbackAttempted ? (pendingCount === 0 ? 'SUCCEEDED' : 'FAILED') : 'NONE',
@@ -991,6 +1111,7 @@ class TranslationPipeline {
           nonDisplayableCount: coverageReport.notDisplayableCount,
           exclusions: coverageReport.exclusions,
           glossaryHits,
+          memoryPersistence,
           extractionReview: extractResult.extractionReview,
           engine: detection.engine,
           engineVersion: detection.engineVersion,
@@ -1023,6 +1144,7 @@ class TranslationPipeline {
         nonDisplayableCount: coverageReport.notDisplayableCount,
         exclusions: coverageReport.exclusions,
         glossaryHits,
+        memoryPersistence,
         extractionReview: extractResult.extractionReview,
         engine: detection.engine,
         engineVersion: detection.engineVersion,
@@ -1097,3 +1219,5 @@ class TranslationPipeline {
 }
 
 module.exports = TranslationPipeline;
+module.exports.providerStopDetails = providerStopDetails;
+module.exports.providerStopStatus = providerStopStatus;

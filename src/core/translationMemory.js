@@ -97,8 +97,8 @@ class TranslationMemory2 {
             AND lower(replace(lang_source, '_', '-')) = ?
             AND lower(replace(lang_target, '_', '-')) = ? AND (
             (scope = 'game' AND game_id = ?) OR
-            (scope = 'engine' AND engine = ?) OR
-            (scope = 'global')
+            (? = 0 AND scope = 'engine' AND engine = ?) OR
+            (? = 0 AND scope = 'global')
           )
           ORDER BY CASE scope
             WHEN 'game' THEN 1
@@ -108,7 +108,8 @@ class TranslationMemory2 {
           END ASC
           LIMIT 1
         `);
-        const row = stmt.get(hash, sourceText.trim(), langSource, langTarget, gameId, engine);
+        const shared = options.exclusiveGameScope === true ? 1 : 0;
+        const row = stmt.get(hash, sourceText.trim(), langSource, langTarget, gameId, shared, engine, shared);
         if (row && row.translated_text && typeof row.translated_text === "string" && row.translated_text.trim().length > 0 && row.translated_text.trim() !== sourceText.trim() && TranslationQuality.inspect(sourceText, row.translated_text).valid) {
           this.cacheStats.hits++;
           return row.translated_text;
@@ -116,7 +117,10 @@ class TranslationMemory2 {
       } catch (e) {}
     }
 
-    for (const [scope, scopeId] of [['game', gameId], ['engine', engine], ['global', '']]) {
+    // Audit 2026-12-06 (A-18): exclusiveGameScope keeps a glossary-shaped
+    // entry from being answered by the shared engine/global memory.
+    const scopes = options.exclusiveGameScope === true ? [['game', gameId]] : [['game', gameId], ['engine', engine], ['global', '']];
+    for (const [scope, scopeId] of scopes) {
       const entry = this.inMemoryStore.get(memoryKey(hash, langSource, langTarget, scope, scopeId, sourceText.trim()));
       if (entry && entry.translated_text && entry.translated_text.trim() !== sourceText.trim() && TranslationQuality.inspect(sourceText, entry.translated_text).valid) {
         this.cacheStats.hits++;

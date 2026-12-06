@@ -62,3 +62,51 @@ Rodados um a um com `bin/node.exe --require ./tests/stateBootstrap.js <arquivo>`
 | 0 | `wolfRecoveryIntegrity.test.js` | pass=3 fail=0 |
 
 30 dos 31 passam. `googleProviderFailureModes` (sem rede: `https.request` é substituído no teste) ficou mais lento depois da correção A-19, porque agora os lotes POST simulados também são espaçados pelo tamanho do texto, como o gateway prevê. Passa 6/6.
+
+## 2ª etapa (2026-12-06): suítes novas, antes e depois
+
+"HEAD" é uma cópia de `7c78f88` (`git archive`) com o mesmo `node_modules`; cada suíte nova foi copiada para lá e rodada sem as correções. Comando: `bin/node.exe --require ./tests/stateBootstrap.js <arquivo>`; com rede bloqueada por preload nos testes de provedor.
+
+| Suíte | HEAD | Depois | Achado |
+|---|---|---|---|
+| `engineDetectionEvidence` | 0/7 | 7/7 | A-10 |
+| `pipelineOutcome` | 0/8 | 8/8 | A-05, A-09 |
+| `providerClassifierStatus` | 9/15 | 15/15 | A-20 |
+| `anthropicProviderConfig` | 2/7 | 7/7 | A-12 |
+| `providerPauseResume` | 4 falhas, depois para no caso de espera real (sem relógio injetável) | 13/13 | A-25, A-26 |
+| `deleteGameCacheScope` | 0/3 | 3/3 | A-22 |
+| `endToEndFlows` | 5/6 (`.tmp` deixado em `data/`) | 6/6 | A-24 |
+| `txBackupRecovery` | — (função nova) | 5/5 | A-30 |
+| `textToGame` | — | 14/14 | A-11, A-18, A-27, A-28 |
+| `runnerRegistry` | — | 5/5 | A-17 |
+| `renpyPercentEscaping` | erro `ENOENT` (jogo real) | 12/12 | A-21 |
+| `owned_process_security` | 16/16 | 16/16 (≈33 s) | A-29 |
+| `cheatServerContract` | 31/31 | 32/32 (Z1 novo) | A-29 |
+
+### Instabilidade (A-29)
+
+`scratchpad/flaky.sh` e `flaky_load.sh` (6 processos ocupando a CPU), rodadas repetidas de cada suíte:
+
+| Situação | `owned_process_security` | `cheatServerContract` |
+|---|---|---|
+| Antes, sem carga | 0/15 falhas | 0/15 falhas |
+| Antes, com carga | 0/10 falhas | 0/10 falhas |
+| Depois, com carga | 0/10 falhas | 0/10 falhas |
+
+A falha registrada na 1ª etapa não se reproduziu nesta máquina; a correção remove as esperas fixas que a explicam (eventos de saída atrasados com PID reaproveitado) sem afrouxar a conferência de identidade.
+
+### Suítes fora do runner (A-17, A-31)
+
+Com rede bloqueada: 29 passam e foram registradas; 7 falham igual no HEAD (A-31); 13 dependem de jogos reais ou do laboratório e ficam em `EXCLUDED` com motivo e comando.
+
+### `googleProviderFailureModes`
+
+137 s nesta branch e 137 s no HEAD (mesma duração): a lentidão vem do espaçamento por tamanho da 1ª etapa (A-19), não desta.
+
+### Rodada final da 2ª etapa
+
+| Comando | Resultado |
+|---|---|
+| `npm test` (`tests/index.js`) | **código 0**: 148/148 suítes, **1444 passando, 0 falhando**; `registryProblems()` vazio |
+| `npm run lint` | **código 0**, `LINT OK.` |
+| `data/openT.json` | SHA-256 igual antes e depois (`46b0be37…`) |

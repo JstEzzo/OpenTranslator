@@ -10,14 +10,14 @@ const { inspect, runningProcesses } = require('./inspection');
 const ROOT = path.resolve(__dirname, '../..');
 const options = {
   game: 'string', source: 'string', target: 'string', provider: 'string',
-  offline: 'boolean', strict: 'boolean', 'allow-partial': 'boolean', json: 'boolean',
+  offline: 'boolean', strict: 'boolean', 'allow-partial': 'boolean', 'allow-generic': 'boolean', json: 'boolean',
   output: 'string', resume: 'string', 'runtime-check': 'boolean', diagnostics: 'boolean',
   session: 'string', store: 'string', job: 'string', 'local-config': 'string', glossary: 'string', help: 'boolean',
   pid: 'string', executable: 'string', 'started-utc': 'string', 'evidence-dir': 'string'
 };
 const shared = ['json', 'output', 'help'];
 const localeFlags = ['source', 'target'];
-const translationFlags = [...localeFlags, 'provider', 'offline', 'strict', 'allow-partial',
+const translationFlags = [...localeFlags, 'provider', 'offline', 'strict', 'allow-partial', 'allow-generic',
   'runtime-check', 'local-config', 'glossary', 'resume'];
 const commands = {
   detect: ['game'], analyze: ['game', 'diagnostics'],
@@ -45,7 +45,8 @@ function help() {
     ...Object.entries(commands).map(([command, flags]) =>
       '  ' + command + ' ' + [...flags, ...shared].map(flag =>
         '[' + '--' + flag + (options[flag] === 'string' ? ' VALUE' : '') + ']').join(' ')),
-    'Exit codes: 0 success, 2 usage, 3 partial or unverified, 4 failed, 130 cancelled.',
+    'Exit codes: 0 success, 2 usage, 3 partial or unverified, 4 failed, 5 nothing translated (zero texts or',
+    '  engine without adapter), 130 cancelled. --allow-generic uses the generic .txt/.json scan for such engines.',
     'Translation defaults: google, strict, source auto, target pt-BR. Offline translation was disabled.',
     '--runtime-check requires runtime evidence and keeps it unverified until observed.',
     'Report output uses Markdown for .md and JSON otherwise.'
@@ -74,7 +75,9 @@ function reportFor(jobId, game) {
   const certificate = result?.certificate;
   const status = result?.status || job.resultStatus || job.state;
   let outcome = 'FAILED';
-  if (certificate?.verification?.verified) {
+  // Audit 2026-12-06 (A-05/A-09): the pipeline's own outcome comes first.
+  if (['ZERO_TEXTS', 'UNSUPPORTED_ENGINE', 'NO_CHANGE_NEEDED'].includes(result?.outcome)) outcome = result.outcome;
+  else if (certificate?.verification?.verified) {
     if (certificate.pendingCount > 0 || certificate.universeUnknown) outcome = 'PARTIAL';
     else if (certificate.runtimeStatus === 'RUNTIME_VERIFIED') outcome = 'COMPLETED_VERIFIED';
     else outcome = 'COMPLETED_DISK_ONLY';
@@ -82,7 +85,7 @@ function reportFor(jobId, game) {
   return { jobId, game: job.gameDir, gameEngine: result?.engine || job.engine,
     engineVersion: result?.engineVersion, translationProvider: job.translationOptions?.provider,
     source: job.translationOptions?.sl, target: job.translationOptions?.tl,
-    jobState: job.state, status, outcome,
+    jobState: job.state, status, outcome, adapterResolution: result?.adapterResolution,
     counts: certificate?.metrics || { totalDetected: result?.totalStrings,
       pendingCount: result?.pending, appliedCount: result?.appliedCount || 0 },
     extractionReview: result?.extractionReview,
@@ -129,6 +132,7 @@ async function translate(game, args) {
     started = await service.startTranslationJob(game, { sl, tl: args.target || 'pt-BR', provider,
       allowNetworkFallback: false, allowProviderFallback: false,
       allowPartial: args['allow-partial'] === true,
+      allowGenericFallback: args['allow-generic'] === true,
       glossaryPath: args.glossary ? fs.realpathSync(args.glossary) : undefined,
       runtimeRequired: args['runtime-check'] === true });
   }
@@ -266,6 +270,7 @@ async function main() {
     if (shutdown.isShuttingDown()) process.exitCode = 130;
     else if (command === 'verify') process.exitCode = result.ok ? 0 : 3;
     else if (command === 'report') process.exitCode = 0;
+    else if (['ZERO_TEXTS', 'UNSUPPORTED_ENGINE'].includes(result.outcome)) process.exitCode = 5;
     else if (result.status === 'INCOMPLETE' || result.status === 'PARTIAL') process.exitCode = 3;
     else if (result.ok === false || result.success === false || ['FAILED', 'CANCELLED'].includes(result.jobState)) process.exitCode = 4;
   } finally {

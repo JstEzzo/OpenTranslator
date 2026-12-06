@@ -957,12 +957,11 @@ const handlers = {
       }
     };
 
+    // Audit 2026-12-06 (A-22): only this game's file. The global JSON and the
+    // SQLite cache are shared by every game (keyed by text and languages, not
+    // by game); removing them here erased the cache of all other games while
+    // the UI said "this game's cache". Clearing them is clearGlobalCache.
     apagar('trans_cache.json (local do jogo)', path.join(gameDir, "trans_cache.json"));
-    // Ambos os locais do cache global: o canônico e o legado.
-    apagar('global_trans_cache.json (DATA_DIR)',
-      path.join(global.DATA_DIR, "global_trans_cache.json"));
-    apagar('global_trans_cache.json (ROOT, legado)',
-      path.join(global.ROOT, "global_trans_cache.json"));
 
     const ok = falhas.length === 0;
     global.log(ok ? "success" : "warn",
@@ -976,6 +975,9 @@ const handlers = {
       status: ok ? 'CLEARED' : 'PARTIALLY_CLEARED',
       removidos,
       falhas,
+      sharedCacheKept: true,
+      note: 'O cache compartilhado entre jogos não foi apagado; textos iguais '
+        + 'aos de outros jogos continuam vindo dele. Para apagá-lo, use "Limpar histórico".',
       warning: ok ? null
         : 'A remoção não foi completa. Parte do cache continua no disco e '
           + 'voltará a ser usada na próxima tradução.',
@@ -990,13 +992,19 @@ const handlers = {
     if (options.backupStore !== undefined || options.sessionId !== undefined) {
       return gameService.rollback(gp, options);
     }
-    if (gp) {
-      try {
-        const res = await gameService.rollback(gp, params.options || params);
-        if (res && (res.ok || res.status === 'GAME_BUSY')) return res;
-      } catch (e) {}
+    // Audit 2026-12-06 (A-15): one modern attempt. Its failure is the answer,
+    // with what was restored and the session to retry. The legacy *_bak_*
+    // folder is a different source and is used only when the game has no
+    // modern backup session at all.
+    if (!gp) return handlers.restoreOriginalData(params);
+    let res;
+    try {
+      res = await gameService.rollback(gp, options);
+    } catch (e) {
+      return { ok: false, status: 'ROLLBACK_FAILED', error: e.message };
     }
-    return handlers.restoreOriginalData(params);
+    if (res && res.status === 'NO_BACKUP_SESSION') return handlers.restoreOriginalData(params);
+    return res;
   },
   async restoreOriginalData({ gameKey }) {
     const games = handlers.loadGames().games;
@@ -1007,15 +1015,9 @@ const handlers = {
       return { ok: false, error: "Executável do jogo não encontrado" };
     const gameDir = path.dirname(exe);
 
-    // Tenta primeiro rollback via GameService / Adapters canônicos
-    try {
-      const rollbackRes = await gameService.rollback(gameDir);
-      if (rollbackRes && rollbackRes.ok && rollbackRes.restoredFiles && rollbackRes.restoredFiles.length > 0) {
-        global.log("success", "[Rollback] Restaurados com sucesso: " + rollbackRes.restoredFiles.join(", "));
-        return { ok: true, restored: rollbackRes.restoredFiles.length };
-      }
-    } catch (e) {}
-
+    // Legacy *_bak_* folders only. Modern session backups are restored by
+    // rollbackGame; calling it again here would retry a failed restore from
+    // another source (audit 2026-12-06, A-15).
     const dataDir = findDataDir(gameDir);
     if (!dataDir)
       return { ok: false, error: "Pasta de dados do jogo não encontrada" };
@@ -1153,6 +1155,7 @@ const handlers = {
       return {
         ok: true,
         status: 'RESTORED',
+        source: 'legacy',
         restaurados,
         verified: true,
         backupsRemoved: backups.length,

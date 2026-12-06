@@ -17,7 +17,7 @@ class TextChunker {
    */
   static get PROTECTED_PATTERNS() {
     return [
-      /⟦OT_\d+⟧/g,                         // Token padrão CodeProtector
+      require('./codeProtector').markerRegex('g'), // Token padrão CodeProtector (Audit 2026-12-06: same grammar)
       /\[[a-zA-Z0-9_\. -]+\]/g,            // Ren'Py / Godot [var]
       /\{[a-zA-Z0-9_#=,.:;% -]+\}/g,       // Ren'Py / Unity {tag}
       /%\([a-zA-Z0-9_]+\)[a-zA-Z]/g,       // Python %(var)s

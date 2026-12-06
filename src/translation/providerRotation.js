@@ -17,7 +17,20 @@ const NAMES = { google: 'Google', bing: 'Bing', papago: 'Papago' };
 const GROUP_SIZE = 30;              // unique texts per piece of work
 const DEFAULT_BLOCK_MS = 60 * 1000; // when the service gives no pause length
 const DEFAULT_MAX_WAIT_MS = 60 * 60 * 1000;
+// A text waits for a paused service only when the pause ends this soon;
+// a longer pause leaves it pending, with the time work can resume.
+const DEFAULT_SHORT_PAUSE_MS = 60 * 1000;
 const IDLE_MS = 200;
+
+// Audit 2026-12-06: a service that cannot work for the rest of the job (no
+// key, rejected key, disabled) is told apart from one that is only paused.
+function unavailableReason(error) {
+  if (!error) return null;
+  if (error.code === 'PROVIDER_NOT_CONFIGURED') return 'NOT_CONFIGURED';
+  if (error.code === 'AUTH_ERROR' || error.statusCode === 401 || error.statusCode === 403
+    || /\bHTTP 40[13]\b|AUTH_ERROR/.test(String(error.message || ''))) return 'AUTH_ERROR';
+  return null;
+}
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sourceKey = row => (row.tokens && row.tokens.length && typeof row.protectedText === 'string')
@@ -52,6 +65,14 @@ function groupRows(rows, size = GROUP_SIZE) {
  * @param {Function} [options.isCancelled]
  * @param {Object}   [options.breaker]     GlobalCircuitBreaker (pause lengths)
  * @param {Function} [options.log]
+ * @param {number}   [options.shortPauseMs] longest pause a stuck text waits for
+ * @param {Function} [options.now]          clock (tests)
+ * @param {Function} [options.sleep]        timer (tests)
+ *
+ * The result also says why texts are left: `pausedProviders` and
+ * `resumeAt` (ISO, earliest end of a pause that held texts back) for a
+ * temporary pause, `unavailableProviders` for services that cannot work
+ * for this job at all (no resume time: they need configuration).
  */
 async function translateRotating(rows, translateWith, options = {}) {
   const providers = (options.providers || DEFAULT_PROVIDERS).slice();
@@ -59,12 +80,18 @@ async function translateRotating(rows, translateWith, options = {}) {
   const isCancelled = options.isCancelled || (() => false);
   const breaker = options.breaker || null;
   const log = options.log || (() => {});
+  const now = options.now || Date.now;
+  const wait = options.sleep || sleep;
+  const shortPauseMs = options.shortPauseMs ?? DEFAULT_SHORT_PAUSE_MS;
   const results = new Map();
   results.fallbackAttempted = true; // the pipeline must not run its own Papago fallback again
   results.providerCounts = Object.fromEntries(providers.map(p => [p, 0]));
   results.rateLimited = false;
   results.unchangedIds = [];  // every service that could answer left them unchanged
   results.attemptedIds = [];
+  results.pausedProviders = [];
+  results.unavailableProviders = [];
+  results.resumeAt = null;
   if (!rows.length) return results;
 
   const queue = groupRows(rows, options.groupSize);
@@ -74,58 +101,95 @@ async function translateRotating(rows, translateWith, options = {}) {
   let allBlockedSince = null;
   let gaveUp = false;
   let lastProgress = 0;
+  const unavailable = new Map();   // provider -> reason, for the whole job
+  const heldBack = new Map();      // provider -> pause end that left texts pending
+  const waitingLogged = new Set();
 
+  const markUnavailable = (provider, reason) => {
+    if (unavailable.has(provider)) return;
+    unavailable.set(provider, reason);
+    log('warn', `[Revezamento] ${NAMES[provider] || provider} não pode ser usado neste trabalho (${reason}); os textos seguem nos outros serviços.`);
+  };
   const pauseEnds = provider => {
+    if (unavailable.has(provider)) return Infinity;
     let until = blockedUntil.get(provider) || 0;
     if (breaker) {
-      const health = breaker.canExecute(BREAKER_KEYS[provider] || provider, { reserveProbe: false });
-      if (!health.allowed) until = Math.max(until, Date.now() + Math.max(1000, health.remainingMs || 0));
+      const key = BREAKER_KEYS[provider] || provider;
+      const health = breaker.canExecute(key, { reserveProbe: false });
+      if (!health.allowed) {
+        const state = breaker.getProviderHealth ? breaker.getProviderHealth(key).state : null;
+        if (state === 'AUTH_ERROR' || state === 'DISABLED' || state === 'NOT_CONFIGURED') {
+          markUnavailable(provider, state);
+          return Infinity;
+        }
+        until = Math.max(until, now() + Math.max(1000, health.remainingMs || 0));
+      }
     }
     return until;
   };
-  const available = provider => pauseEnds(provider) <= Date.now();
+  const available = provider => pauseEnds(provider) <= now();
+  const usable = () => providers.filter(p => !unavailable.has(p));
   const nextFor = provider => {
     const index = queue.findIndex(group => !group.tried.has(provider));
     return index < 0 ? null : queue.splice(index, 1)[0];
   };
   // A text that came back unchanged waits only for services that can answer
-  // now. When the only services it has not tried are blocked, it stays
-  // pending (a later resume tries again) instead of holding the job.
+  // it. A service on a short pause (shortPauseMs) is waited for; a longer
+  // pause leaves the text pending with the time the service comes back; a
+  // service unavailable for the job is not waited for at all.
   const dropStuck = () => {
     for (let i = queue.length - 1; i >= 0; i--) {
       const group = queue[i];
-      if (!group.tried.size || providers.some(p => !group.tried.has(p) && available(p))) continue;
+      if (!group.tried.size) continue;
+      const untried = providers.filter(p => !group.tried.has(p));
+      if (untried.some(available)) continue;
+      const paused = untried.filter(p => !unavailable.has(p));
+      const soon = paused.filter(p => pauseEnds(p) - now() <= shortPauseMs);
+      if (soon.length) {
+        const first = soon.reduce((a, b) => (pauseEnds(a) <= pauseEnds(b) ? a : b));
+        if (!waitingLogged.has(first)) {
+          waitingLogged.add(first);
+          log('info', `[Revezamento] ${group.rows.length} textos aguardam ${NAMES[first] || first}, em pausa por mais ${Math.ceil((pauseEnds(first) - now()) / 1000)}s.`);
+        }
+        continue;
+      }
+      for (const p of paused) {
+        const end = pauseEnds(p);
+        if (Number.isFinite(end) && (!heldBack.has(p) || end < heldBack.get(p))) heldBack.set(p, end);
+      }
       queue.splice(i, 1);
       results.unchangedIds.push(...group.rows.map(row => row.id));
     }
   };
-  const finished = () => gaveUp || isCancelled() || (!queue.length && !inFlight);
+  const finished = () => gaveUp || isCancelled() || (!queue.length && !inFlight) || !usable().length;
 
   const progress = () => {
-    if (Date.now() - lastProgress < 5000 && results.size < total) return;
-    lastProgress = Date.now();
+    if (now() - lastProgress < 5000 && results.size < total) return;
+    lastProgress = now();
     const counts = providers.map(p => `${NAMES[p] || p} ${results.providerCounts[p]}`).join(', ');
     log('info', `[Revezamento] ${results.size}/${total} textos traduzidos (${counts}).`);
   };
 
   const worker = async provider => {
     while (!finished()) {
+      if (unavailable.has(provider)) { dropStuck(); return; }
       if (!available(provider)) {
-        if (providers.every(p => !available(p))) {
+        if (unavailable.has(provider)) { dropStuck(); return; }
+        if (usable().every(p => !available(p))) {
           if (allBlockedSince === null) {
-            allBlockedSince = Date.now();
-            const first = Math.min(...providers.map(pauseEnds));
-            log('warn', `[Revezamento] Todos os serviços estão bloqueados; aguardando ${Math.ceil((first - Date.now()) / 1000)}s e continuando sozinho.`);
-          } else if (Date.now() - allBlockedSince > maxWaitMs) {
+            allBlockedSince = now();
+            const first = Math.min(...usable().map(pauseEnds));
+            log('warn', `[Revezamento] Todos os serviços estão bloqueados; aguardando ${Math.ceil((first - now()) / 1000)}s e continuando sozinho.`);
+          } else if (now() - allBlockedSince > maxWaitMs) {
             gaveUp = true;
             break;
           }
         }
-        await sleep(Math.min(1000, Math.max(IDLE_MS, pauseEnds(provider) - Date.now())));
+        await wait(Math.min(1000, Math.max(IDLE_MS, pauseEnds(provider) - now())));
         continue;
       }
       const group = nextFor(provider);
-      if (!group) { dropStuck(); await sleep(IDLE_MS); continue; }
+      if (!group) { dropStuck(); await wait(IDLE_MS); continue; }
       allBlockedSince = null;
       inFlight++;
       results.attemptedIds.push(...group.rows.map(row => row.id));
@@ -135,8 +199,18 @@ async function translateRotating(rows, translateWith, options = {}) {
       } catch (error) {
         if (error && error.code === 'TRANSLATION_CANCELLED') { inFlight--; queue.unshift(group); throw error; }
         outcome = new Map();
-        outcome.rateLimited = /429|302|CAPTCHA|Rate Limit|CIRCUIT|BLOCKED|UNAVAILABLE/i.test(String(error && (error.code || error.message)));
-        if (!outcome.rateLimited) log('warn', `[Revezamento] ${NAMES[provider] || provider}: ${error && error.message}`);
+        const reason = unavailableReason(error);
+        if (reason) markUnavailable(provider, reason);
+        else outcome.rateLimited = /429|302|CAPTCHA|Rate Limit|CIRCUIT|BLOCKED|UNAVAILABLE/i.test(String(error && (error.code || error.message)));
+        if (!outcome.rateLimited && !reason) log('warn', `[Revezamento] ${NAMES[provider] || provider}: ${error && error.message}`);
+      }
+      if (unavailable.has(provider)) {
+        // Not the texts' fault: they go back for the other services.
+        inFlight--;
+        const missing = group.rows.filter(row => !results.has(row.id));
+        if (missing.length) queue.unshift({ rows: missing, tried: new Set(group.tried).add(provider) });
+        dropStuck();
+        return;
       }
       inFlight--;
       for (const row of group.rows) {
@@ -149,14 +223,15 @@ async function translateRotating(rows, translateWith, options = {}) {
       const missing = group.rows.filter(row => !results.has(row.id));
       if (outcome && outcome.rateLimited) {
         const until = outcome.cooldownUntil ? new Date(outcome.cooldownUntil).getTime() : 0;
-        blockedUntil.set(provider, until > Date.now() ? until : Date.now() + (options.defaultBlockMs ?? DEFAULT_BLOCK_MS));
-        log('warn', `[Revezamento] ${NAMES[provider] || provider} bloqueou; os textos seguem nos outros serviços. Nova tentativa em ${Math.ceil((pauseEnds(provider) - Date.now()) / 1000)}s.`);
+        blockedUntil.set(provider, until > now() ? until : now() + (options.defaultBlockMs ?? DEFAULT_BLOCK_MS));
+        waitingLogged.delete(provider);
+        log('warn', `[Revezamento] ${NAMES[provider] || provider} bloqueou; os textos seguem nos outros serviços. Nova tentativa em ${Math.ceil((pauseEnds(provider) - now()) / 1000)}s.`);
         // A block is not the texts' fault: they stay available to every service.
         if (missing.length) queue.unshift({ rows: missing, tried: group.tried });
       } else if (missing.length) {
         // No usable answer from this service: another service may do better.
         const tried = new Set(group.tried).add(provider);
-        if (providers.some(p => !tried.has(p))) queue.push({ rows: missing, tried });
+        if (usable().some(p => !tried.has(p))) queue.push({ rows: missing, tried });
         else results.unchangedIds.push(...missing.map(row => row.id));
       }
       progress();
@@ -169,12 +244,29 @@ async function translateRotating(rows, translateWith, options = {}) {
   }
   const pending = queue.flatMap(group => group.rows);
   if (gaveUp || pending.length) {
+    for (const p of usable()) {
+      const end = pauseEnds(p);
+      if (Number.isFinite(end) && end > now() && (!heldBack.has(p) || end < heldBack.get(p))) heldBack.set(p, end);
+    }
+  }
+  results.unavailableProviders = [...unavailable].map(([provider, reason]) => ({ provider, reason }));
+  results.pausedProviders = [...heldBack].map(([provider, until]) => ({ provider, until: new Date(until).toISOString() }));
+  if (heldBack.size) results.resumeAt = new Date(Math.min(...heldBack.values())).toISOString();
+  if (!usable().length && (pending.length || results.unchangedIds.length)) {
+    results.unchangedIds.push(...pending.map(row => row.id));
+    results.providerUnavailable = true;
+    results.rateLimitError = 'Nenhum serviço de tradução pode ser usado neste trabalho (verifique a configuração).';
+    log('warn', `[Revezamento] Nenhum serviço pode ser usado (${results.unavailableProviders.map(u => (NAMES[u.provider] || u.provider) + ': ' + u.reason).join(', ')}); ${results.unchangedIds.length} textos ficam pendentes.`);
+  } else if (gaveUp || pending.length) {
     results.rateLimited = true;
     results.rateLimitError = 'Todos os serviços de tradução continuaram bloqueados.';
-    log('warn', `[Revezamento] Todos os serviços continuaram bloqueados por ${Math.round(maxWaitMs / 60000)} min; ${pending.length} textos ficam pendentes. Retome depois: o que já foi traduzido fica no cache.`);
+    const when = results.resumeAt ? ` Os serviços voltam a partir de ${results.resumeAt}.` : '';
+    log('warn', `[Revezamento] Todos os serviços continuaram bloqueados por ${Math.round(maxWaitMs / 60000)} min; ${pending.length} textos ficam pendentes. Retome depois: o que já foi traduzido fica no cache.${when}`);
+  } else if (results.unchangedIds.length && results.resumeAt) {
+    log('info', `[Revezamento] ${results.unchangedIds.length} textos ficam pendentes até um serviço pausado voltar (a partir de ${results.resumeAt}).`);
   }
   progress();
   return results;
 }
 
-module.exports = { translateRotating, groupRows, DEFAULT_PROVIDERS, GROUP_SIZE };
+module.exports = { translateRotating, groupRows, unavailableReason, DEFAULT_PROVIDERS, GROUP_SIZE, DEFAULT_SHORT_PAUSE_MS };

@@ -134,6 +134,7 @@ class JobSystem {
     if (extra.snapshot) job.snapshot = extra.snapshot;
     if (extra.rollbackAvailable !== undefined) job.rollbackAvailable = extra.rollbackAvailable;
     if (extra.resultStatus !== undefined) job.resultStatus = extra.resultStatus;
+    if (extra.outcome !== undefined) job.outcome = extra.outcome;
     if (extra.appliedCount !== undefined) job.appliedCount = extra.appliedCount;
     if (extra.imagePhase !== undefined) job.imagePhase = extra.imagePhase;
     if (extra.imageTranslation !== undefined) job.imageTranslation = extra.imageTranslation;
