@@ -155,6 +155,7 @@ class UnrealAdapter extends BaseEngineAdapter {
           const buf = fs.readFileSync(fullPath);
           const parsed = UnrealLocResProvider.parseLocRes(buf);
           const namespaces = parsed.namespaces || {};
+          let fileApplied = 0;
 
           for (const item of fileTexts) {
             const tr = translations.get ? translations.get(item.id) : translations[item.id];
@@ -163,14 +164,16 @@ class UnrealAdapter extends BaseEngineAdapter {
               const restored = this.codeProtector.restore(tr, item.tokens || []);
               const previous = namespaces[item.namespace][item.key];
               namespaces[item.namespace][item.key] = { ...(previous && typeof previous === 'object' ? previous : {}), value: restored.restoredText };
-              appliedCount++;
+              fileApplied++;
             }
           }
+          if (!fileApplied) continue; // nothing to change: leave the file as it is
 
           const compiledLocRes = UnrealLocResProvider.buildLocRes(namespaces);
           fs.writeFileSync(fullPath, compiledLocRes);
           ac.wrote(path.relative(gameDir, fullPath).replace(/\\/g, "/"), compiledLocRes);
           modifiedFiles.add(fullPath);
+          appliedCount += fileApplied;
           anySucceeded = true;
         } catch (e) {
           // FASE 9 / U-001 — a falha deixou de ser silenciosa e deixou de ser
@@ -185,8 +188,12 @@ class UnrealAdapter extends BaseEngineAdapter {
     // Derivado do que aconteceu de fato, nao de uma constante.
     const allFailed = !anySucceeded && forEachFile.length > 0;
     const ok2 = failedFiles.length === 0;
+    // Audit 2026-12-06 (A-13): one failed file makes the apply partial, and
+    // a partial apply is not a success; the pipeline then rolls back.
     return ac.finish({
-      success: !allFailed,
+      success: ok2,
+      failedFiles,
+      ...(ok2 ? {} : { error: 'Write failed for ' + failedFiles.map(f => f.file + ' (' + f.error + ')').join('; ') }),
       modifiedFiles: Array.from(modifiedFiles),
       count: appliedCount,
       // A mensagem nao pode afirmar sucesso quando nenhum arquivo foi gravado.

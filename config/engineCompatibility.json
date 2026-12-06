@@ -151,7 +151,7 @@
       "id": "krkr",
       "name": "Kirikiri 2 / Z",
       "versions": "Separate Kirikiri 2, Z, x86, and x64 profiles",
-      "coverage": "Native hook selection; dedicated parser incomplete",
+      "coverage": "Native hook selection; dedicated parser incomplete. No dedicated adapter: translation is refused (UNSUPPORTED_ENGINE) unless the generic .txt/.json scan is confirmed (--allow-generic or the UI option).",
       "cheats": "Requires a compatible hook; not verified in this review",
       "commonIssue": "UTF-8/Shift-JIS and script variants need correct decoding.",
       "missing": [
@@ -278,7 +278,7 @@
       "id": "tyrano",
       "name": "TyranoBuilder / TyranoScript",
       "versions": "Identify the engine version and export type",
-      "coverage": "Detection available; dedicated flow incomplete",
+      "coverage": "Detection available; dedicated flow incomplete. No dedicated adapter: translation is refused (UNSUPPORTED_ENGINE) unless the generic .txt/.json scan is confirmed (--allow-generic or the UI option).",
       "cheats": "Not verified",
       "commonIssue": "Scenario tags and fonts must not be treated as plain text.",
       "missing": [

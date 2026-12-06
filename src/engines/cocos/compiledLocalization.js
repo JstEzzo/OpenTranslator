@@ -1,4 +1,5 @@
 'use strict';
+const { replaceFile } = require('../../utils/replaceFile');
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const acorn=require('../../../resources/javascript/acorn.cjs');
 const Quality=require('../../core/translationQuality'),Placeholders=require('../../core/placeholderIntegrityValidator');
@@ -110,5 +111,5 @@ function prepare(root,texts,translations){const byFile=new Map();for(const row o
  updates.push({target,file,source,output,sha256:crypto.createHash('sha256').update(output).digest('hex')});
  }return{updates,count};
 }
-function commit(plan){for(const update of plan.updates){if(fs.readFileSync(update.target,'utf8')!==update.source)throw Error('Compiled localization source changed after backup');const temp=update.target+'.opent-'+process.pid+'.tmp';fs.writeFileSync(temp,update.output,'utf8');fs.renameSync(temp,update.target);}return{success:true,count:plan.count,modifiedFiles:plan.updates.map(u=>u.target),fileHashes:Object.fromEntries(plan.updates.map(u=>[u.file,u.sha256])),activation:'ALL_EXISTING_LANGUAGE_COLUMNS'};}
+function commit(plan){for(const update of plan.updates){if(fs.readFileSync(update.target,'utf8')!==update.source)throw Error('Compiled localization source changed after backup');replaceFile(update.target,update.output,'utf8');}return{success:true,count:plan.count,modifiedFiles:plan.updates.map(u=>u.target),fileHashes:Object.fromEntries(plan.updates.map(u=>[u.file,u.sha256])),activation:'ALL_EXISTING_LANGUAGE_COLUMNS'};}
 module.exports={extract,prepare,commit,parse};

@@ -58,6 +58,30 @@ function spawnLiveNode() {
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
+// Audit 2026-12-06 (flaky V5/V8b/X1/X2): fixed sleeps stood for "the child
+// is up" and "the child is gone". Under load the exit event (which removes
+// the registry entry) could arrive after the sleep, and the next registry
+// instance reloaded a dead PID that Windows may already have reused. Wait for
+// the real conditions instead; the identity checks themselves are unchanged.
+async function ready(child, timeoutMs = 20000) {
+  const { __readStartTime } = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if (child.exitCode !== null) throw new Error('child exited before it was ready: ' + child.pid);
+    if (__readStartTime(child.pid)) return child;
+    await sleep(50);
+  }
+  throw new Error('child never became visible to the OS: ' + child.pid);
+}
+
+function gone(child, timeoutMs = 20000) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('child did not exit: ' + child.pid)), timeoutMs);
+    child.once('exit', () => { clearTimeout(timer); resolve(); });
+  });
+}
+
 async function waitAlive(pid, tries = 20) {
   for (let i = 0; i < tries; i++) {
     const { __probeProcess } = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
@@ -74,25 +98,25 @@ async function main() {
   const reg = new OwnedProcessRegistry();
 
   // -------------------------------------------------------------- V3
-  await test('V3 register() sem executable e RECUSADO', () => {
-    const c = spawnLiveNode();
+  await test('V3 register() sem executable e RECUSADO', async () => {
+    const c = await ready(spawnLiveNode());
     const r = reg.register(c, { command: 'no-exe' });
     assert.strictEqual(r.ok, false, 'deve recusar');
     assert.strictEqual(r.reason, 'EXECUTABLE_REQUIRED');
     assert.strictEqual(reg.isOwned(c.pid), false, 'nao pode registrar');
     c.kill('SIGKILL');
+    await gone(c);
   });
 
   // -------------------------------------------------------------- V2/V8
   await test('V2 register() com executable real + startTime ancora', async () => {
-    const c = spawnLiveNode();
-    await sleep(250);
+    const c = await ready(spawnLiveNode());
     const r = reg.register(c, { executable: process.execPath, command: 'live-node' });
     assert.strictEqual(r.ok, true, `deve aceitar: ${JSON.stringify(r)}`);
     assert.strictEqual(r.startTimeReadable, true, 'startTime deve ser lido');
     assert.strictEqual(reg.isOwned(c.pid), true);
     c.kill('SIGKILL');
-    await sleep(300);
+    await gone(c);
   });
 
   // -------------------------------------------------------------- V1
@@ -104,7 +128,7 @@ async function main() {
 
   await test('V1b registro com startTime NAO ancorado => safe:false', async () => {
     // Simula um SO que nao permite ler startTime.
-    const c = spawnLiveNode();
+    const c = await ready(spawnLiveNode());
     const r = reg.register(c, { executable: process.execPath });
     assert.strictEqual(r.ok, true);
     // Sabota o registro para simular falha de leitura do SO.
@@ -115,13 +139,12 @@ async function main() {
     assert.strictEqual(v.reason, 'NO_START_TIME_ANCHOR');
     reg.unregister(c.pid);
     c.kill('SIGKILL');
-    await sleep(200);
+    await gone(c);
   });
 
   // -------------------------------------------------------------- V6
   await test('V6 falha de integridade NAO remove o registro', async () => {
-    const c = spawnLiveNode();
-    await sleep(250);
+    const c = await ready(spawnLiveNode());
     reg.register(c, { executable: process.execPath });
     const rec = reg.get(c.pid);
     rec.startTimeReadable = false; // sabota
@@ -136,13 +159,12 @@ async function main() {
 
     reg.unregister(c.pid);
     c.kill('SIGKILL');
-    await sleep(200);
+    await gone(c);
   });
 
   // -------------------------------------------------------------- V5
   await test('V5 stop() encerra processo de posse COMPROVADA', async () => {
-    const c = spawnLiveNode();
-    await sleep(250);
+    const c = await ready(spawnLiveNode());
     const r = reg.register(c, { executable: process.execPath });
     assert.strictEqual(r.ok, true);
 
@@ -150,7 +172,7 @@ async function main() {
     assert.strictEqual(res.success, true, `deve encerrar: ${JSON.stringify(res)}`);
     assert(!res.alreadyExited, 'nao estava morto antes');
 
-    await sleep(400);
+    await gone(c);
     const alive = await waitAlive(c.pid, 3);
     assert(alive === null || !alive.alive, 'processo deve estar morto de fato');
   });
@@ -164,8 +186,7 @@ async function main() {
 
   // -------------------------------------------------------------- V2 real
   await test('V2b node.exe de path DIFERENTE => PID_REUSE detectado', async () => {
-    const c = spawnLiveNode();
-    await sleep(250);
+    const c = await ready(spawnLiveNode());
     reg.register(c, { executable: process.execPath });
     const rec = reg.get(c.pid);
     // Simula PID-reuse: o SO reporta um executavel diferente.
@@ -181,7 +202,7 @@ async function main() {
     }
     reg.unregister(c.pid);
     c.kill('SIGKILL');
-    await sleep(200);
+    await gone(c);
   });
 
   // -------------------------------------------------------------- V7
@@ -236,8 +257,7 @@ async function main() {
   await test('V8 registro e persistido em disco', async () => {
     const { __registryFile } = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
     const file = __registryFile();
-    const c = spawnLiveNode();
-    await sleep(250);
+    const c = await ready(spawnLiveNode());
     reg.register(c, { executable: process.execPath, command: 'persist-test' });
     assert(fs.existsSync(file), 'arquivo de registro deve existir');
     const raw = fs.readFileSync(file, 'utf8');
@@ -246,14 +266,13 @@ async function main() {
     assert(j.processes.some((p) => p.pid === c.pid), 'PID deve estar no registro');
     reg.unregister(c.pid);
     c.kill('SIGKILL');
-    await sleep(200);
+    await gone(c);
   });
 
   await test('V8b registro reidratado numa nova instancia', async () => {
     const { __registryFile } = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
     const file = __registryFile();
-    const c = spawnLiveNode();
-    await sleep(250);
+    const c = await ready(spawnLiveNode());
     reg.register(c, { executable: process.execPath, command: 'orphan-test' });
 
     // Nova instância = "restart do app".
@@ -263,7 +282,7 @@ async function main() {
     // E o registry novo consegue matar.
     const res = reg2.stop(c.pid, 'orphan-cleanup');
     assert.strictEqual(res.success, true, `deve conseguir matar orfao: ${JSON.stringify(res)}`);
-    await sleep(300);
+    await gone(c);
 
     try { if (fs.existsSync(file)) fs.unlinkSync(file); } catch (_) {}
   });
@@ -271,24 +290,22 @@ async function main() {
   // -------------------------------------------------------------- extras
   await test('X1 shutdownAll() reporta contagem real', async () => {
     const r2 = new OwnedProcessRegistry();
-    const a = spawnLiveNode();
-    const b = spawnLiveNode();
-    await sleep(300);
+    const a = await ready(spawnLiveNode());
+    const b = await ready(spawnLiveNode());
     r2.register(a, { executable: process.execPath });
     r2.register(b, { executable: process.execPath });
     const rep = r2.shutdownAll('test');
     assert.strictEqual(rep.attempted, 2, `tentou ${rep.attempted}`);
     assert.strictEqual(rep.stopped, 2, `parou ${rep.stopped}`);
     assert.strictEqual(rep.blocked, 0);
-    await sleep(300);
+    await gone(a); await gone(b);
   });
 
   await test('X2 stopSession() so toca processos da sessao', async () => {
     const r3 = new OwnedProcessRegistry();
-    const a = spawnLiveNode();
-    const b = spawnLiveNode();
-    const external = spawnLiveNode();
-    await sleep(300);
+    const a = await ready(spawnLiveNode());
+    const b = await ready(spawnLiveNode());
+    const external = await ready(spawnLiveNode());
     r3.register(a, { executable: process.execPath, sessionId: 'S1' });
     r3.register(b, { executable: process.execPath, sessionId: 'S2' });
     const rep = r3.stopSession('S1');
@@ -300,12 +317,12 @@ async function main() {
     assert.equal(r3.stopSession(null).reason, 'SESSION_REQUIRED');
     r3.shutdownAll('cleanup');
     external.kill('SIGKILL');
-    await sleep(300);
+    await gone(a); await gone(b); await gone(external);
   });
 
   await test('Windows validates identity again on the termination handle and retains failures', async () => {
     if (process.platform !== 'win32') return;
-    const child = spawnLiveNode();
+    const child = await ready(spawnLiveNode());
     const registry = new OwnedProcessRegistry();
     const verify = registry.verifyPidIntegrity.bind(registry);
     try {
@@ -330,20 +347,20 @@ async function main() {
     } finally {
       registry.unregister(child.pid);
       child.kill('SIGKILL');
+      await gone(child);
     }
   });
 
   await test('X3 registro NAO e serializado com handle childProcess', async () => {
     const { __registryFile } = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
     const file = __registryFile();
-    const c = spawnLiveNode();
-    await sleep(200);
+    const c = await ready(spawnLiveNode());
     const r4 = new OwnedProcessRegistry();
     r4.register(c, { executable: process.execPath });
     const raw = fs.readFileSync(file, 'utf8');
     assert(!raw.includes('childProcess'), 'handle nao pode ser serializado em JSON');
     c.kill('SIGKILL');
-    await sleep(200);
+    await gone(c);
     try { if (fs.existsSync(file)) fs.unlinkSync(file); } catch (_) {}
   });
 
@@ -351,7 +368,7 @@ async function main() {
   for (const c of spawned) {
     try { c.kill('SIGKILL'); } catch (_) {}
   }
-  await sleep(400);
+  await Promise.all(spawned.map(c => gone(c).catch(() => {})));
 
   console.log('\n--- RESULTADO FASE 1 (owned process) ---');
   console.log(`pass=${passed} fail=${failed}`);

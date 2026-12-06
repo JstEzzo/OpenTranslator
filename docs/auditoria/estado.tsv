@@ -37,7 +37,7 @@ src/engines/gamemaker/gameMakerAdapter.js	em análise	docs/auditoria/achados.md	
 src/engines/unreal/unrealAdapter.js	em análise	docs/auditoria/achados.md	apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente
 src/engines/generic/genericAdapter.js	em análise	docs/auditoria/achados.md	apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente
 src/engines/electron/electronAdapter.js	em análise	docs/auditoria/achados.md	apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente
-src/services/rpcHandlers.js	em análise	docs/auditoria/achados.md	rollback/restoreOriginalData lidos (A-15); restante pendente
+src/services/rpcHandlers.js	revisado	docs/auditoria/08-rpc.md	70 handlers mapeados; escritas, remoções e processos lidos no contexto (A-15, A-22, A-23)
 tests/unit/adapterBackupGate.test.js	revisado	docs/auditoria/achados.md	novo (A-01, A-02)
 tests/unit/textReplacementSafety.test.js	revisado	docs/auditoria/achados.md	novo (A-07, A-08)
 tests/unit/unrealApplyHonesty.test.js	revisado	docs/auditoria/achados.md	stub de backup alinhado ao contrato real
@@ -66,3 +66,15 @@ docs/auditoria/achados.md	revisado		relatório desta auditoria
 docs/auditoria/testes.md	revisado		relatório desta auditoria
 docs/auditoria/estado.tsv	revisado		relatório desta auditoria
 docs/auditoria/gerar-indice.js	revisado		relatório desta auditoria
+config/engineCompatibility.json	trecho corrigido	docs/auditoria/achados.md	krkr/tyrano: tradução recusada sem confirmação do genérico (A-09)
+src/core/ownedProcessRegistry.js	trecho corrigido	docs/auditoria/achados.md	leitura do início do processo usada pela trava e pelo teste de processos (A-03, A-29)
+src/core/textChunker.js	trecho corrigido	docs/auditoria/achados.md	gramática única de marcador (A-27)
+src/core/transactionJournal.js	trecho corrigido	docs/auditoria/achados.md	journal grava a pasta da cópia pré-gravação (A-30)
+src/engines/cocos/compiledLocalization.js	trecho corrigido	docs/auditoria/achados.md	temporário removido em falha (A-24)
+src/engines/cocos/serializedLabels.js	trecho corrigido	docs/auditoria/achados.md	temporário removido em falha (A-24)
+src/engines/rpgmaker/nativeTextData.js	trecho corrigido	docs/auditoria/achados.md	temporário removido em falha (A-24)
+src/engines/rpgmaker/pluginTextData.js	trecho corrigido	docs/auditoria/achados.md	temporário removido em falha (A-24)
+src/translation/glossaryTerms.js	revisado	docs/auditoria/achados.md	novo: regras do glossário (A-18)
+src/utils/replaceFile.js	revisado	docs/auditoria/achados.md	novo: gravação temporária + rename (A-24)
+ui/app.js	trecho corrigido	docs/auditoria/achados.md	mensagens por outcome, opção do genérico, aviso do cache (A-05, A-09, A-22)
+ui/i18n.js	trecho corrigido	docs/auditoria/achados.md	traduções PT das mensagens novas

@@ -8,6 +8,7 @@ const AsarRepacker = require("./asarRepacker");
  */
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const BaseEngineAdapter = require("../../core/baseEngineAdapter");
 const CodeProtector = require("../../core/codeProtector");
@@ -71,10 +72,14 @@ class ElectronAdapter extends BaseEngineAdapter {
     const report = new PartialReport();
     let sourceDir = unpackedDir;
     let filesToScan = [];
+    // Audit 2026-12-06 (A-14): reading must not write into the game folder.
+    // app.asar is unpacked into a temporary folder of this run, outside the
+    // game, and removed when the read ends, whether it succeeded or not.
+    let temporary = null;
     if (asarPath) {
-      sourceDir = path.join(gameDir, ".opent_asar_staging");
+      temporary = fs.mkdtempSync(path.join(os.tmpdir(), "opent-asar-"));
+      sourceDir = temporary;
       try {
-        fs.mkdirSync(sourceDir, { recursive: true });
         filesToScan = AsarUtil.extractTextFiles(asarPath, sourceDir, [".json"]);
       } catch (error) { report.fail(asarPath, error); }
     } else {
@@ -90,6 +95,7 @@ class ElectronAdapter extends BaseEngineAdapter {
       scan(sourceDir);
     }
     const texts = [];
+    try {
     for (const file of filesToScan.sort()) {
       try {
         const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -111,6 +117,9 @@ class ElectronAdapter extends BaseEngineAdapter {
         walk(parsed);
         report.ok();
       } catch (error) { report.fail(file, error); }
+    }
+    } finally {
+      if (temporary) fs.rmSync(temporary, { recursive: true, force: true });
     }
     return report.report({ texts, count: texts.length, extractedFilesCount: filesToScan.length });
   }

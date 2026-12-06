@@ -171,7 +171,7 @@ class GameService {
         if (res.success || extractedTextsApplied) {
           const resultStatus = extractedTextsApplied ? 'EXTRACTED_TEXTS_APPLIED' : (res.status || 'COMPLETED');
           jobSystem.updateProgress(job.id, "completed", res.appliedCount || 0, res.totalStrings || 0,
-            { resultStatus, appliedCount: res.appliedCount || 0 });
+            { resultStatus, appliedCount: res.appliedCount || 0, outcome: res.outcome || null });
           globalThis.log?.('info', `Translation job ${job.id}: ${resultStatus}, ${res.appliedCount || 0} texts applied.`);
         } else if (res.status === 'CANCELLED') {
           jobSystem.updateProgress(job.id, 'cancelled', 0, res.totalStrings || 0,
@@ -186,7 +186,7 @@ class GameService {
           const error = counts + (res.error || res.message || 'Translation failed.');
           jobSystem.updateProgress(job.id, "failed", applied, res.totalStrings || 0,
             { resultStatus: res.status, appliedCount: applied, pendingCount: res.pending,
-              partialAvailable: res.partialAvailable === true, error });
+              partialAvailable: res.partialAvailable === true, outcome: res.outcome || null, error });
           const incomplete = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(res.status);
           globalThis.log?.(incomplete ? 'warn' : 'error', `Translation job ${job.id}: ${res.status || 'FAILED'} — ${error}`);
         }
@@ -273,7 +273,7 @@ class GameService {
         return { ok: false, success: false, error: 'The selected backup session is unavailable.' };
       }
       const result = manager.restoreSessionBackup(targetDir, { sessionId: options.sessionId });
-      return { ...result, ok: result.success === true };
+      return { ...result, ...recoveryFacts(result, options.backupStore), ok: result.success === true };
     }
 
     if (adapter) {
@@ -313,10 +313,13 @@ class GameService {
         };
       }
       if (claimedFail) {
+        const facts = recoveryFacts(res && res.details ? res.details : res,
+          this.storeNameFor(adapter));
         return {
           ok: false,
           status: 'ROLLBACK_FAILED',
-          error: (res && (res.error || res.reason))
+          ...facts,
+          error: facts.error || (res && (res.error || res.reason || res.detail))
             || 'O adapter reportou falha no rollback.',
           adapterResult: res,
           restored: false,
@@ -378,6 +381,12 @@ class GameService {
       warning: restored ? null
         : 'A restauração não foi confirmada. O jogo pode estar em estado parcial.',
     };
+  }
+
+  storeNameFor(adapter) {
+    const engineBackup = adapter?.backupManager;
+    return engineBackup instanceof BackupManager && engineBackup.backupDirName !== this.backupManager.backupDirName
+      ? 'engine' : 'default';
   }
 
   getBackupStores(adapter) {
@@ -443,6 +452,28 @@ class GameService {
   exportDiagnosticBundle() {
     return DiagnosticBundle.generateReport();
   }
+}
+
+// Audit 2026-12-06 (A-15): what a failed or partial restore leaves behind,
+// in the fields the UI and the CLI read. A partial restore keeps its session;
+// the caller may retry that session, never another source.
+function recoveryFacts(raw, backupStore) {
+  if (!raw || typeof raw !== 'object') return {};
+  const facts = {};
+  if (Array.isArray(raw.restoredFiles)) facts.restoredFiles = raw.restoredFiles.slice();
+  if (Array.isArray(raw.failedFiles)) facts.failedFiles = raw.failedFiles.slice();
+  if (raw.code === 'NO_BACKUP_SESSION') facts.status = 'NO_BACKUP_SESSION';
+  if (raw.code === 'AMBIGUOUS_BACKUP_SESSION') {
+    facts.status = 'AMBIGUOUS_BACKUP_SESSION';
+    facts.candidates = raw.candidates || [];
+  }
+  if (raw.recoverableSessionId) {
+    facts.status = facts.restoredFiles && facts.restoredFiles.length ? 'ROLLBACK_PARTIAL' : 'ROLLBACK_FAILED';
+    facts.recoverableSessionId = raw.recoverableSessionId;
+    facts.recoverableStore = backupStore || 'default';
+  }
+  if (raw.success === false && raw.error) facts.error = raw.error;
+  return facts;
 }
 
 const gameService = new GameService();

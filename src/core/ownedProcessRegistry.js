@@ -498,3 +498,4 @@ module.exports.OwnedProcessRegistry = OwnedProcessRegistry;
 module.exports.__probeProcess = probeProcess;
 module.exports.__normalizeExe = normalizeExe;
 module.exports.__registryFile = registryFile;
+module.exports.__readStartTime = readProcessStartTime;

@@ -1,4 +1,5 @@
 "use strict";
+const { replaceFile } = require('../../utils/replaceFile');
 const fs=require('fs'),path=require('path');
 // Explicit plugin schemas prevent asset paths, script expressions and IDs from being translated.
 const SCHEMAS={AnotherNewGame:[['anotherDataList','$json','*','$json','name']]};
@@ -7,7 +8,7 @@ function read(value,keys){for(const key of keys)value=key==='$json'?JSON.parse(v
 function update(value,keys,replacement){if(!keys.length)return replacement;const [key,...rest]=keys;if(key==='$json')return JSON.stringify(update(JSON.parse(value),rest,replacement));value[key]=update(value[key],rest,replacement);return value;}
 function extract(root){const index=load(root);if(!index)return[];const rows=[];index.plugins.forEach((plugin,i)=>{if(!plugin.status)return;for(const schema of SCHEMAS[plugin.name]||[]){function walk(value,keys,remaining){if(!remaining.length){if(typeof value==='string'&&value.trim())rows.push({id:'plugins.js:'+JSON.stringify(keys),file:'js/plugins.js',keys,original:value,clean:value,nativeKind:'pluginParameter',escapeParts:[],context:'Visible command label: '+plugin.name});return;}const [key,...rest]=remaining;if(key==='$json'){if(typeof value!=='string')return;walk(JSON.parse(value),keys.concat(key),rest);}else if(key==='*'){if(Array.isArray(value))value.forEach((item,j)=>walk(item,keys.concat(j),rest));}else if(value&&Object.hasOwn(value,key))walk(value[key],keys.concat(key),rest);}walk(plugin.parameters,[i,'parameters'],schema);}});return rows;}
 function prepare(root,texts,translations){const selected=texts.filter(t=>t.nativeKind==='pluginParameter'&&translations.has(t.id));if(!selected.length)return null;const index=load(root);if(!index)throw Error('Plugin index disappeared');for(const text of selected){if(read(index.plugins,text.keys)!==text.original)throw Error('Plugin parameter source changed');update(index.plugins,text.keys,translations.get(text.id));}return{...index,count:selected.length,output:index.source.slice(0,index.start)+JSON.stringify(index.plugins,null,2)+index.source.slice(index.end+1)};}
-function commit(prepared){if(!prepared)return{count:0,modifiedFiles:[]};const temporary=prepared.file+'.opent-'+process.pid+'.tmp';fs.writeFileSync(temporary,prepared.output);fs.renameSync(temporary,prepared.file);return{count:prepared.count,modifiedFiles:[prepared.file]};}
+function commit(prepared){if(!prepared)return{count:0,modifiedFiles:[]};replaceFile(prepared.file,prepared.output);return{count:prepared.count,modifiedFiles:[prepared.file]};}
 function choiceHelpCommands(root) {
   const plugin = load(root)?.plugins.find(item => item.name === 'MPP_ChoiceEX' && item.status);
   if (!plugin) return new Set();

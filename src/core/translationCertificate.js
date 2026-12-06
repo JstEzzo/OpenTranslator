@@ -179,6 +179,9 @@ class TranslationCertificate {
     const isFallbackFailed = !!params.isFallbackFailed;
     const providerStatus = params.providerStatus || (isRateLimited ? 'RATE_LIMITED' : 'OK');
     const fallbackStatus = params.fallbackStatus || (isFallbackFailed ? 'FAILED' : 'NONE');
+    // Audit 2026-12-06: when the stop is a temporary pause, the time the
+    // provider takes requests again; null when it needs configuration.
+    const providerResumeAt = typeof params.providerResumeAt === 'string' && params.providerResumeAt ? params.providerResumeAt : null;
 
     const runtimeStatus = params.runtimeStatus || 'UNVERIFIED';
     const runtimeRequired = !!params.runtimeRequired;
@@ -288,7 +291,8 @@ class TranslationCertificate {
       // the reason names what actually happened.
       finalStatus = CERT_STATUS.INCOMPLETE_RATE_LIMITED;
       reason = `${providerStopLabel(providerStatus)}: ${pendingCount}/${translatable} textos pendentes `
-        + `(fallback: ${fallbackStatus}).`;
+        + `(fallback: ${fallbackStatus}).`
+        + (providerResumeAt ? ` Retome a partir de ${providerResumeAt}.` : '');
     } else if (qaErrorsCount > 0) {
       finalStatus = CERT_STATUS.FAILED_QA;
       reason = `Validação de QA reprovada: ${qaErrorsCount} erro(s) impeditivo(s).`;
@@ -417,7 +421,16 @@ class TranslationCertificate {
       patchResult = 'NONE';
     }
 
+    // Audit 2026-12-06 (A-05): what happened to the game, apart from how
+    // complete it is. The pipeline, CLI and UI read this same field.
+    let outcome = null;
+    if (finalStatus === CERT_STATUS.UNSUPPORTED) outcome = 'UNSUPPORTED_ENGINE';
+    else if (totalDetected <= 0) outcome = 'ZERO_TEXTS';
+    else if (isSuccess && patchResult === 'ALREADY_UP_TO_DATE') outcome = 'NO_CHANGE_NEEDED';
+    else if (patchResult === 'APPLIED') outcome = 'APPLIED';
+
     const certificate = {
+      outcome,
       isSuccess,
       finalStatus,
       reason,
@@ -445,6 +458,7 @@ class TranslationCertificate {
       coveragePercent,
       applicationPercent,
       providerStatus,
+      providerResumeAt,
       fallbackStatus,
       runtimeStatus,
       runtimeRequired,

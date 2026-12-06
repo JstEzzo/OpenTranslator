@@ -360,9 +360,23 @@ class EngineDetector {
     let dataFolderName = rootFiles.find(f => f.toLowerCase().endsWith("_data")) || "";
     const hasGameExe = rootFilesLower.some(f => f.endsWith(".exe") && !f.includes("crashhandler") && !f.includes("reipatcher") && !f.includes("setup"));
 
-    // Exige presença de binários Unity e/ou executável com pasta _Data, nunca apenas uma pasta _Data órfã
-    if ((hasUnityPlayer && (hasDataFolder || hasGameExe)) || (hasDataFolder && hasGameExe)) {
-      evidence.push("Binários do motor Unity (UnityPlayer.dll / *_Data) encontrados");
+    // Audit 2026-12-06 (A-10): an .exe next to a *_Data folder is common to
+    // many engines. Without UnityPlayer.dll the *_Data folder must itself hold
+    // a Unity marker, and the evidence names the one that was found.
+    const UNITY_DATA_MARKERS = ["globalgamemanagers", "data.unity3d", "managed", "il2cpp_data", "level0", "resources.assets", "sharedassets0.assets", "app.info", "unity default resources"];
+    let unityDataMarker = null;
+    if (hasDataFolder) {
+      try {
+        const inside = fs.readdirSync(path.join(gameDir, dataFolderName)).map(f => f.toLowerCase());
+        unityDataMarker = UNITY_DATA_MARKERS.find(marker => inside.includes(marker)) || null;
+      } catch (e) {
+        warnings.push(`Could not read ${dataFolderName}: ${e.code || e.message}`);
+      }
+    }
+    if ((hasUnityPlayer && (hasDataFolder || hasGameExe)) || (hasDataFolder && hasGameExe && unityDataMarker)) {
+      evidence.push(hasUnityPlayer
+        ? "Binários do motor Unity (UnityPlayer.dll / *_Data) encontrados"
+        : `Unity data folder ${dataFolderName} contains ${unityDataMarker}`);
       const dataFolderPath = dataFolderName ? path.join(gameDir, dataFolderName) : "";
       const hasMetadata = dataFolderPath && fs.existsSync(path.join(dataFolderPath, "il2cpp_data", "Metadata", "global-metadata.dat"));
       const isIl2cpp = fs.existsSync(path.join(gameDir, "GameAssembly.dll")) || (dataFolderPath && fs.existsSync(path.join(dataFolderPath, "il2cpp_data"))) || hasMetadata;
@@ -540,9 +554,21 @@ class EngineDetector {
     }
 
     // Se não encontrou na raiz e não tem arquivos de engine na raiz, verifica subpastas imediatas
-    const subDirs = fs.readdirSync(gameDir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => path.join(gameDir, d.name));
+    let subDirs = [];
+    try {
+      subDirs = fs.readdirSync(gameDir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => path.join(gameDir, d.name));
+    } catch (e) {
+      warnings.push(`Could not list subfolders: ${e.code || e.message}`);
+    }
     for (const sub of subDirs) {
-      const subFiles = fs.readdirSync(sub).map(f => f.toLowerCase());
+      // Audit 2026-12-06 (A-10): one unreadable folder must not abort detection.
+      let subFiles;
+      try {
+        subFiles = fs.readdirSync(sub).map(f => f.toLowerCase());
+      } catch (e) {
+        warnings.push(`Skipped unreadable folder ${path.basename(sub)}: ${e.code || e.message}`);
+        continue;
+      }
       if (subFiles.includes("game.exe") || subFiles.some(f => f.endsWith(".rpy")) || subFiles.includes("unityplayer.dll") || subFiles.includes("data.wolf") || subFiles.includes("data") || subFiles.includes("www") || subFiles.includes("resources") || subFiles.includes("resources.pak") || fs.existsSync(path.join(sub, "resources", "app.asar"))) {
         const subRes = await EngineDetector.detect(sub);
         if (subRes.engine !== "generic") {
@@ -594,12 +620,28 @@ class EngineDetector {
     // -------------------------------------------------------------
     // 8B. DETECÇÃO UNREAL ENGINE
     // -------------------------------------------------------------
-    const hasUnreal = rootFilesLower.includes("engine") ||
-                      rootFilesLower.some(f => f.endsWith(".uproject")) ||
-                      fs.existsSync(path.join(gameDir, "Content", "Paks")) ||
-                      fs.existsSync(path.join(gameDir, "Content", "Localization"));
+    // Audit 2026-12-06 (A-10): a folder named "Engine" is not Unreal by
+    // itself. Accept it only with Unreal's own layout inside or beside it.
+    const isDir = p => { try { return fs.statSync(p).isDirectory(); } catch (_) { return false; } };
+    const unrealEvidence = [];
+    const uproject = rootFiles.find(f => f.toLowerCase().endsWith(".uproject"));
+    if (uproject) unrealEvidence.push(`project file ${uproject}`);
+    if (isDir(path.join(gameDir, "Content", "Paks"))) unrealEvidence.push("Content/Paks");
+    if (isDir(path.join(gameDir, "Content", "Localization"))) unrealEvidence.push("Content/Localization");
+    const engineDir = rootFiles.find(f => f.toLowerCase() === "engine" && isDir(path.join(gameDir, f)));
+    if (engineDir && !unrealEvidence.length) {
+      const projectPaks = subDirs.map(sub => path.basename(sub))
+        .find(name => name.toLowerCase() !== "engine" && isDir(path.join(gameDir, name, "Content", "Paks")));
+      if (projectPaks) unrealEvidence.push(`${engineDir}/ beside ${projectPaks}/Content/Paks`);
+      else if (isDir(path.join(gameDir, engineDir, "Binaries", "ThirdParty")) || isDir(path.join(gameDir, engineDir, "Content", "Localization"))) {
+        unrealEvidence.push(`${engineDir}/Binaries/ThirdParty or ${engineDir}/Content/Localization`);
+      } else {
+        warnings.push(`Folder ${engineDir} found without Unreal layout; not treated as Unreal`);
+      }
+    }
+    const hasUnreal = unrealEvidence.length > 0;
     if (hasUnreal) {
-      evidence.push("Estrutura da Unreal Engine identificada (Paks / Localization)");
+      evidence.push("Estrutura da Unreal Engine identificada: " + unrealEvidence.join(", "));
       return {
         engine: "unreal",
         engineVersion: "Unreal Engine 4/5",
