@@ -277,6 +277,8 @@ const SUITES = [
   { group: 'unit', name: 'startupRecovery', file: 'tests/unit/startupRecovery.test.js', desc: 'Write cut by a crash undone at startup and before a new write, only under the game lock; busy and unreachable games left for later' },
   { group: 'unit', name: 'loggerRepeats', file: 'tests/unit/loggerRepeats.test.js', desc: 'The log file counts consecutive repeats it did not write instead of dropping them' },
   { group: 'unit', name: 'markerHealing', file: 'tests/unit/markerHealing.test.js', desc: 'Markers a translator slightly changed are put back when the match is unambiguous' },
+  { group: 'unit', name: 'jobFinishMessage', file: 'tests/unit/jobFinishMessage.test.js', desc: 'Every finished job is told on screen with texts written and pending; the job keeps the pending count' },
+  { group: 'unit', name: 'rpgMakerAppliedSessions', file: 'tests/unit/rpgMakerAppliedSessions.test.js', desc: 'A re-run recognises texts applied by every backup session, even one without System.json' },
   { group: 'unit', name: 'cliAppMode', file: 'tests/unit/cliAppMode.test.js', desc: 'CLI translate runs inside the open app with its options and masks game text in what it shows' },
   { group: 'unit', name: 'rotationQualityFallback', file: 'tests/unit/rotationQualityFallback.test.js', desc: 'Rotation sends a quality-rejected answer to the next service; a refused Bing request drops Bing; repeated Japanese sentences and doubled onomatopoeia are not loops' },
   { group: 'unit', name: 'renpyPercentEscaping', file: 'tests/unit/renpyPercentEscaping.test.js', desc: "Ren'Py %, %%, interpolation and %s survive extraction, tl generation and re-reading (synthetic project)" },

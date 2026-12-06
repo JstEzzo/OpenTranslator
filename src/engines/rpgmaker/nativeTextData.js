@@ -10,8 +10,8 @@ function dataDirectory(root) {
 }
 const normalize = value => String(value).replace(/\s+/gu,' ').trim();
 function get(object, keys) { for (const key of keys) object = object[key]; return object; }
-function extract(root) {
-  const dir = dataDirectory(root);
+function extract(root, options = {}) {
+  const dir = options.dataDir || dataDirectory(root);
   if (!dir) return null;
   const helpCommands = choiceHelpCommands(root);
   const pluginCommands = new Map();

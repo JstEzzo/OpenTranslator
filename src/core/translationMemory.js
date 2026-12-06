@@ -132,6 +132,39 @@ class TranslationMemory2 {
     return null;
   }
 
+  /**
+   * Every saved translation of `sourceText` into the base language of
+   * `langTarget` (pt and pt-BR alike), from any source language. Only for
+   * recognising a text the game already holds, which the caller must still
+   * compare with the game's current text; never for choosing a translation.
+   */
+  knownTranslations(sourceText, options = {}) {
+    if (!sourceText || typeof sourceText !== 'string') return [];
+    const trimmed = sourceText.trim();
+    const hash = crypto.createHash("sha256").update(trimmed.toLowerCase()).digest("hex");
+    const gameId = options.gameId || "default";
+    const base = canonicalLanguage(options.langTarget, 'pt-BR').split('-')[0];
+    const sameBase = target => canonicalLanguage(target, '').split('-')[0] === base;
+    const found = [];
+    if (this.hasSqlite) {
+      try {
+        const rows = this.db.prepare(`
+          SELECT translated_text, lang_target FROM translations
+          WHERE source_hash = ? AND trim(source_text) = ? COLLATE BINARY
+            AND ((scope = 'game' AND game_id = ?) OR scope <> 'game')
+        `).all(hash, trimmed, gameId);
+        for (const row of rows) if (sameBase(row.lang_target)) found.push(row.translated_text);
+      } catch (e) {}
+    }
+    for (const [key, entry] of this.inMemoryStore) {
+      const [entryHash, , target, scope, scopeId, exact] = JSON.parse(key);
+      if (entryHash === hash && exact === trimmed && sameBase(target) && (scope !== 'game' || scopeId === gameId)) {
+        found.push(entry.translated_text);
+      }
+    }
+    return [...new Set(found.filter(text => typeof text === 'string' && text.trim()))];
+  }
+
   store(sourceText, translatedText, options = {}) {
     if (!sourceText || !translatedText) return;
     if (typeof sourceText !== "string" || typeof translatedText !== "string") return;

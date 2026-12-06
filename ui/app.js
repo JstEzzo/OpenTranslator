@@ -1757,6 +1757,58 @@
   // a job outlives the game window, so closing and reopening it shows the
   // progress again instead of losing it while the job keeps running.
   const followedJobs = new Map();
+  // Jobs whose end was already told, so the window and the watcher below do
+  // not both announce the same job.
+  const announcedJobs = new Set();
+
+  // Audit 2026-12-06: how a finished job is told, wherever it was started
+  // (this window, another window, the command line). A job that wrote its
+  // validated texts and left some pending is a finished translation, not a
+  // failure: the message gives what was written and what was left.
+  function jobFinishMessage(job) {
+    const applied = job.appliedCount ?? 0;
+    const pending = Number.isInteger(job.pendingCount) ? job.pendingCount : null;
+    const coverage = Number.isFinite(job.coveragePercent) ? job.coveragePercent : null;
+    const name = job.gameName ? job.gameName + ": " : "";
+    if (job.state === "COMPLETED") {
+      if (job.outcome === "ZERO_TEXTS") return { kind: "info", title: "Translation finished", text: name + "No translatable text found. Nothing was changed." };
+      if (job.outcome === "NO_CHANGE_NEEDED") return { kind: "info", title: "Translation finished", text: name + "Already translated. No game file needed changes." };
+      if (job.resultStatus === "EXTRACTED_TEXTS_APPLIED") {
+        return { kind: "success", title: "Translation finished", text: name + `${applied} changes applied · ${job.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.` };
+      }
+      return { kind: "success", title: "Translation finished", text: name + `${applied} texts translated and written to the game${pending ? `, ${pending} pending` : ""}.` };
+    }
+    if (job.state === "CANCELLED") return { kind: "warn", title: "Translation cancelled", text: name + "Nothing more was written. Texts already translated stay in the cache." };
+    if (job.state === "SKIPPED" || job.resultStatus === "TRANSLATION_SOURCE_ALREADY_MODIFIED") {
+      return { kind: "info", title: "Translation skipped", text: name + "The game files were kept as they are." };
+    }
+    if (applied > 0 && job.outcome === "APPLIED") {
+      const left = pending ? `; ${pending} texts pending stay in the original language` : "";
+      return { kind: "success", title: "Translation finished", text: name + `${applied} texts translated and written to the game${left}${coverage !== null ? ` (${coverage}% covered)` : ""}. Checked on disk.` };
+    }
+    return null;
+  }
+
+  // Tells the end of jobs this window did not start or is not showing.
+  async function watchJobs() {
+    const active = new Set();
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve, 4000));
+      try {
+        const res = await rpc("listTranslationJobs", {});
+        const jobs = res?.ok && Array.isArray(res.jobs) ? res.jobs : [];
+        for (const job of jobs) {
+          if (job.active) { active.add(job.id); continue; }
+          if (!active.delete(job.id) || announcedJobs.has(job.id)) continue;
+          if ([...followedJobs.values()].includes(job.id)) continue;
+          announcedJobs.add(job.id);
+          const told = jobFinishMessage(job) || { kind: "error", title: "Translation failed", text: (job.gameName ? job.gameName + ": " : "") + (job.errors?.at(-1) || job.state) };
+          log(told.kind === "success" ? "success" : told.kind === "error" ? "error" : "warn", told.title + ": " + told.text);
+          showToast(told.title + ": " + told.text, told.kind);
+        }
+      } catch (_) { /* the server may be restarting; try again */ }
+    }
+  }
 
   function openEdit(key, translationFirst = false) {
     const g = S.games[key];
@@ -2481,8 +2533,15 @@
           showToast('Images · ' + imageSummary, 'info');
         }
         const shown = () => (m.classList.contains("on") && m.dataset.key === key ? $("mJobStatus") : null);
+        if (fim.job) announcedJobs.add(fim.job.id);
+        const finished = fim.job && ['completed', 'failed'].includes(fim.status) ? jobFinishMessage(fim.job) : null;
 
-        if (fim.status === 'completed') {
+        if (finished && (fim.status === 'completed' || finished.kind === 'success')) {
+          const status = shown();
+          if (status) status.textContent = finished.text;
+          log(finished.kind === 'success' ? 'success' : 'info', finished.title + ': ' + finished.text);
+          showToast(finished.title + ': ' + finished.text, finished.kind);
+        } else if (fim.status === 'completed') {
           const j = fim.job;
           // Audit 2026-12-06 (A-05): the job's outcome decides the wording,
           // so "nothing found" and "already translated" never read as a translation.
@@ -3767,6 +3826,7 @@
   renderGames();
   renderSaves();
   log("info", "OpenTranslator ready");
+  watchJobs();
 
   let lastLogId = 0;
   // The log panel keeps only the newest lines; a long translation produces
