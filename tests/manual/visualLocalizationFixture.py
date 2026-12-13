@@ -70,4 +70,16 @@ with tempfile.TemporaryDirectory() as tmp:
     assert np.array_equal(before[:, 290:], rendered[:, 290:])
     assert np.any(np.array(Image.open(title.with_suffix('.mask.png'))))
     assert np.array_equal(rendered[115, 30], before[115, 30]), "Flat background must retain its original color"
-print("pass=11 fail=0")
+    # Dark text on a light button (menus): the glyphs are the dark pixels and
+    # the new label keeps their dark colour on the cleaned plate.
+    plate = Image.new("RGBA", (320, 120), (236, 240, 250, 255))
+    ImageDraw.Draw(plate).text((110, 42), "ITEMS", font=ImageFont.truetype("arialbd.ttf", 28), fill=(70, 74, 88))
+    plate_source = folder / "plate.png"
+    plate.save(plate_source)
+    plate_out = folder / "plate-out.png"
+    worker.localize(plate_source, {"sha256": hashlib.sha256(plate_source.read_bytes()).hexdigest(),
+        "regions": [{"box": [80, 30, 170, 60], "translation": "Itens"}]}, "arialbd.ttf", plate_out)
+    done = np.array(Image.open(plate_out))[30:90, 80:250, :3].astype(int)
+    assert done.sum(axis=2).min() < 400, "the new label must be dark"
+    assert not np.any(done.min(axis=2) > 250), "no white label on the light plate"
+print("pass=12 fail=0")

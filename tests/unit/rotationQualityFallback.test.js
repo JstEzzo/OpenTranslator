@@ -21,7 +21,9 @@ https.get = () => { throw new Error('network disabled in tests'); };
 
 const good = { 'Good morning.': 'Bom dia.', 'Open the door.': 'Abra a porta.', 'Go upstairs.': 'Suba as escadas.' };
 let papagoReply = text => good[text];
-let bingReply = text => JSON.stringify([{ translations: [{ text: good[text] }] }]);
+// Bing without a key is Microsoft Edge's translator: a JSON list of texts in,
+// a list of answers out.
+let bingReply = texts => JSON.stringify(texts.map(text => ({ translations: [{ text: good[text] }] })));
 const calls = { papago: 0, bing: 0 };
 http.post = async ({ url, body }) => {
   const form = new URLSearchParams(String(body));
@@ -31,9 +33,9 @@ http.post = async ({ url, body }) => {
     const translated = text.split('\n---\n').map(part => papagoReply(part)).join('\n---\n');
     return { status: 200, headers: {}, body: JSON.stringify({ translatedText: translated }) };
   }
-  if (url.includes('bing')) {
+  if (url.includes('edge.microsoft.com/translate/translatetext')) {
     calls.bing++;
-    return { status: 200, headers: {}, body: bingReply(form.get('text')) };
+    return { status: 200, headers: {}, body: bingReply(JSON.parse(body)) };
   }
   throw new Error('unexpected provider ' + url);
 };
@@ -100,8 +102,14 @@ const rows = () => Object.keys(good).map((clean, i) => ({ id: String(i + 1), cle
       return { id: 'm' + i, original: source, clean: source, protectedText: p.protectedText, tokens: p.tokens };
     });
     assert.ok(marked[0].tokens.length === 2 && marked[1].tokens.length === 1, 'synthetic codes are protected');
-    const result = await translator.translateBatch(marked, 'en', 'pt', 'papago', [], null, {});
+    const saved = [];
+    const result = await translator.translateBatch(marked, 'en', 'pt', 'papago', [], chunk => saved.push(...chunk), {});
     assert.ok(sent.every(text => !/OT_/.test(text)), sent.join(' | '));
+    // Texts rebuilt from their pieces reach the caches with the batch, not only
+    // at the end of the job: a stopped job lost them.
+    assert.ok(saved.some(([source, value]) => source === sources[0] && value === B + 'C[2]Fantasma' + B + 'C[0] apareceu!'),
+      JSON.stringify(saved));
+    assert.ok(saved.some(([source]) => source === sources[1]), JSON.stringify(saved));
     assert.strictEqual(result.get('m0'), B + 'C[2]Fantasma' + B + 'C[0] apareceu!');
     assert.strictEqual(result.get('m1'), B + 'N[1] abriu a porta.');
     assert.strictEqual(result.get('m2'), 'Abra a porta.');
@@ -163,6 +171,46 @@ const rows = () => Object.keys(good).map((clean, i) => ({ id: String(i + 1), cle
     http.post = async () => ({ status: 401, headers: {}, body: '{"ShowCaptcha":false}' });
     await assert.rejects(() => translator.translateBatch(rows(), 'en', 'pt', 'bing', [], null, {}),
       error => error.code === 'PROVIDER_REQUEST_REJECTED');
+  });
+
+  await check('without a key Bing sends one Edge request per batch, codes as they are, and a 429 is a pause', async () => {
+    translator.clearEngineBans();
+    const prior = http.post;
+    const requests = [];
+    let status = 200;
+    http.post = async request => {
+      requests.push(request);
+      if (status === 429) return { status: 429, headers: { 'retry-after': '7' }, body: '' };
+      const items = JSON.parse(request.body);
+      return { status: 200, headers: {}, body: JSON.stringify(items.map(text => ({ translations: [{ to: 'pt', text: text
+        .replace('Ghost', 'Fantasma').replace(' appeared!', ' apareceu!').replace('Open the door.', 'Abra a porta.') }] }))) };
+    };
+    const CodeProtector = require('../../src/core/codeProtector');
+    const B = String.fromCharCode(92);
+    const sources = [B + 'C[2]Ghost' + B + 'C[0] appeared!', 'Open the door.'];
+    const marked = sources.map((source, i) => {
+      const p = new CodeProtector().protect(source, 'rpgmaker');
+      return { id: 'e' + i, original: source, clean: source, protectedText: p.protectedText, tokens: p.tokens };
+    });
+    const result = await translator.translateBatch(marked, 'ja', 'pt', 'bing', [], null, {});
+    assert.strictEqual(requests.length, 1, 'one request for the whole batch');
+    assert.ok(requests[0].url.startsWith('https://edge.microsoft.com/translate/translatetext?'), requests[0].url);
+    assert.ok(/from=ja/.test(requests[0].url) && /to=pt/.test(requests[0].url));
+    assert.strictEqual(requests[0].headers['User-Agent'], 'OpenTranslator', 'Edge refuses a request with no User-Agent');
+    const sent = JSON.parse(requests[0].body);
+    assert.ok(sent[0].includes('⟦OT_') && !sent[0].includes('<span'), 'codes go as plain markers: Edge translates tags');
+    assert.strictEqual(result.get('e0'), B + 'C[2]Fantasma' + B + 'C[0] apareceu!');
+    assert.strictEqual(result.get('e1'), 'Abra a porta.');
+
+    status = 429;
+    const paused = await translator.translateBatch(rows(), 'ja', 'pt', 'bing', [], null, {});
+    assert.strictEqual(paused.size, 0);
+    assert.strictEqual(paused.rateLimited, true);
+    const before = requests.length;
+    await translator.translateBatch(rows(), 'ja', 'pt', 'bing', [], null, {});
+    assert.strictEqual(requests.length, before, 'not asked again during the pause');
+    translator.clearEngineBans();
+    http.post = prior;
   });
 
   await check('kanji-only and mixed Japanese texts share Papago batches in a Japanese job', async () => {

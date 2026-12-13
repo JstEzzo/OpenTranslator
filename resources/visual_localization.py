@@ -74,6 +74,16 @@ def localize(source, plan, font_path, output, diagnostics=False):
             luminance = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
             background = np.median(luminance[patch[:, :, 3] > 0]) if patch[:, :, 3].any() else 255
             bright = (luminance >= max(70, background + 30)) & (patch[:, :, 3] > 0)
+        # Dark text on a light plate (menu buttons, cards): when light pixels
+        # are most of the crop they are the background, so the glyphs are the
+        # pixels clearly darker than it.
+        opaque = patch[:, :, 3] > 0
+        dark_text = False
+        if method != "patches" and opaque.any() and np.count_nonzero(bright) > .5 * np.count_nonzero(opaque):
+            luminance = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+            background = np.median(luminance[opaque])
+            bright = (luminance <= background - 45) & opaque
+            dark_text = True
         count, components, stats, _ = cv2.connectedComponentsWithStats(bright.astype(np.uint8))
         seeds = np.zeros((h, w), dtype=np.uint8)
         heights = []
@@ -90,13 +100,19 @@ def localize(source, plan, font_path, output, diagnostics=False):
         radius = int(np.clip(round(float(np.median(heights)) * .31), 7, 9)) if heights else 7
         if method == "patches":
             radius = min(radius, max(1, min(w, h) // 9))
+        if dark_text:
+            # Crisp dark glyphs on a flat plate only need their anti-aliased edge.
+            radius = 2
         solid = cv2.dilate(seeds, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1,) * 2))
         mask = cv2.dilate(solid, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
         mask[patch[:, :, 3] == 0] = 0
         if full_mask is not None:
             full_mask.paste(Image.fromarray(mask), (x, y))
         fraction = np.count_nonzero(mask) / mask.size
-        if not 0.02 <= fraction <= 0.85:
+        # A tight crop around one dense dark glyph is mostly mask; the seeds
+        # (the glyph pixels) still show the plate around it was isolated.
+        ceiling = .97 if dark_text and np.count_nonzero(seeds) < .5 * seeds.size else .85
+        if not 0.02 <= fraction <= ceiling:
             raise ValueError("Mask coverage outside bounds; review the crop")
         # Give the reconstruction context outside the crop, while keeping the
         # write mask strictly inside the reviewed region.
@@ -112,6 +128,8 @@ def localize(source, plan, font_path, output, diagnostics=False):
         algorithm = cv2.INPAINT_NS if method == "edges" else cv2.INPAINT_TELEA
         filled = matchpatch(surrounding, area) if method == "patches" else cv2.inpaint(surrounding, area, 4, algorithm)
         cleaned = filled[top:top + h, left:left + w]
+        # Dark glyphs are redrawn in their own colour, without the light-text outline.
+        ink = tuple(int(v) for v in np.median(rgb[seeds > 0], axis=0)) if dark_text and seeds.any() else None
         opacity = cv2.GaussianBlur(solid, (5, 5), .9).astype(np.float32) / 255
         opacity[solid > 0] = 1
         opacity[mask == 0] = 0
@@ -127,7 +145,7 @@ def localize(source, plan, font_path, output, diagnostics=False):
             raise ValueError("Invalid label")
         for size in range(min(30, h - 4), 11, -1):
             font = ImageFont.truetype(str(font_path), size)
-            stroke = max(1, min(3, size // 9))
+            stroke = 0 if ink else max(1, min(3, size // 9))
             words = label.split()
             layouts = [label] + [' '.join(words[:i]) + '\n' + ' '.join(words[i:]) for i in range(1, len(words))]
             fits = []
@@ -142,7 +160,7 @@ def localize(source, plan, font_path, output, diagnostics=False):
         else:
             raise ValueError("Label does not fit")
         draw.multiline_text(((w - rr - l) / 2, (h - b - t) / 2), text, font=font, spacing=1, align='center',
-                            fill=(255, 255, 255, 255), stroke_width=stroke, stroke_fill=(24, 16, 23, 255))
+                            fill=(*ink, 255) if ink else (255, 255, 255, 255), stroke_width=stroke, stroke_fill=(24, 16, 23, 255))
         tile = orient(tile, orientation, inverse=True)
         tile.putalpha(Image.fromarray(patch[:, :, 3]))
         result.paste(tile, (x, y))

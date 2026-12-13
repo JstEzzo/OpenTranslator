@@ -60,6 +60,8 @@ async function translate(count, answer) {
 }
 
 let pass = 0;
+// More texts than one request can hold (Google takes up to 100 short texts).
+const MANY = 250;
 (async () => {
   // 1. Size controller: halves down to the floor, grows back after successes.
   const control = new GoogleAdaptiveBatch();
@@ -95,8 +97,8 @@ let pass = 0;
 
   // 4. Google refuses requests with more than 8 texts (plain 429): the job
   //    shrinks, continues and translates everything.
-  const big = await translate(40, parts => parts.length > 8 ? plain429() : translated(parts, parts.join(SEP)));
-  assert.strictEqual(big.result.size, 40, 'every text translated after shrinking');
+  const big = await translate(MANY, parts => parts.length > 8 ? plain429() : translated(parts, parts.join(SEP)));
+  assert.strictEqual(big.result.size, MANY, 'every text translated after shrinking');
   assert.strictEqual(big.result.rateLimited, undefined);
   assert.strictEqual(big.result.get('t39'), 'PT Line 39');
   assert(sent[0] > 8 && sent.slice(1).some(n => n <= 8), 'first request too big, later ones smaller');
@@ -104,7 +106,7 @@ let pass = 0;
   pass++;
 
   // 5. 429 with the CAPTCHA page: one request, then the job pauses with the long pause.
-  const blocked = await translate(40, captcha429);
+  const blocked = await translate(MANY, captcha429);
   assert.strictEqual(sent.length, 1, 'a blocked connection is not hammered with smaller requests');
   assert.strictEqual(blocked.result.size, 0);
   assert.strictEqual(blocked.result.rateLimited, true);
@@ -113,7 +115,7 @@ let pass = 0;
   pass++;
 
   // 6. 429 even at the smallest size: the job stops after a bounded number of requests.
-  const always = await translate(40, plain429);
+  const always = await translate(MANY, plain429);
   assert.strictEqual(always.result.rateLimited, true);
   assert.strictEqual(always.result.size, 0);
   assert(sent.length <= 8, 'bounded retries, got ' + sent.length);
@@ -122,18 +124,30 @@ let pass = 0;
 
   // 7. After one 429 followed by successes, the pause between requests goes
   //    back to normal (it used to stay long for the rest of the job).
+  // The spacing is the larger of the minimum (times the 429 pressure) and
+  // 5 ms per character sent. With up to 100 texts a request the character
+  // part is a few seconds, so the minimum is set high enough for the 429
+  // pressure to show, and the check compares gaps instead of a fixed number.
   const Gateway = require('../../src/core/providerGateway');
-  Gateway.googleMinIntervalMs = 600;
+  Gateway.googleMinIntervalMs = 3000;
   const times = [];
   let first = true;
-  await translate(40, parts => { times.push(Date.now());
+  await translate(MANY, parts => { times.push(Date.now());
     if (first) { first = false; return plain429(); }
     return translated(parts, parts.join(SEP)); });
   const gaps = times.slice(2).map((t, i) => t - times[i + 1]);
   assert(gaps.length >= 2, 'several requests after the 429');
   // The first request after the 429 still waits longer; after a success it is normal again.
-  assert(gaps.slice(1).every(gap => gap < 1000), 'normal pause after successes, got ' + gaps.join(', ') + ' ms');
+  assert(gaps[0] >= 5500, 'longer pause right after the 429, got ' + gaps.join(', ') + ' ms');
+  assert(gaps.slice(1).every(gap => gap < gaps[0] - 500), 'normal pause after successes, got ' + gaps.join(', ') + ' ms');
   Gateway.googleMinIntervalMs = 0;
+  pass++;
+
+  // 8. A 4xx answer (eureca2: HTTP 405) is the same on every try: no retries,
+  //    the texts are left for the other services at once.
+  const refused = await translate(10, () => ({ status: 405, headers: {}, body: 'Method Not Allowed' }));
+  assert.strictEqual(refused.result.size, 0);
+  assert.strictEqual(sent.length, 1, 'one request, no retries; got ' + sent.length);
   pass++;
 
   console.log('pass=' + pass + ' fail=0');

@@ -198,6 +198,7 @@ class CoverageGuarantor {
             ),
           })),
         uncoveredCount: uncoveredReasons.size,
+      uncoveredIds: [...uncoveredReasons.keys()],
         identityCount,
         identityJustified,
         fallbackAttempted: false,
@@ -436,6 +437,7 @@ class CoverageGuarantor {
       // Auditoria: o porquê de cada texto não coberto.
       uncoveredSample,
       uncoveredCount: uncoveredReasons.size,
+      uncoveredIds: [...uncoveredReasons.keys()],
       identityCount,
       identityJustified,
       measuredBy: 'scriptDetector.isTranslated',

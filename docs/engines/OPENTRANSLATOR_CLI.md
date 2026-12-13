@@ -27,3 +27,20 @@ $game = 'D:\Jogos\Projeto 日本語'
 - Verify relembra a verificação original por reextração ou hashes e compara os hashes atuais dos arquivos registrados. A visualização dentro do jogo exige evidência de execução. --runtime-check registra essa exigência e mantém o estado sem verificação visual.
 - O terminal usa stdout para JSON e stderr para logs. No Windows PowerShell 5.1, captura com ErrorActionPreference Stop pode interpretar stderr como erro do PowerShell. Mantenha os fluxos separados. O código 3 indica resultado incompleto ou não verificado, mesmo quando houve escrita comprovada.
 - Analyze lista os formatos encontráveis, localidade configurada e candidatos a imagens de interface. Recursos empacotados e idiomas ativos sem observação permanecem desconhecidos quando não há evidência.
+
+## Godot com pacote criptografado (camada em tempo real)
+
+Quando o pacote do jogo Godot 4 é criptografado, o OpenTranslator não lê nem altera o pacote. Ele usa uma camada que o próprio Godot carrega pelo `override.cfg` (o mesmo mecanismo dos mods):
+
+```powershell
+.\opentranslator.cmd runtime --game $game --action install
+# abra o jogo e passe pelas telas: a camada anota em opentranslator/captured.json o texto que aparece
+.\opentranslator.cmd translate --game $game --allow-partial
+.\opentranslator.cmd runtime --game $game --action status
+.\opentranslator.cmd runtime --game $game --action remove
+```
+
+- Sem captura, `translate` responde `RUNTIME_CAPTURE_REQUIRED` e não muda nada.
+- A tradução vai para `opentranslator/translations.json`; o jogo aberto relê o arquivo em até 1 segundo. Telas novas que você abrir entram na captura; rode `translate` de novo para traduzi-las (o cache reaproveita o resto).
+- Só controles com tradução automática do Godot mostram a tradução; texto desenhado de outro jeito continua no original.
+- `remove` tira a camada e devolve o `override.cfg` que o jogo já tinha.

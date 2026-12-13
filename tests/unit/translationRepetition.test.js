@@ -12,15 +12,15 @@ const prior={detect:detector.detect,batch:translator.translateBatch,get:http.get
  assert.equal(QA.validate('Traveler: {Wait, what!?','Viajante: }Espere, o quê!?').qaStatus,'fail');pass++;
  assert.equal(QA.validate('Traveler: Wait, what!?','Viajante: {Espere, o quê!?').qaStatus,'fail');pass++;
  const entry=(text,index)=>[text,[{id:String(index)}]];
- const japanese=Array.from({length:12},(_,i)=>entry('村へようこそ。'+i,i));
+ const japanese=Array.from({length:plan.BATCH_TEXTS*2+2},(_,i)=>entry('村へようこそ。'+i,i));
  const jpPlan=plan(japanese,'auto');
- assert.deepStrictEqual(jpPlan.map(batch=>batch.length),[5,5,2]);
+ assert.deepStrictEqual(jpPlan.map(batch=>batch.length),[plan.BATCH_TEXTS,plan.BATCH_TEXTS,2]);
  assert(jpPlan.every(batch=>batch.source==='ja'));pass++;
  const ambiguous=plan(['Hello traveler','El viajero espera','旅館','hello こんにちは'].map(entry),'auto');
  assert(ambiguous.every(batch=>batch.length===1&&batch.source==='auto'));pass++;
  const scripts=plan(['안녕하세요','어서오세요','こんにちは'].map(entry),'auto');
  assert.deepStrictEqual(scripts.map(batch=>[batch.source,batch.length]),[['ko',2],['ja',1]]);pass++;
- assert.equal(plan([entry('あ'.repeat(800),0),entry('い'.repeat(800),1)],'auto').length,2);pass++;
+ assert.equal(plan([entry('あ'.repeat(1300),0),entry('い'.repeat(1300),1)],'auto').length,2);pass++;
  assert.equal(plan(['こんにちは','こんばんは'].map(entry),'en')[0].source,'en');pass++;
  for(const [source,target] of [['Yes','Sim, sim.'],['Yes','Sim im'],['Load','Carregar Carregar'],['Load','Carregar caaretgar'],['New Game','Novo jogo Novo jogo'],['He is arriving.','Ele ele ele está chegando.'],['Hello','<unk> olá'],['Japan is aging.','>>pob << O Japão está envelhecendo.'],['Hello','>>por<< Olá']]) {
   assert.strictEqual(quality.inspect(source,target).valid,false,source+' -> '+target);assert.strictEqual(QA.validate(source,target).qaStatus,'fail');pass++;
@@ -115,7 +115,7 @@ const prior={detect:detector.detect,batch:translator.translateBatch,get:http.get
  assert.equal(await retryProtected(protectedRow,async()=>new Map()),null);pass++;
  cb.reset();
  let papagoCalls=0,papagoSaved=0;
- const papagoRows=Array.from({length:40},(_,index)=>({id:'p'+index,clean:'Line number '+index}));
+ const papagoRows=Array.from({length:plan.BATCH_TEXTS+10},(_,index)=>({id:'p'+index,clean:'Line number '+index}));
  http.post=async request=>{
   papagoCalls++;
   if(papagoCalls===1){
@@ -128,10 +128,10 @@ const prior={detect:detector.detect,batch:translator.translateBatch,get:http.get
  const paused=await translator.translateBatch(papagoRows,'en','pt','papago',[],
   chunk=>{papagoSaved+=chunk.length;},{allowProviderFallback:false});
  assert.equal(paused.rateLimited,true);
- assert.equal(paused.size,5);
- assert.equal(papagoSaved,5);
+ assert.equal(paused.size,plan.BATCH_TEXTS);
+ assert.equal(papagoSaved,plan.BATCH_TEXTS);
  assert(papagoCalls<=3,'A blocked queue must stop scheduling requests');
- assert.equal(paused.pendingTranslations.length,35);pass++;
+ assert.equal(paused.pendingTranslations.length,10);pass++;
  cb.reset();
  let timeoutCalls=0;
  http.post=async()=>{timeoutCalls++;throw Object.assign(new Error('Timed out'),{code:'ETIMEDOUT'});};
@@ -197,7 +197,7 @@ const prior={detect:detector.detect,batch:translator.translateBatch,get:http.get
  };
  const grouped=await translator.translateBatch(Array.from({length:10},(_,i)=>({id:'jp'+i,clean:'こんにちは '+i})),
   'auto','pt','papago',[],null,{allowProviderFallback:false});
- assert.equal(groupedRequests.length,4,'Ten Japanese texts use two bounded batches and two pivot stages each');
+ assert.equal(groupedRequests.length,2*Math.ceil(10/plan.BATCH_TEXTS),'Ten Japanese texts use bounded batches and two pivot stages each');
  assert.equal(grouped.size,10);assert.equal(grouped.get('jp9'),'Olá 9');pass++;
  const mixedRequests=[];
  http.post=async request=>{

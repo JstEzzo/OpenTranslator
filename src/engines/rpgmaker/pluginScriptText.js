@@ -1,0 +1,295 @@
+"use strict";
+// Audit 2026-12-13: MV/MZ plugins often write what the player sees straight in
+// their code: a title command (`var LABEL = 'ギャラリー'`), menu entries, mini
+// game captions. Only the database and declared plugin parameters were read,
+// so those stayed in the source language. This module reads the string
+// literals of the active plugins and offers as text only the ones that are
+// clearly shown to the player:
+//   * the literal holds Japanese, Chinese or Korean characters;
+//   * it is not compared, used as an object key or index, a file name, a
+//     regular expression, nor an argument of a call that looks things up
+//     (require, ImageManager, match, registerCommand ...);
+//   * the game does not use the same text as a key (gameKeys).
+// A literal is identified by its position among all string literals of the
+// file, which a translation does not change.
+const fs = require('fs'), path = require('path');
+
+const SOURCE_SCRIPT = /[぀-ヿ㐀-鿿豈-﫿ｦ-ﾟ가-힯]/;
+// Words meaning "and" that join two shown texts.
+const JOINERS = new Set(['と', 'や', 'および', '及び', '和', '与', '與', '及', '跟', '와', '과', '및']);
+const FILE_LIKE = /\.(?:png|jpe?g|gif|bmp|webp|ogg|m4a|mp3|wav|webm|mp4|json|js|txt|csv|rpgsave|rmmzsave|ttf|otf|woff2?|efkefc)$/i;
+const REGEX_KEYWORDS = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
+// Calls whose string arguments name things instead of showing them.
+const LOOKUP_CALLS = new Set(['require', 'parameters', 'registerCommand', 'loadBitmap', 'loadPicture', 'loadSystem', 'loadFace',
+  'loadCharacter', 'loadEnemy', 'loadSvActor', 'loadSvEnemy', 'loadParallax', 'loadTitle1', 'loadTitle2', 'loadAnimation',
+  'loadTileset', 'loadBattleback1', 'loadBattleback2', 'reserveImage', 'requestImage', 'playBgm', 'playBgs', 'playMe', 'playSe',
+  'playStaticSe', 'RegExp', 'match', 'matchAll', 'test', 'exec', 'replace', 'replaceAll', 'split', 'indexOf', 'lastIndexOf',
+  'includes', 'startsWith', 'endsWith', 'search', 'getElementById', 'querySelector', 'querySelectorAll', 'addEventListener',
+  'removeEventListener', 'setAttribute', 'getAttribute', 'createElement', 'isOptionValid', 'getItem', 'setItem', 'removeItem',
+  'readFileSync', 'writeFileSync', 'existsSync', 'join', 'resolve', 'hasOwnProperty', 'eval', 'Function', 'loadDataFile',
+  'pluginCommand', 'isPressed', 'isTriggered', 'isRepeated', 'isLongPressed', 'symbol', 'findSymbol', 'selectSymbol',
+  'isCurrentItemEnabled', 'setHandler', 'callCommonEventByName', 'getValue', 'setValue', 'fetch', 'open', 'postMessage']);
+
+function decode(raw) {
+  return raw.replace(/\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(\r\n|[\s\S]))/g, (m, cp, u, x, ch) => {
+    if (cp) return String.fromCodePoint(parseInt(cp, 16));
+    if (u) return String.fromCharCode(parseInt(u, 16));
+    if (x) return String.fromCharCode(parseInt(x, 16));
+    if (ch === '\n' || ch === '\r\n' || ch === '\r') return '';
+    return { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' }[ch] ?? ch;
+  });
+}
+
+function encode(value, quote) {
+  let out = String(value).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')
+    .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  if (quote === '`') return out.replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+  return out.split(quote).join('\\' + quote);
+}
+
+// Lists every string literal of a JavaScript source with the tokens around it.
+function scan(source) {
+  const literals = [], tokens = [];
+  const modes = []; // template nesting: each entry counts open braces inside ${ }
+  let i = 0;
+  let awaiting = [];
+  const last = () => tokens[tokens.length - 1] || null;
+  const push = token => { for (const lit of awaiting) lit.next = token; awaiting = []; tokens.push(token); };
+  const addLiteral = lit => { literals.push(lit); push({ type: 'str', value: lit.raw }); awaiting.push(lit); };
+  function readTemplate(start) {
+    // Reads template text from `start` (just after ` or }) to the closing ` or ${.
+    let j = start, raw = '';
+    while (j < source.length) {
+      const c = source[j];
+      if (c === '\\') { raw += source.slice(j, j + 2); j += 2; continue; }
+      if (c === '`') return { end: j + 1, raw, closed: true };
+      if (c === '$' && source[j + 1] === '{') return { end: j + 2, raw, closed: false };
+      raw += c; j++;
+    }
+    return { end: j, raw, closed: true };
+  }
+  while (i < source.length) {
+    const c = source[i];
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '﻿' || c === ' ') { i++; continue; }
+    if (c === '/' && source[i + 1] === '/') { const e = source.indexOf('\n', i); i = e < 0 ? source.length : e; continue; }
+    if (c === '/' && source[i + 1] === '*') { const e = source.indexOf('*/', i + 2); i = e < 0 ? source.length : e + 2; continue; }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < source.length && source[j] !== c && source[j] !== '\n') j += source[j] === '\\' ? 2 : 1;
+      const raw = source.slice(i + 1, j);
+      addLiteral({ index: literals.length, start: i, end: j + 1, quote: c, raw, value: decode(raw), prev: tokens.slice(-3) });
+      i = j + 1; continue;
+    }
+    if (c === '`') {
+      const part = readTemplate(i + 1);
+      const whole = part.closed;
+      addLiteral({ index: literals.length, start: i, end: part.end, quote: '`', raw: part.raw, value: decode(part.raw),
+        template: !whole, prev: tokens.slice(-3) });
+      if (!whole) modes.push(0);
+      i = part.end; continue;
+    }
+    if (c === '}' && modes.length && modes[modes.length - 1] === 0) {
+      modes.pop();
+      const part = readTemplate(i + 1);
+      // Text between substitutions is kept as a non-candidate literal so positions stay stable.
+      addLiteral({ index: literals.length, start: i, end: part.end, quote: '`', raw: part.raw, value: decode(part.raw), template: true,
+        prev: tokens.slice(-3) });
+      if (!part.closed) modes.push(0);
+      i = part.end; continue;
+    }
+    if (c === '/') {
+      const p = last();
+      const regexAllowed = !p || (p.type === 'punct' && !/^[)\]}]$/.test(p.value)) || (p.type === 'id' && REGEX_KEYWORDS.has(p.value));
+      if (regexAllowed) {
+        let j = i + 1, inClass = false;
+        while (j < source.length && source[j] !== '\n') {
+          if (source[j] === '\\') { j += 2; continue; }
+          if (source[j] === '[') inClass = true; else if (source[j] === ']') inClass = false;
+          else if (source[j] === '/' && !inClass) break;
+          j++;
+        }
+        j++;
+        while (j < source.length && /[a-z]/i.test(source[j])) j++;
+        push({ type: 'regex', value: source.slice(i, j) });
+        i = j; continue;
+      }
+    }
+    if (/[A-Za-z_$À-￿]/.test(c)) {
+      let j = i + 1;
+      while (j < source.length && /[\w$À-￿]/.test(source[j])) j++;
+      push({ type: 'id', value: source.slice(i, j) });
+      i = j; continue;
+    }
+    if (/[0-9]/.test(c)) {
+      let j = i + 1;
+      while (j < source.length && /[\w.]/.test(source[j])) j++;
+      push({ type: 'num', value: source.slice(i, j) });
+      i = j; continue;
+    }
+    const three = source.slice(i, i + 3), two = source.slice(i, i + 2);
+    const op = ['===', '!=='].includes(three) ? three : ['==', '!=', '=>', '&&', '||', '??', '?.', '<=', '>=', '++', '--', '+=', '-='].includes(two) ? two : c;
+    if (modes.length) { if (op === '{') modes[modes.length - 1]++; else if (op === '}') modes[modes.length - 1]--; }
+    push({ type: 'punct', value: op });
+    i += op.length;
+  }
+  return literals;
+}
+
+function shown(lit, gameKeys) {
+  const value = lit.value;
+  if (lit.template || !SOURCE_SCRIPT.test(value) || value.length > 1000) return false;
+  const last = lit.prev[lit.prev.length - 1];
+  const plus = token => token && token.type === 'punct' && token.value === '+';
+  // Audit 2026-12-13: a short word joining two texts (a + 'と' + b) builds a
+  // shown phrase ("A and B"); it is translated and given spaces around it.
+  lit.joiner = plus(last) && plus(lit.next) && JOINERS.has(value.trim());
+  // A single kana is a typing or puzzle key; a single kanji (高, 中, 低) is a word.
+  if (!lit.joiner && value.trim().length < 2 && !/[\u3400-\u9fff]/.test(value)) return false;
+  if (FILE_LIKE.test(value.trim()) || /^[\w./\\-]+$/.test(value)) return false;
+  if (gameKeys && gameKeys.has(value.trim())) return false;
+  const [p3, p2, p1] = [lit.prev[lit.prev.length - 3], lit.prev[lit.prev.length - 2], lit.prev[lit.prev.length - 1]];
+  const next = lit.next;
+  const isP = (token, ...values) => token && token.type === 'punct' && values.includes(token.value);
+  if (isP(p1, '===', '!==', '==', '!=') || isP(next, '===', '!==', '==', '!=')) return false;
+  if (p1 && p1.type === 'id' && p1.value === 'case') return false;
+  if (isP(next, ':') && isP(p1, '{', ',')) return false; // object key
+  if (isP(p1, '[') && isP(next, ']')) return false; // obj['key']
+  if (next && next.type === 'id' && next.value === 'in') return false;
+  // Argument of a call that looks something up: name( 'x' ... ) or name('a', 'x').
+  const callName = isP(p1, '(') ? p2 : null;
+  if (callName && callName.type === 'id' && LOOKUP_CALLS.has(callName.value)) return false;
+  void p3;
+  if (lit.lookupCall) return false;
+  return true;
+}
+
+// Marks literals that sit anywhere inside the argument list of a lookup call.
+function markLookupArguments(source, literals) {
+  const re = /\b([A-Za-z_$][\w$]*)\s*\(/g;
+  let match;
+  while ((match = re.exec(source))) {
+    if (!LOOKUP_CALLS.has(match[1])) continue;
+    let depth = 0, j = match.index + match[0].length - 1;
+    const start = j;
+    // The replacement of replace(pattern, replacement) is shown text: only the pattern is a lookup.
+    const firstOnly = match[1] === 'replace' || match[1] === 'replaceAll';
+    for (; j < source.length; j++) {
+      if (source[j] === '(' || source[j] === '[' || source[j] === '{') depth++;
+      else if ((source[j] === ')' || source[j] === ']' || source[j] === '}') && --depth === 0) break;
+      else if (firstOnly && depth === 1 && source[j] === ',') break;
+    }
+    for (const lit of literals) if (lit.start > start && lit.end <= j) lit.lookupCall = true;
+  }
+}
+
+function rootOf(gameDir) {
+  return fs.existsSync(path.join(gameDir, 'www', 'js', 'plugins.js')) ? path.join(gameDir, 'www') : gameDir;
+}
+
+function activePlugins(root) {
+  const index = path.join(root, 'js', 'plugins.js');
+  if (!fs.existsSync(index)) return [];
+  const text = fs.readFileSync(index, 'utf8'), start = text.indexOf('['), end = text.lastIndexOf(']');
+  if (start < 0 || end < start) return [];
+  let list;
+  try { list = JSON.parse(text.slice(start, end + 1)); } catch { return []; }
+  return (Array.isArray(list) ? list : []).filter(p => p && p.status === true && typeof p.name === 'string'
+    && !p.name.startsWith('OpenTranslator') && /^[\w\-./ ]+$/.test(p.name) && !p.name.includes('..'));
+}
+
+function literalsOf(file) {
+  const source = fs.readFileSync(file, 'utf8');
+  const literals = scan(source);
+  markLookupArguments(source, literals);
+  return { source, literals };
+}
+
+/**
+ * @param {string} gameDir game folder (with or without www)
+ * @param {{gameKeys?: Set<string>, verify?: boolean}} options verify lists every
+ *   literal, so the post-apply check finds a translated one at its position.
+ */
+function extract(gameDir, options = {}) {
+  const root = rootOf(gameDir), rows = [];
+  for (const plugin of activePlugins(root)) {
+    const rel = 'js/plugins/' + plugin.name + '.js', file = path.join(root, rel);
+    if (!fs.existsSync(file)) continue;
+    let parsed;
+    try { parsed = literalsOf(file); } catch { continue; }
+    for (const lit of parsed.literals) {
+      if (options.verify ? (!lit.value.trim() || lit.template) : !shown(lit, options.gameKeys)) continue;
+      const base = { file: rel, nativeKind: 'pluginScript', category: 'plugin.scriptText', escapeParts: [],
+        context: lit.joiner ? 'Word joining two texts in plugin code ("A' + lit.value + 'B"): ' + plugin.name : 'Text written in plugin code: ' + plugin.name };
+      const pieces = piecesOf(lit.value);
+      if (pieces) {
+        // Audit 2026-12-13: "item|<label>|icon_bag|<help>" mixes ids and text;
+        // only the pieces in the game's script are text.
+        pieces.forEach((piece, n) => {
+          if (!(options.verify ? /\p{L}/u.test(piece) : SOURCE_SCRIPT.test(piece) && !options.gameKeys?.has(piece.trim()))) return;
+          rows.push({ ...base, id: rel + ':script:' + lit.index + ':' + n, keys: ['script', lit.index, n], original: piece, clean: piece.trim() });
+        });
+        continue;
+      }
+      rows.push({ ...base, id: rel + ':script:' + lit.index, keys: ['script', lit.index], original: lit.value, clean: lit.value.trim(),
+        ...(lit.joiner ? { joiner: true } : {}) });
+    }
+  }
+  return rows;
+}
+
+function piecesOf(value) {
+  if (!value.includes('|')) return null;
+  const pieces = value.split('|');
+  return pieces.some(piece => /^[A-Za-z_][\w.-]*$/.test(piece)) ? pieces : null;
+}
+
+// Builds the new plugin sources; refuses when a literal is no longer the one extracted.
+function prepare(gameDir, texts, translations) {
+  const selected = texts.filter(t => t.nativeKind === 'pluginScript' && translations.has(t.id));
+  if (!selected.length) return null;
+  const root = rootOf(gameDir), byFile = new Map();
+  for (const row of selected) { if (!byFile.has(row.file)) byFile.set(row.file, []); byFile.get(row.file).push(row); }
+  const outputs = [];
+  for (const [rel, rows] of byFile) {
+    const file = path.join(root, rel);
+    const { source, literals } = literalsOf(file);
+    const values = new Map();
+    for (const row of rows) {
+      const lit = literals[row.keys[1]];
+      if (!lit) throw new Error('Plugin source changed since extraction: ' + rel);
+      let value = String(translations.get(row.id));
+      // A joining word written without spaces in a language without spaces gets them in one that has them.
+      if (row.joiner && /\p{L}/u.test(value) && !/^[\u3040-\u9fff]+$/.test(value.trim())) value = ' ' + value.trim() + ' ';
+      if (row.keys.length === 3) {
+        const pieces = values.get(lit) || piecesOf(lit.value);
+        if (!pieces || pieces[row.keys[2]] !== row.original) throw new Error('Plugin source changed since extraction: ' + rel);
+        pieces[row.keys[2]] = value.replace(/\|/g, '\uff5c');
+        values.set(lit, pieces);
+      } else {
+        if (lit.value !== row.original) throw new Error('Plugin source changed since extraction: ' + rel);
+        values.set(lit, value);
+      }
+    }
+    const edits = [...values].map(([lit, value]) => ({ start: lit.start + 1, end: lit.end - 1,
+      text: encode(Array.isArray(value) ? value.join('|') : value, lit.quote) })).sort((a, b) => b.start - a.start);
+    let output = source;
+    for (const edit of edits) output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);
+    const check = scan(output);
+    if (check.length !== literals.length) throw new Error('Translated plugin source would not keep its structure: ' + rel);
+    outputs.push({ file, output, count: rows.length });
+  }
+  return { outputs };
+}
+
+function commit(prepared) {
+  if (!prepared) return { count: 0, modifiedFiles: [] };
+  for (const item of prepared.outputs) fs.writeFileSync(item.file, item.output, 'utf8');
+  return { count: prepared.outputs.reduce((n, item) => n + item.count, 0), modifiedFiles: prepared.outputs.map(item => item.file) };
+}
+
+function filesFor(gameDir, texts) {
+  const root = rootOf(gameDir);
+  return [...new Set(texts.filter(t => t.nativeKind === 'pluginScript').map(t => path.join(root, t.file)))];
+}
+
+module.exports = { scan, extract, prepare, commit, filesFor, decode, encode };

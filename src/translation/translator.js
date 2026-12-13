@@ -275,8 +275,26 @@ function bingRejected(detail) {
     { code: "PROVIDER_REQUEST_REJECTED", provider: "bing" });
 }
 
+// Audit 2026-12-13: the free Bing page reads "<...>" as markup. A dialogue
+// line with a name box (\N<name>) followed by codes came back whole in the
+// source language. Angle brackets travel as 【】 and are put back; an answer
+// that loses one of them is treated as unchanged.
+function bingAngleOut(text) {
+  return /[<>]/.test(text) && !/[\u3010\u3011]/.test(text) ? text.replace(/</g, "\u3010").replace(/>/g, "\u3011") : null;
+}
+function bingAngleBack(source, swapped, answer) {
+  const count = (value, ch) => value.split(ch).length - 1;
+  if (count(answer, "\u3010") !== count(swapped, "\u3010") || count(answer, "\u3011") !== count(swapped, "\u3011")) return source;
+  return answer.replace(/\u3010\s*/g, "<").replace(/\s*\u3011/g, ">");
+}
+
 async function translateBingSingleRaw(text, sl, tl) {
   if (!text || text.trim().length < 2) return text;
+  const swapped = bingAngleOut(text);
+  if (swapped !== null) {
+    const answer = await translateBingSingleRaw(swapped, sl, tl);
+    return typeof answer === "string" && answer !== swapped ? bingAngleBack(text, swapped, answer) : text;
+  }
   try {
     const token = await getBingToken();
     const url = "https://www.bing.com/ttranslatev3?isVertical=1";
@@ -432,9 +450,100 @@ async function translateMicrosoftOfficial(unique, sl, tl, cfg, onBatchTranslated
   return results;
 }
 
+// Audit 2026-12-10: without a key, Bing goes through the free endpoint that
+// Microsoft Edge's built-in translator uses. It takes a JSON list of texts and
+// answers a list of the same length. Measured on 2026-12-10 with synthetic
+// Japanese: 500 texts in one request in 2.8 s, and 8,000 texts in 40 requests
+// back to back in 38.6 s (207 texts/s) with no block. It translates ja→pt
+// directly. It ignores textType=html (it translated the span tag itself), so
+// protection markers go as they are; they come back intact.
+// Requests are spaced by the ProviderGateway (bingMinIntervalMs). A 429 is a
+// pause (Retry-After, else 60 s), never a reason to try another address.
+const MICROSOFT_EDGE_URL = "https://edge.microsoft.com/translate/translatetext";
+const MICROSOFT_EDGE_BATCH = { maxItems: 200, maxCharacters: 20000 };
+
+function microsoftEdgeBatches(unique, limits = MICROSOFT_EDGE_BATCH) {
+  const batches = [];
+  let batch = [], characters = 0;
+  for (const entry of unique) {
+    const length = entry[0].length;
+    if (batch.length && (batch.length >= limits.maxItems || characters + length > limits.maxCharacters)) { batches.push(batch); batch = []; characters = 0; }
+    batch.push(entry); characters += length;
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
+async function translateMicrosoftEdge(unique, sl, tl, onBatchTranslated) {
+  const results = new Map();
+  results.unchangedIds = [];
+  results.attemptedIds = [];
+  const query = new URLSearchParams({ to: tl, isEnterpriseClient: "false" });
+  if (sl && sl !== "auto") query.set("from", sl);
+  for (const batch of microsoftEdgeBatches(unique)) {
+    if (require("../core/shutdownCoordinator").isShuttingDown()) {
+      throw Object.assign(new Error("Translation cancelled during shutdown"), { code: "TRANSLATION_CANCELLED" });
+    }
+    results.attemptedIds.push(...batch.flatMap(([, related]) => related.map(row => row.id)));
+    const response = await ProviderHttp.post({
+      url: `${MICROSOFT_EDGE_URL}?${query}`, providerKey: "bing",
+      // A full batch takes about 3 s; a slow answer gets more time per text.
+      timeoutMs: 15000 + batch.length * 100,
+      // It answers HTTP 400 "Client Browser Version not supported" to a request
+      // with no User-Agent; the app's own name is accepted (no browser posing).
+      headers: { "Content-Type": "application/json", "User-Agent": "OpenTranslator" },
+      body: JSON.stringify(batch.map(([clean]) => bingAngleOut(clean) ?? clean)),
+    });
+    if (response.status === 429) {
+      const retry = Number(response.headers && response.headers["retry-after"]) || 60;
+      engineBans["bing"] = Date.now() + retry * 1000;
+      results.rateLimited = true;
+      results.rateLimitError = "Microsoft (Edge): limite de uso atingido (HTTP 429)";
+      results.cooldownUntil = new Date(engineBans["bing"]).toISOString();
+      return results;
+    }
+    // 400 is the request's form, the same for every batch: one refusal drops
+    // Bing for the job instead of 85 failed requests.
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      throw bingRejected(`HTTP ${response.status}${response.body ? ": " + String(response.body).slice(0, 80) : ""}`);
+    }
+    if (response.status !== 200) throw new Error(`Microsoft (Edge) HTTP ${response.status}`);
+    const answers = JSON.parse(response.body);
+    if (answers && !Array.isArray(answers) && Number(answers.statusCode) >= 400) throw bingRejected(`statusCode ${answers.statusCode}`);
+    if (!Array.isArray(answers) || answers.length !== batch.length) throw new Error("Microsoft (Edge) returned a missing or extra batch item");
+    const saved = [];
+    batch.forEach(([clean, related], index) => {
+      let text = answers[index] && answers[index].translations && answers[index].translations[0] && answers[index].translations[0].text;
+      if (typeof text !== "string" || !text.trim()) return;
+      const swapped = bingAngleOut(clean);
+      if (swapped !== null) text = bingAngleBack(clean, swapped, text);
+      if (text.trim() === clean.trim()) { results.unchangedIds.push(...related.map(row => row.id)); return; }
+      for (const row of related) results.set(row.id, text);
+      saved.push([clean, text]);
+    });
+    if (saved.length) onBatchTranslated?.(saved);
+  }
+  return results;
+}
+
 async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, options = {}) {
   const cfg = loadCfg();
   if (cfg && String(cfg.bingApiKey || "").trim()) return translateMicrosoftOfficial(unique, sl, tl, cfg, onBatchTranslated);
+  if (!options.scrapeBing) {
+    if (bingRefusal && bingRefusal.until > Date.now()) throw bingRefusal.error;
+    if (engineBans["bing"] && engineBans["bing"] > Date.now()) {
+      const paused = new Map();
+      Object.assign(paused, { unchangedIds: [], attemptedIds: [], rateLimited: true,
+        rateLimitError: "Microsoft (Edge) em pausa", cooldownUntil: new Date(engineBans["bing"]).toISOString() });
+      return paused;
+    }
+    try {
+      return await translateMicrosoftEdge(unique, sl, tl, onBatchTranslated);
+    } catch (error) {
+      if (error.code === "PROVIDER_REQUEST_REJECTED") bingRefusal = { error, until: Date.now() + BING_REFUSAL_MS };
+      throw error;
+    }
+  }
   if (bingRefusal && bingRefusal.until > Date.now()) throw bingRefusal.error;
   const results = new Map();
   results.unchangedIds = [];
@@ -590,6 +699,11 @@ async function translateAroundMarkers(texts, sl, tl, engine, glossary, onBatchTr
     { ...options, papagoAroundMarkers: true });
   const unchanged = new Set(inner.unchangedIds || []);
   const results = new Map();
+  // Audit 2026-12-10: whole texts rebuilt from their pieces were reported to
+  // the caches only at the end of the job, so stopping eureca2 midway lost
+  // ~5,000 translated texts with game codes. They are reported per batch now,
+  // in their protected form, like every other answer.
+  const rebuiltReport = [];
   let incompleteSplits = 0;
   for (const key of ["rateLimited", "rateLimitError", "cooldownUntil", "providerErrors"]) if (inner[key] !== undefined) results[key] = inner[key];
   for (const row of plain) if (inner.has(row.id)) results.set(row.id, inner.get(row.id));
@@ -614,7 +728,9 @@ async function translateAroundMarkers(texts, sl, tl, engine, glossary, onBatchTr
       rebuilt[part.index] = part.leading + value + part.trailing;
     });
     results.set(row.id, rebuilt.join(""));
+    rebuiltReport.push([row.protectedText, rebuilt.join("")]);
   }
+  if (rebuiltReport.length && typeof onBatchTranslated === "function") onBatchTranslated(rebuiltReport);
   if (incompleteSplits) {
     results.providerErrors = [...(results.providerErrors || []), { error: "PART_BETWEEN_CODES_NOT_TRANSLATED", count: incompleteSplits }];
   }
@@ -1096,18 +1212,22 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
       }
       try {
         results.attemptedIds.push(...batch.flatMap(([, related]) => related.map(row => row.id)));
-        const joined = batch.map(([clean]) => clean).join(separator);
-        const translated = await translatePapagoSingle(joined, batch.source, tl, true);
-        const parts = translated.split(/\s*---\s*/);
-        if (parts.length === batch.length && parts.every(part => part.trim())) {
-          for (let i = 0; i < batch.length; i++) save(batch[i][0], batch[i][1], parts[i].trim());
-        } else {
-          // Split retries are only for successful responses with ambiguous alignment.
-          for (const [clean, related] of batch) {
-            const value = await translatePapagoSingle(clean, batch.source, tl, true);
-            save(clean, related, value);
+        // Split retries are only for successful responses with ambiguous
+        // alignment. Audit 2026-12-09: halves instead of one text at a time,
+        // so one bad line in a 15-text batch costs a few requests, not 15.
+        const sendJoined = async items => {
+          if (items.length === 1) { save(items[0][0], items[0][1], await translatePapagoSingle(items[0][0], batch.source, tl, true)); return; }
+          const translated = await translatePapagoSingle(items.map(([clean]) => clean).join(separator), batch.source, tl, true);
+          const parts = translated.split(/\s*---\s*/);
+          if (parts.length === items.length && parts.every(part => part.trim())) {
+            for (let i = 0; i < items.length; i++) save(items[i][0], items[i][1], parts[i].trim());
+            return;
           }
-        }
+          const middle = Math.ceil(items.length / 2);
+          await sendJoined(items.slice(0, middle));
+          await sendJoined(items.slice(middle));
+        };
+        await sendJoined(batch);
         processed += batch.length;
       } catch (error) {
         const errorKey = error.code || error.message;
@@ -1282,6 +1402,12 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
         if (err.code === "PROVIDER_BLOCKED" || err.message.includes("429") || err.message.includes("302") || err.message.includes("Rate Limit") || err.message.includes("CIRCUIT_BREAKER_OPEN")) {
           throw err;
         }
+        // Audit 2026-12-10: on eureca2 Google answered HTTP 405 and the batch
+        // was sent three more times, each after the gateway's spacing (up to
+        // ~12 s for 100 texts) and a backoff: 68 s that held the job's end
+        // while the other services were done. A 4xx answer is the same on
+        // every try; the texts move to the other services at once.
+        if (/^HTTP 4\d\d$/.test(err.message)) throw err;
         if (attempt < maxRetries) {
           const backoff = Math.pow(2, attempt) * 1000 + Math.floor(Math.random() * 500);
           await new Promise((r) => setTimeout(r, backoff));
@@ -1886,6 +2012,8 @@ function clearEngineBans() {
 }
 
 module.exports = {
+  bingAngleOut,
+  bingAngleBack,
   translateBatch,
   translateSingle,
   translateGoogleMobileSingle,

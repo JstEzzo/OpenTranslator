@@ -18,7 +18,13 @@ const GROUP_SIZE = 30;              // unique texts per piece of work
 // Audit 2026-12-06: Papago answers one text per request (two through English
 // for pt), so a 30-text group kept it busy for minutes while Google, done
 // with everything else, sat idle. Papago takes small pieces instead.
-const PROVIDER_GROUP_SIZE = { papago: 4 };
+// Audit 2026-12-09: one group is now one Papago batch (see papagoBatchPlan.js),
+// so the group matches the batch size instead of 4 texts per two requests.
+// Audit 2026-12-10: Google takes up to 100 short texts per request (see
+// googleAdaptiveBatch.js), so its piece of work matches that.
+// Audit 2026-12-10: Bing without a key goes through Microsoft Edge's
+// translator, which takes 200 texts per request (see translateMicrosoftEdge).
+const PROVIDER_GROUP_SIZE = { papago: require('./papagoBatchPlan').BATCH_TEXTS, google: 100, bing: 200 };
 const DEFAULT_BLOCK_MS = 60 * 1000; // when the service gives no pause length
 const DEFAULT_MAX_WAIT_MS = 60 * 60 * 1000;
 // A text waits for a paused service only when the pause ends this soon;
@@ -160,6 +166,20 @@ async function translateRotating(rows, translateWith, options = {}) {
     const group = queue.splice(index, 1)[0];
     const limit = groupSizes[provider];
     if (!limit) return group;
+    // Audit 2026-12-10: a service that takes more than one group per request
+    // (Microsoft Edge: 200 texts) got 30-text groups, one request each. It now
+    // takes following groups that the same services already tried, up to its
+    // size; measured on 3,000 synthetic texts: 81 requests became ~15.
+    const sameTried = other => other.tried.size === group.tried.size && [...other.tried].every(p => group.tried.has(p));
+    let sources = new Set(group.rows.map(sourceKey)).size;
+    for (let i = index; i < queue.length && sources < limit;) {
+      const other = queue[i];
+      const count = new Set(other.rows.map(sourceKey)).size;
+      if (!sameTried(other) || other.tried.has(provider) || sources + count > limit) { i++; continue; }
+      queue.splice(i, 1);
+      group.rows.push(...other.rows);
+      sources += count;
+    }
     // The rest goes back where it was, for whichever service is free first.
     const [piece, ...rest] = groupRows(group.rows, limit);
     queue.splice(index, 0, ...rest.map(part => ({ rows: part.rows, tried: new Set(group.tried) })));

@@ -53,8 +53,13 @@ async function main() {
     assert.throws(() => image(standalone.id, false), /alterada/);
     await assert.rejects(preview(standalone.id, []), /alterada/);
     assert.equal(list(file)[0].state, 'PENDING');
-    assert.throws(() => apply(standalone.id, false, ''), /Recurso de jogo inválido/);
-    console.log('pass=16 fail=0');
+    // A picture inside a game, even opened by file, is that game's resource:
+    // it still needs an approved preview. A loose PNG outside any game cannot be applied.
+    assert.throws(() => apply(standalone.id, false, ''), /Confirme a prévia/);
+    const loose = path.join(root, 'loose.png');
+    fs.writeFileSync(loose, 'loose');
+    assert.throws(() => apply(list(loose)[0].id, false, ''), /Recurso de jogo inválido/);
+    console.log('pass=17 fail=0');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

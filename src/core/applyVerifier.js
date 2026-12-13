@@ -120,6 +120,7 @@ async function verifyApplied({
     missing: 0,
     stillOriginal: 0,
     missingSample: [],
+    missingIds: [],
     reextractFailed: null,
     evidenceHash: null,
     verificationPercent: 0,
@@ -193,6 +194,9 @@ async function verifyApplied({
       : consume(wantedKey);
     if (!translatedPresent) {
       report.missing++;
+      // Ids only (file and position), so a report can name the text without
+      // carrying the game's words.
+      if (report.missingIds.length < 20) report.missingIds.push(t.id);
       if (report.missingSample.length < 20) {
         report.missingSample.push({
           original: String(visibleText(t)).slice(0, 80),
@@ -209,6 +213,7 @@ async function verifyApplied({
     //    Se estiver, o arquivo não foi reescrito neste ponto.
     if (!isIdentity && !location && (diskCorpus.get(originalKey)||0)>(untouched.get(originalKey)||0) && consume(originalKey)) {
       report.stillOriginal++;
+      if (report.missingIds.length < 20) report.missingIds.push(t.id);
       if (report.missingSample.length < 20) {
         report.missingSample.push({
           original: String(visibleText(t)).slice(0, 80),

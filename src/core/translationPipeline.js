@@ -349,6 +349,10 @@ class TranslationPipeline {
     };
 
     let cacheHits = 0;
+    // Ids served from the cache: a later cut (QA, coverage) of one of them must
+    // also leave cacheHits, or translatedNow = size - cacheHits goes negative.
+    const cacheHitIds = new Set();
+    const dropTranslation = id => { if (translations.delete(id) && cacheHitIds.delete(id)) cacheHits--; };
     let glossaryHits = 0;
     const pendingTexts = [];
 
@@ -443,6 +447,7 @@ class TranslationPipeline {
       if (isActuallyTranslated) {
         translations.set(t.id, cached);
         cacheHits++;
+        cacheHitIds.add(t.id);
         if (glossaryMatch) glossaryHits++;
       } else {
         pendingTexts.push(t);
@@ -565,7 +570,12 @@ class TranslationPipeline {
         if (rejected.length) {
           const issues = [...new Set(rejected.flatMap(item => item.issues || []))];
           const message = `Quality checks rejected ${rejected.length} of ${pendingTexts.length} provider responses${issues.length ? ' (' + issues.join(', ') + ')' : ''}.`;
-          const canLeavePending = rejected.every(item => item.issues?.length &&
+          // Audit 2026-12-09: with explicit partial consent every rejected
+          // response stays pending in the source language (it is deleted
+          // below, never written), so 39 MISSING_SENTENCE lines no longer
+          // throw away 3984 approved ones. Without consent the strict check
+          // before apply still refuses any pending text.
+          const canLeavePending = options.allowPartial === true || rejected.every(item => item.issues?.length &&
             item.issues.every(issue => issue.startsWith('REPEATED_') || issue === 'MISSING_PROTECTED_TOKEN'));
           for (const item of rejected) {
             newTranslations.delete(item.id);
@@ -789,7 +799,7 @@ class TranslationPipeline {
     if (global.log) global.log(qaReasons.size ? 'warn' : 'info', '[Pipeline QA] Status: ' + qaErrorsCount + ' erros, ' + qaWarningsCount + ' alertas.' + qaDetail);
 
     const rejectedIds = new Set([...qualityFailures, ...structuralFailures].map(item => item.id));
-    for (const id of rejectedIds) translations.delete(id);
+    for (const id of rejectedIds) dropTranslation(id);
     if (rejectedIds.size && translations.size) {
       if (global.log) global.log('warn', `[Pipeline QA] ${rejectedIds.size} invalid responses excluded; original text will be preserved for these entries.`);
       const audited = await guarantor.auditAndRecover(texts, translations,
@@ -811,6 +821,14 @@ class TranslationPipeline {
       return { success:false, status:'FAILED_QA', error:'Translation failed structural quality checks. No game files were modified.',
         qaErrorsCount, details: structuralFailures, appliedCount:0 };
     }
+
+    // Audit 2026-12-09: a response the coverage audit counts as untranslated
+    // (still in the source script, e.g. a kana fragment left behind) is
+    // pending, so it is not written either; writing it made appliedCount
+    // exceed coveredTexts and the certificate refused the whole job.
+    const notTranslated = (coverageReport.uncoveredIds || []).filter(id => translations.has(id));
+    for (const id of notTranslated) dropTranslation(id);
+    if (notTranslated.length && global.log) global.log('warn', `[Pipeline] ${notTranslated.length} resposta(s) ainda no idioma de origem ficam pendentes; o texto original é mantido.`);
 
     const remainingBeforeApply = coverageReport.remainingUncovered || 0;
     if (options.allowPartial !== true && remainingBeforeApply > 0) {
@@ -1173,7 +1191,10 @@ class TranslationPipeline {
           missing: verificationReport ? verificationReport.missing : 0,
           evidenceHash: verificationReport ? verificationReport.evidenceHash : null,
           detail: verificationReport ? verificationReport.reason : null,
+          stillOriginal: verificationReport ? (verificationReport.stillOriginal || 0) : 0,
+          missingIds: verificationReport ? (verificationReport.missingIds || []) : [],
         },
+        allowPartial: options.allowPartial === true,
         runtimeStatus: runtimeStatusForCertificate,
         runtimeRequired,
       });

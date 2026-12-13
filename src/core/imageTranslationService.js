@@ -55,12 +55,17 @@ function gameCandidates(folder) {
 
 function candidates(input, game) {
   const target = fs.realpathSync(input);
-  if (plain(target)) return [{ file: target, reason: 'Imagem selecionada' }];
+  // A picture inside a game keeps its game, so it can be applied and, when
+  // encrypted, read with the game's key.
+  const owner = file => { const found = gameRootOf(file); return found ? { game: found } : {}; };
+  if (plain(target)) return [{ file: target, reason: 'Imagem selecionada', ...owner(target) }];
   if (!game) {
     const files = [];
     walk(target, 3, (dir, entries) => {
-      for (const entry of entries) if (entry.isFile() && /\.png$/i.test(entry.name)) {
-        files.push({ file: path.join(dir, entry.name), reason: 'Pasta selecionada' });
+      for (const entry of entries) if (entry.isFile() && /\.(?:png|png_|rpgmvp)$/i.test(entry.name)) {
+        const file = path.join(dir, entry.name);
+        if (!/\.png$/i.test(entry.name) && !gameRootOf(file)) continue;
+        files.push({ file, reason: 'Pasta selecionada', ...owner(file) });
       }
     });
     return files;
@@ -80,16 +85,26 @@ function candidates(input, game) {
   for (const kind of ['parallaxes', 'titles1', 'titles2', 'pictures', 'system']) {
     const dir = path.join(base, 'img', kind);
     if (!fs.existsSync(dir) || fs.realpathSync(dir) !== dir) continue;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort(sort)) {
-      if (!entry.isFile() || !/\.(?:png|png_|rpgmvp|webp|jpg)$/i.test(entry.name)) continue;
-      const stem = path.parse(entry.name).name;
+    // Games group pictures in sub-folders (img/pictures/UI/...) and load them
+    // as "UI/name": those count too, two levels deep.
+    const entries = [];
+    const visit = (folder, prefix, depth) => {
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true }).sort(sort)) {
+        if (entry.isDirectory() && depth < 2) visit(path.join(folder, entry.name), prefix + entry.name + '/', depth + 1);
+        else if (entry.isFile()) entries.push({ name: entry.name, folder, stem: prefix + path.parse(entry.name).name });
+      }
+    };
+    visit(dir, '', 0);
+    for (const entry of entries) {
+      if (!/\.(?:png|png_|rpgmvp|webp|jpg)$/i.test(entry.name)) continue;
+      const stem = entry.stem;
       const quoted = JSON.stringify(stem);
       const staticSources = references.filter(({ content }) => content.includes(quoted) ||
         content.includes(JSON.stringify(quoted).slice(1, -1))).map(({ file }) => file);
       const loads = observations.events.filter(event => event.folder === kind && event.value === stem);
       const drawing = observations.events.filter(event => event.kind === 'bitmap-text' &&
         loads.some(load => event.scene === load.scene)).slice(0, 20);
-      files.push({ file: path.join(dir, entry.name), game: target, staticSources, loads, drawing,
+      files.push({ file: path.join(entry.folder, entry.name), game: target, staticSources, loads, drawing,
         traceHash: loads.length ? observations.sha256 : null,
         reason: loads.length ? 'Carga registrada em execução' : staticSources.length ? 'Referência estática' : 'Categoria gráfica de interface',
         priority: loads.length ? -1 : staticSources.length ? (kind === 'parallaxes' ? 0 : 1) : 2 });
@@ -136,6 +151,74 @@ function save(item) {
   finally { if (plain(pending)) fs.unlinkSync(pending); }
   return item;
 }
+// Audit 2026-12-13 (owner approved): RPG Maker MV/MZ keep pictures as
+// .png_/.rpgmvp: a 16-byte header, then the PNG with its first 16 bytes XORed
+// with the key the game itself stores in System.json. OCR and preview work on
+// a decrypted copy in the cache; apply writes the result encrypted again with
+// the same header and key, so the game reads it as before.
+const ENCRYPTED = /\.(?:png_|rpgmvp)$/i;
+const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
+// The MV/MZ game a picture belongs to, found from the file itself, so an
+// image opened by folder or by file (not from the library) still works.
+function gameRootOf(file) {
+  let dir = path.dirname(file);
+  for (let level = 0; level < 7; level++) {
+    for (const base of [dir, path.join(dir, 'www')]) {
+      if (plain(path.join(base, 'data', 'System.json')) &&
+          (plain(path.join(base, 'js', 'rmmz_core.js')) || plain(path.join(base, 'js', 'rpg_core.js')))) return dir;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+function gameKey(row) {
+  const game = row.game || gameRootOf(row.file);
+  if (!game) return null;
+  for (const dir of [path.join(game, 'www', 'data'), path.join(game, 'data')]) {
+    const file = path.join(dir, 'System.json');
+    if (!plain(file)) continue;
+    try {
+      const system = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+      if (system.hasEncryptedImages && /^[0-9a-f]{32}$/i.test(system.encryptionKey || '')) return Buffer.from(system.encryptionKey, 'hex');
+    } catch { /* unreadable System.json: no key */ }
+    return null;
+  }
+  return null;
+}
+function xorHead(bytes, key) {
+  const out = Buffer.from(bytes);
+  for (let i = 0; i < 16; i++) out[i] ^= key[i];
+  return out;
+}
+function decrypt(bytes, key) {
+  if (bytes.length <= 32) throw new Error('Imagem criptografada inválida.');
+  const png = xorHead(bytes.subarray(16), key);
+  if (!png.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error('Chave de criptografia do jogo não corresponde à imagem.');
+  return png;
+}
+function encrypt(png, header, key) { return Buffer.concat([header.subarray(0, 16), xorHead(png, key)]); }
+// The PNG of a row: the file itself or a decrypted copy in the cache.
+function pngBytes(row, bytes = source(row)) {
+  if (!ENCRYPTED.test(row.file)) return bytes;
+  const key = gameKey(row);
+  if (!key) throw new Error('Chave de criptografia do jogo indisponível.');
+  return decrypt(bytes, key);
+}
+function working(row) {
+  if (!ENCRYPTED.test(row.file)) return row.file;
+  const bytes = source(row);
+  const file = path.join(cacheDir(), row.id + '-' + hash(bytes) + '.source.png');
+  if (!plain(file)) {
+    fs.mkdirSync(cacheDir(), { recursive: true });
+    const pending = file + '.' + crypto.randomUUID();
+    fs.writeFileSync(pending, pngBytes(row, bytes), { flag: 'wx' });
+    fs.renameSync(pending, file);
+  }
+  return file;
+}
+
 function source(row) {
   if (!plain(row.file) || fs.realpathSync(row.file) !== row.file || fs.statSync(row.file).size > 12e6) {
     throw new Error('Imagem indisponível, vinculada ou acima do limite.');
@@ -147,9 +230,10 @@ function list(input, game = false) {
   return candidates(input, game).slice(0, 1000).flatMap(row => {
     const id = hash(row.file);
     const previous = plain(manifest(id)) ? read(id) : null;
-    if (!/\.png$/i.test(row.file)) return [{ ...row, id, state: 'UNSUPPORTED' }];
+    if (!/\.png$/i.test(row.file) && !(ENCRYPTED.test(row.file) && gameKey(row))) return [{ ...row, id, state: 'UNSUPPORTED' }];
     try {
       const sha256 = hash(source(row));
+      if (ENCRYPTED.test(row.file)) pngBytes(row);
       if (seen.has(sha256)) return [{ ...row, id, sha256, state: 'DUPLICATE' }];
       seen.add(sha256);
       if (previous && (previous.sha256 === sha256 || previous.appliedHash === sha256)) {
@@ -188,6 +272,14 @@ async function modelDirectory() {
     { windowsHide: true, timeout: 8000, encoding: 'utf8' })).stdout.trim();
 }
 
+// Text without CJK or Hangul (a name or label already in Latin letters) that
+// came back untranslated stays as it is in the image: it is ignored instead of
+// holding back the whole picture.
+const SOURCE_SCRIPT = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/u;
+function settle(region) {
+  if (!region.translation && !SOURCE_SCRIPT.test(region.original)) region.ignore = true;
+  return region;
+}
 function textKey(text) { return text.normalize('NFC').replace(/\s+/gu, ' ').trim(); }
 function structuredTexts(game) {
   const index = new Map();
@@ -231,7 +323,7 @@ async function analyze(id, options = {}) {
   let plan;
   try {
     const models = await modelDirectory();
-    const args = [row.file, models];
+    const args = [working(row), models];
     if (options.boxes) {
       if (!Array.isArray(options.boxes) || !options.boxes.length || options.boxes.length > 80 ||
           !options.boxes.every(box => Array.isArray(box) && box.length === 4 && box.every(Number.isSafeInteger))) {
@@ -250,7 +342,7 @@ async function analyze(id, options = {}) {
       try {
         const items = row.regions.map((region, i) => ({ id: String(i), original: region.original }));
         const translated = await translateRegions(items, options.sl || 'auto');
-        row.regions.forEach((region, i) => { region.translation = translated.get(String(i)) || ''; });
+        row.regions.forEach((region, i) => { region.translation = translated.get(String(i)) || ''; settle(region); });
       } catch { row.warning += ' Serviço de tradução indisponível ou sem resultado aprovado.'; }
     }
   } catch (error) {
@@ -277,9 +369,11 @@ async function preview(id, regions) {
   const suffix = crypto.randomUUID();
   const plan = path.join(cacheDir(), suffix + '.json');
   const output = path.join(cacheDir(), suffix + '.png');
-  fs.writeFileSync(plan, JSON.stringify({ sha256: row.sha256, regions: selected }), { flag: 'wx' });
+  // The generator checks the hash of the file it opens: the decrypted copy for encrypted pictures.
+  const input = working(row);
+  fs.writeFileSync(plan, JSON.stringify({ sha256: input === row.file ? row.sha256 : hash(fs.readFileSync(input)), regions: selected }), { flag: 'wx' });
   try {
-    await python('visual_localization.py', [row.file, plan, font, output, '--diagnostics']);
+    await python('visual_localization.py', [input, plan, font, output, '--diagnostics']);
     if (hash(source(row)) !== row.sha256) throw new Error('A imagem mudou durante a prévia.');
     return save({ ...row, regions, preview: suffix, previewHash: hash(fs.readFileSync(output)),
       hasCleanPreview: fs.existsSync(path.join(cacheDir(), suffix + '.clean.png')),
@@ -314,7 +408,7 @@ function image(id, translated) {
   const row = read(id);
   const bytes = translated ? artifact(row) : row.appliedHash ? backup(row) : source(row);
   if (!translated && hash(bytes) !== row.sha256) throw new Error('Imagem alterada. Atualize a lista.');
-  return 'data:image/png;base64,' + bytes.toString('base64');
+  return 'data:image/png;base64,' + (translated ? bytes : pngBytes(row, bytes)).toString('base64');
 }
 function previousImage(id) {
   const row = read(id);
@@ -324,9 +418,9 @@ function previousImage(id) {
 function importPrevious(id, file) {
   const row = read(id);
   if (!plain(file) || fs.statSync(file).size > 12e6) throw new Error('PNG de comparação inválido.');
-  const bytes = fs.readFileSync(file), original = source(row);
-  const png = Buffer.from('89504e470d0a1a0a', 'hex');
-  if (hash(original) !== row.sha256 || bytes.length < 33 || !bytes.subarray(0, 8).equals(png) ||
+  const bytes = fs.readFileSync(file), disk = source(row), original = pngBytes(row, disk);
+  const png = PNG_SIGNATURE;
+  if (hash(disk) !== row.sha256 || bytes.length < 33 || !bytes.subarray(0, 8).equals(png) ||
       !bytes.subarray(16, 24).equals(original.subarray(16, 24))) throw new Error('Use um PNG com as dimensões da origem atual.');
   const previousPreview = crypto.randomUUID();
   fs.writeFileSync(path.join(cacheDir(), previousPreview + '.png'), bytes, { flag: 'wx' });
@@ -354,9 +448,12 @@ function apply(id, restore, approvedHash, locked = false) {
   let pending;
   try {
     const original = source(row);
-    if (hash(original) !== (restore ? row.previewHash : row.sha256)) throw new Error('Imagem alterada desde a revisão.');
+    if (hash(original) !== (restore ? row.appliedHash || row.previewHash : row.sha256)) throw new Error('Imagem alterada desde a revisão.');
     if (!restore && approvedHash !== row.previewHash) throw new Error('Confirme a prévia atual.');
-    const bytes = restore ? backup(row) : artifact(row);
+    // An encrypted picture goes back encrypted, with its own header and the game's key.
+    const bytes = restore ? backup(row) : ENCRYPTED.test(row.file)
+      ? encrypt(artifact(row), original, gameKey(row) || (() => { throw new Error('Chave de criptografia do jogo indisponível.'); })())
+      : artifact(row);
     if (!restore) {
       const file = path.join(cacheDir(), row.id + '-' + row.sha256 + '.backup');
       if (!plain(file)) fs.writeFileSync(file, original, { flag: 'wx' });
@@ -366,7 +463,7 @@ function apply(id, restore, approvedHash, locked = false) {
     fs.writeFileSync(pending, bytes, { flag: 'wx' });
     fs.renameSync(pending, row.file);
     if (hash(source(row)) !== hash(bytes)) throw new Error('Falha na verificação do recurso gravado.');
-    return save({ ...row, state: restore ? 'RESTORED' : 'APPLIED', appliedHash: restore ? null : row.previewHash,
+    return save({ ...row, state: restore ? 'RESTORED' : 'APPLIED', appliedHash: restore ? null : hash(bytes),
       approvedHash: row.previewHash });
   } finally { if (pending && plain(pending)) fs.unlinkSync(pending); release(); }
 }
@@ -413,7 +510,8 @@ async function runQueue(input, game, options = {}) {
   for (let index = 0; models && index < pending.length && !stopped(); index += 12) {
     const batch = pending.slice(index, index + 12);
     const request = path.join(cacheDir(), crypto.randomUUID() + '.batch.json');
-    fs.writeFileSync(request, JSON.stringify(batch.map(row => row.file)), { flag: 'wx' });
+    const files = batch.map(row => { try { return working(row); } catch { return row.file; } });
+    fs.writeFileSync(request, JSON.stringify(files), { flag: 'wx' });
     let results;
     try { results = JSON.parse((await python('visual_ocr.py', [request, models, '--batch'])).stdout); }
     catch { results = batch.map(() => ({ error: 'Worker OCR indisponível ou excedeu o tempo do lote.' })); }
@@ -433,9 +531,10 @@ async function runQueue(input, game, options = {}) {
         const items = eligible.flatMap(row => row.regions.map((region, n) => ({ id: row.id + ':' + n, original: region.original })));
         const translated = await translateRegions(items, 'auto');
         for (const row of eligible) {
-          row.regions.forEach((region, n) => { region.translation = translated.get(row.id + ':' + n) || ''; });
+          row.regions.forEach((region, n) => { region.translation = translated.get(row.id + ':' + n) || ''; settle(region); });
           save(row);
-          if (row.regions.every(region => region.translation && region.confidence >= .85 && !region.preferStructuredReview)) {
+          if (row.regions.some(region => !region.ignore) && row.regions.every(region => region.ignore ||
+              (region.translation && region.confidence >= .85 && !region.preferStructuredReview))) {
             try { Object.assign(row, await preview(row.id, row.regions)); }
             catch (error) { row.warning = error.message; save(row); }
           }

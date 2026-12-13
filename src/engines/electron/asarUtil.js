@@ -35,7 +35,7 @@ class AsarUtil {
           const relative = path.join(parent, name);
           if (info.files) { walk(info.files, relative); continue; }
           if (extensions && !extensions.includes(path.extname(name).toLowerCase())) continue;
-          if (info.link || info.unpacked || (!extensions && info.integrity)) throw new Error("ASAR: links, arquivos externos ou integridade assinada requerem um perfil específico");
+          if (info.link || info.unpacked) throw new Error("ASAR: links e arquivos externos (app.asar.unpacked) requerem um perfil específico");
           const size = info.size;
           const offset = Number(info.offset);
           if (!Number.isSafeInteger(size) || size < 0 || !Number.isSafeInteger(offset) || offset < 0 || size > archiveSize - dataOffset - offset) throw new Error("ASAR: arquivo fora dos limites do pacote");
@@ -53,4 +53,47 @@ class AsarUtil {
     } finally { fs.closeSync(fd); }
   }
 }
+/** True when any file entry of the archive carries a per-file SHA-256 (electron-builder / @electron/asar ≥ 3). */
+AsarUtil.hasFileIntegrity = function hasFileIntegrity(file) {
+  const { filesTree } = AsarUtil.readHeader(file);
+  let found = false;
+  const walk = tree => { for (const info of Object.values(tree)) { if (found) return; if (info.files) walk(info.files); else if (info.integrity) found = true; } };
+  walk(filesTree);
+  return found;
+};
+
+/** Relative paths of every file in the archive (for asset-name protection). */
+AsarUtil.listFiles = function listFiles(file) {
+  const { filesTree } = AsarUtil.readHeader(file);
+  const out = [];
+  const walk = (tree, parent) => { for (const [name, info] of Object.entries(tree)) { const rel = parent ? parent + "/" + name : name; if (info.files) walk(info.files, rel); else out.push(rel); } };
+  walk(filesTree, "");
+  return out;
+};
+
+/**
+ * Reads the Electron fuse wire of the executables in the game folder.
+ * Returns { found, asarIntegrityValidation, onlyLoadAppFromAsar, exe }.
+ * Fuse v1 order: RunAsNode, CookieEncryption, NodeOptions, NodeCliInspect,
+ * EmbeddedAsarIntegrityValidation, OnlyLoadAppFromAsar, … ('1' = on).
+ */
+AsarUtil.readFuses = function readFuses(gameDir) {
+  const SENTINEL = Buffer.from("dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX");
+  let entries = [];
+  try { entries = fs.readdirSync(gameDir).filter(name => /\.exe$/i.test(name) || !path.extname(name)); } catch (_) { entries = []; }
+  for (const name of entries) {
+    const full = path.join(gameDir, name);
+    let stat;
+    try { stat = fs.statSync(full); } catch (_) { continue; }
+    if (!stat.isFile() || stat.size < 1024 * 1024) continue;
+    const bytes = fs.readFileSync(full);
+    const at = bytes.indexOf(SENTINEL);
+    if (at < 0) continue;
+    const count = bytes[at + SENTINEL.length + 1];
+    const wire = bytes.slice(at + SENTINEL.length + 2, at + SENTINEL.length + 2 + count).toString("latin1");
+    return { found: true, exe: name, wire, asarIntegrityValidation: wire[4] === "1", onlyLoadAppFromAsar: wire[5] === "1" };
+  }
+  return { found: false, asarIntegrityValidation: false, onlyLoadAppFromAsar: false };
+};
+
 module.exports = AsarUtil;

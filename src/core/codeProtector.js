@@ -37,8 +37,17 @@ class CodeProtector {
         { type: "PYTHON_FORMAT", regex: /%\([a-zA-Z0-9_]+\)[a-zA-Z]/g }
       ],
       rpgmaker: [
-        { type: "RPGM_ESC", regex: /\\[a-zA-Z]+(?:\[[^\]]+\])?|\\\./g },
-        { type: "RPGM_VAR", regex: /\\[VvNnPpGgCcIi]<\d+>|\\[VvNnPpGgCcIi]\[\d+\]/g }
+        // Audit 2026-12-13: plugin codes may put a number before the argument
+        // (\F1[picture], \F2[picture] for standing pictures). Only "\F" was
+        // protected and "1[picture_name]" reached the services as text; a line
+        // starting with several of them came back untranslated from Bing.
+        { type: "RPGM_ESC", regex: /\\[a-zA-Z]+(?:\d*\[[^\]]+\])?|\\\./g },
+        { type: "RPGM_VAR", regex: /\\[VvNnPpGgCcIi]<\d+>|\\[VvNnPpGgCcIi]\[\d+\]/g },
+        // Audit 2026-12-10: MV/MZ symbol codes (\{ bigger text, \} smaller,
+        // \! wait for a key, \| wait 1 s, \^ no wait, \> \< instant text,
+        // \$ gold window) went to the services unprotected. On eureca2 184 of
+        // them were lost; the game would show "{" or "!" as text.
+        { type: "RPGM_SYMBOL", regex: /\\[{}!|^<>$]/g }
       ],
       unity: [
         { type: "RICH_TAG", regex: /<\/?[a-zA-Z0-9_#=,.:;% -]+>/g },

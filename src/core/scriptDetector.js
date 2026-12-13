@@ -255,8 +255,17 @@ function isTranslated(original, translation, opts = {}) {
   const targetLang = (opts.targetLang || 'pt').toLowerCase();
   const targetIsLatin = /^pt|^en|^es|^fr|^de|^it|^nl|^pl|^tr|^id|^vi|^sv|^da|^no|^fi/.test(targetLang);
 
-  const orig = String(original == null ? '' : original);
-  const tr = typeof translation === 'string' ? translation : '';
+  // Audit 2026-12-13: placeholders keep the source script on purpose
+  // ("{<name>}'s Room", protected tokens, [tags], <tags>). A Godot game wrote
+  // character names in Japanese inside English lines; 1395 correct
+  // translations were refused as "still Japanese". Scripts are judged on the
+  // text outside them, when any is left.
+  const visible = value => {
+    const rest = value.replace(/\{[^{}\n]*\}|\u27e6[^\u27e7]*\u27e7|\[[^\[\]\n]*\]|<[^<>\n]*>/g, ' ');
+    return /\p{L}/u.test(rest) ? rest : value;
+  };
+  const orig = visible(String(original == null ? '' : original));
+  const tr = typeof translation === 'string' ? visible(translation) : '';
 
   const originalScript = dominantScript(orig);
 

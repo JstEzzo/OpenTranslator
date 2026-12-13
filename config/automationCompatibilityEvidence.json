@@ -134,6 +134,25 @@
       ],
       "scope": "Two loose CSV layouts, target-column verification, preserved neighboring locales and byte-exact recovery",
       "evidence": "tests/unit/compatibilityRepair.test.js"
+    },
+    {
+      "platform": "win32",
+      "conditions": [
+        "app.asar without app.asar.unpacked",
+        "EmbeddedAsarIntegrityValidation fuse off",
+        "Display text with non-ASCII letters"
+      ],
+      "evidence": "tests/unit/electronWebBundle.test.js",
+      "resource": "Bundled JS inside app.asar: JSON.parse payloads, string and template literals, per-file integrity",
+      "id": "electron-asar-web-bundle-json-parse",
+      "engine": "electron",
+      "scope": "Synthetic bundle and asar: extraction, consistent rewrite of keys and comparisons, integrity rehash, fuse refusal and byte-exact rollback",
+      "fixtureEngineVersion": "Electron 33 / Vite 6 bundle",
+      "states": [
+        "EXTRACTABLE",
+        "APPLICABLE",
+        "DISK_VERIFIED"
+      ]
     }
   ]
 }

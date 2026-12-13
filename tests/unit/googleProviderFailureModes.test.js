@@ -100,19 +100,26 @@ async function test(name, fn) {
 
   await test('a disabled provider fallback is reported as NONE, and no other provider is contacted', async () => {
     const many = {};
-    for (let i = 0; i < 40; i++) many['line' + i] = `Villager number ${i} talks about the harvest festival.`;
+    for (let i = 0; i < 140; i++) many['line' + i] = `Villager number ${i} talks about the harvest festival.`;
     let n = 0;
     const r = await run('mid-job-429', many, (parts, q) => (++n === 1 ? translated(parts, q)
-      : { status: 429, headers: { 'retry-after': '30' }, body: 'Too Many Requests' }), ui);
+      : { status: 429, headers: { 'retry-after': '1' }, body: 'Too Many Requests' }), ui);
     assert.strictEqual(r.other, 0);
     assert.strictEqual(r.result.certificate?.fallbackStatus ?? r.result.certificate?.provider?.fallbackStatus, 'NONE');
     assert.match(r.result.error, /fallback: NONE/);
     // Control: the validated part is applied and the rest stays pending.
     assert.strictEqual(r.result.status, 'INCOMPLETE_RATE_LIMITED');
-    assert.strictEqual(r.result.appliedCount, 32); assert.strictEqual(r.result.pending, 8);
+    const first = require('../../src/translation/googleBatchPlanner').take(Object.values(many).map(text => [text]));
+    assert.ok(first < 140, 'one request cannot hold every line');
+    assert.strictEqual(r.result.appliedCount, first); assert.strictEqual(r.result.pending, 140 - first);
   });
 
   await test('control: HTTP 429 still stops after one request without writing', async () => {
+    // At the smallest request size a 429 cannot shrink the request any more:
+    // the job stops at once. (This case used to inherit that size from the
+    // previous case by accident.)
+    const adaptive = require('../../src/translation/googleAdaptiveBatch');
+    adaptive.shared.limits = { ...adaptive.FLOOR };
     const r = await run('rate-limit', lines('429'), () => ({ status: 429, headers: { 'retry-after': '30' }, body: 'Too Many Requests' }), strict);
     assert.strictEqual(r.google, 1); assert.strictEqual(r.applyCalls, 0); assert.ok(r.unchanged);
     assert.strictEqual(r.result.status, 'INCOMPLETE_RATE_LIMITED');

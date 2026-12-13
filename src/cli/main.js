@@ -13,7 +13,8 @@ const options = {
   offline: 'boolean', strict: 'boolean', 'allow-partial': 'boolean', 'allow-generic': 'boolean', json: 'boolean',
   output: 'string', resume: 'string', 'runtime-check': 'boolean', diagnostics: 'boolean',
   session: 'string', store: 'string', job: 'string', 'local-config': 'string', glossary: 'string', help: 'boolean',
-  pid: 'string', executable: 'string', 'started-utc': 'string', 'evidence-dir': 'string', standalone: 'boolean'
+  pid: 'string', executable: 'string', 'started-utc': 'string', 'evidence-dir': 'string', standalone: 'boolean',
+  action: 'string', key: 'string'
 };
 const shared = ['json', 'output', 'help'];
 const localeFlags = ['source', 'target'];
@@ -24,7 +25,7 @@ const commands = {
   doctor: ['game', 'source', 'local-config', 'diagnostics'], 'dry-run': ['game', ...localeFlags],
   translate: ['game', ...translationFlags, 'standalone'], verify: ['game', 'job'],
   backups: ['game'], rollback: ['game', 'session', 'store'],
-  compatibility: [], report: ['game', 'job'],
+  compatibility: [], report: ['game', 'job'], cheats: ['game', 'action', 'key'], runtime: ['game', 'action'],
   observe: ['game', 'pid', 'executable', 'started-utc', 'evidence-dir', ...localeFlags]
 };
 const diagnosis = {
@@ -53,7 +54,11 @@ function help() {
     'Translation defaults: the app configuration (provider, source, target), else google, auto, pt-BR; strict.',
     'Offline translation was disabled.',
     '--runtime-check requires runtime evidence and keeps it unverified until observed.',
-    'Report output uses Markdown for .md and JSON otherwise.'
+    'Report output uses Markdown for .md and JSON otherwise.',
+    'cheats --action install|remove|status: in-game cheat panel for RPG Maker MV/MZ (F8, or --key) and Godot 4 (F8; F7 speed).',
+    '  translate installs it too; remove takes it out without touching the translation or saves.',
+    'runtime --action install|remove|status: Godot games with an encrypted pack. The layer records the text the',
+    '  running game shows; translate then translates it and the game shows it at once. remove restores the game.'
   ].join('\n');
 }
 
@@ -312,6 +317,37 @@ async function dispatch(command, args) {
     return summary;
   }
   if (command === 'backups') return service.listRecoveryBackups(game);
+  if (command === 'runtime') {
+    // Godot games with an encrypted pack: the runtime layer records and
+    // translates the text the game shows (see godotRuntimeLayer.js).
+    const Runtime = require('../engines/godot/godotRuntimeLayer');
+    const action = args.action || 'status';
+    if (!['install', 'remove', 'status'].includes(action)) throw usage('--action must be install, remove or status.');
+    if (action === 'status') return { ok: true, ...Runtime.status(game) };
+    const active = runningProcesses(game);
+    if (active.running.length) return { ok: false, status: 'GAME_RUNNING', pids: active.running };
+    return { ok: true, ...(action === 'remove' ? Runtime.uninstall(game) : Runtime.install(game)) };
+  }
+  if (command === 'cheats') {
+    const action = args.action || 'status';
+    if (!['install', 'remove', 'status'].includes(action)) throw usage('--action must be install, remove or status.');
+    const rpgMaker = ['js', path.join('www', 'js')].some(dir => fs.existsSync(path.join(game, dir, 'plugins.js')));
+    if (!rpgMaker && require('../engines/godot/embeddedPck').listPacks(game).length) {
+      // Godot 4: a panel loaded through override.cfg (F8; F7 speed).
+      const Godot = require('../engines/godot/installCheats');
+      if (action === 'status') return { ok: true, engine: 'godot', ...Godot.status(game) };
+      const running = runningProcesses(game);
+      if (running.running.length) return { ok: false, status: 'GAME_RUNNING', pids: running.running };
+      return { ok: true, engine: 'godot', ...(action === 'remove' ? Godot.uninstall(game) : Godot.install(game)) };
+    }
+    const Cheats = require('../engines/rpgmaker/installCheats');
+    if (action === 'status') return { ok: true, ...Cheats.status(game) };
+    const active = runningProcesses(game);
+    if (active.running.length) return { ok: false, status: 'GAME_RUNNING', pids: active.running };
+    if (action === 'remove') return { ok: true, ...Cheats.uninstall(game), ...Cheats.status(game) };
+    const installed = Cheats.install(game, null, { key: args.key });
+    return { ok: installed.installed === true, ...installed, status: Cheats.status(game) };
+  }
   if (!args.session || !args.store) throw usage('--session and --store are required for rollback.');
   const active = runningProcesses(game);
   if (active.running.length) return { ok: false, status: 'GAME_RUNNING', pids: active.running };

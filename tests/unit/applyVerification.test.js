@@ -263,6 +263,22 @@ test('V7 certificado rebaixa para FAILED_APPLICATION com verificação falha', a
     'com verificação reprovada NUNCA pode ser COMPLETED');
   assert.strictEqual(cert.isSuccess, false);
   assert.strictEqual(cert.finalStatus, CERT_STATUS.FAILED_APPLICATION);
+  assert.match(cert.reason, /reprovou/, 'a report existed: the reason must not say there was none');
+});
+
+test('V7b com resultado parcial permitido, o que não voltou na releitura fica pendente, com o id', async () => {
+  // Audit 2026-12-10: 1 of 15,745 texts not found reported the whole job as a failed application.
+  const cert = TranslationCertificate.issue({
+    engine: 'mz', game: 'meu-jogo', totalDetected: 100, translatable: 100, cacheHits: 0,
+    translatedNow: 100, coveredTexts: 100, pendingCount: 0, appliedCount: 99,
+    alreadyUpToDate: false, qaErrorsCount: 0, allowPartial: true,
+    verification: { verified: false, checked: 100, present: 99, missing: 1, missingIds: ['Map001.json:x'],
+      detail: '1 ausente(s) de 100 traduções esperadas.' },
+  });
+  assert.strictEqual(cert.finalStatus, CERT_STATUS.INCOMPLETE);
+  assert.strictEqual(cert.isSuccess, false, 'still not a full success');
+  assert.match(cert.reason, /99\/100 .*1 não foram encontradas.*Map001\.json:x/);
+  assert.deepStrictEqual(cert.verification.missingIds, ['Map001.json:x']);
 });
 
 test('V8 certificado SÓ é COMPLETED com verificação em disco aprovada', async () => {

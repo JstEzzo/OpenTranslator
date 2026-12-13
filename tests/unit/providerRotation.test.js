@@ -49,9 +49,9 @@ https.request = (url, options, callback) => {
       if (googleBlocked) return respond(callback, 429, '<html><title>Sorry...</title>Our systems have detected unusual traffic from your computer network.</html>', { 'content-type': 'text/html' });
       return respond(callback, 200, JSON.stringify([[[q.split(SEP).map(p => 'GG ' + p).join(SEP), q, null, null]]]));
     }
-    if (host.includes('bing')) {
+    if (host.includes('edge.microsoft.com')) {
       calls.bing++;
-      return respond(callback, 200, JSON.stringify([{ translations: [{ text: 'BG ' + form.get('text') }] }]));
+      return respond(callback, 200, JSON.stringify(JSON.parse(body).map(text => ({ translations: [{ text: 'BG ' + text }] }))));
     }
     if (host.includes('papago')) {
       calls.papago++;
@@ -143,8 +143,11 @@ let pass = 0;
   assert.strictEqual(result.size, 90, 'everything translated by the other services');
   assert.strictEqual(result.rateLimited, false);
   assert.strictEqual(calls.google, 1, 'Google is not asked again while it shows the CAPTCHA');
-  assert(calls.bing > 0 && calls.papago > 0, 'Bing and Papago share the work');
-  assert(result.providerCounts.bing > 0 && result.providerCounts.papago > 0 && result.providerCounts.google === 0);
+  // Bing (Microsoft Edge) takes 200 texts a request, so it may finish all 90
+  // before Papago's first answer.
+  assert(calls.bing > 0, 'Bing does the work');
+  assert(result.providerCounts.bing > 0 && result.providerCounts.google === 0);
+  assert.strictEqual(result.providerCounts.bing + result.providerCounts.papago, 90);
   assert([...result.values()].every(value => /^(BG|PP) Sentence \d+$/.test(value)));
   pass++;
 
@@ -169,8 +172,34 @@ let pass = 0;
       return answer(list, provider);
     }, { providers: ['google', 'papago'] });
     assert.strictEqual(result.size, 64);
-    assert.ok(sizes.papago.length && sizes.papago.every(n => n <= 4), 'Papago pieces: ' + sizes.papago);
+    // Google now takes several groups per request (up to 100 texts), so it may
+    // leave Papago nothing at all.
+    assert.ok(sizes.papago.every(n => n <= require('../../src/translation/providerRotation').PROVIDER_GROUP_SIZE.papago && n <= require('../../src/translation/providerRotation').GROUP_SIZE), 'Papago pieces: ' + sizes.papago);
     assert.ok(result.providerCounts.google > result.providerCounts.papago, JSON.stringify(result.providerCounts));
+    pass++;
+  }
+
+  // Audit 2026-12-10: a service that takes more texts per request than one
+  // group gets several groups at once, never ones another service already
+  // tried, and never more than its size.
+  {
+    const sizes = [];
+    const tried = rows(30, 'Tried ');
+    const result = await translateRotating(rows(250, 'Many '), async (list, provider) => {
+      sizes.push(list.length);
+      return answer(list, provider);
+    }, { providers: ['bing'], providerGroupSizes: { bing: 200 } });
+    assert.strictEqual(result.size, 250);
+    assert.ok(sizes.length === 2 && sizes.every(n => n <= 200), 'two requests instead of nine: ' + sizes);
+    pass++;
+    const seen = [];
+    await translateRotating(tried, async (list, provider) => {
+      seen.push(provider + ':' + list.length);
+      // Google leaves the first half unchanged; Bing then gets only those.
+      if (provider === 'google') return new Map(list.slice(15).map(row => [row.id, 'G ' + row.clean]));
+      return answer(list, provider);
+    }, { providers: ['google', 'bing'], providerGroupSizes: { google: 100, bing: 200 } });
+    assert.ok(seen.includes('bing:15') || seen.every(entry => !entry.startsWith('bing:') || Number(entry.split(':')[1]) <= 30), seen.join(' '));
     pass++;
   }
 
@@ -186,7 +215,7 @@ let pass = 0;
     };
     const tailLogs = [];
     const started = Date.now();
-    const cut = await translateRotating(list, slowPapago, { providers: ['google', 'papago'], tailBudgetMs: 200,
+    const cut = await translateRotating(list, slowPapago, { providers: ['google', 'papago'], tailBudgetMs: 200, providerGroupSizes: { papago: 4 },
       log: (level, message) => tailLogs.push(message) });
     const elapsed = Date.now() - started;
     assert.ok(cut.unchangedIds.length > 0, 'texts left for the second pass');

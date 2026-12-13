@@ -25,6 +25,10 @@ const CodeProtector = require('../../core/codeProtector');
 const BackupManager = require('../../core/backupManager');
 const { rollbackResult } = require('../rollbackResult');
 const GodotLocalizationProvider = require('./godotLocalizationProvider');
+const RuntimeLayer = require('./godotRuntimeLayer');
+const Cheats = require('./installCheats');
+// Written when the translation installs the cheat panel, so its rollback removes only a panel it put there.
+const CHEATS_MARK = 'installed-with-translation';
 const { PartialReport } = require('../../core/partialApply');
 const writablePackFormats = new Set([
   'godot_pck_dialogic', 'godot_pck_tsv', 'godot_pck_csv_table', 'godot_pck_scene', 'godot_pck_locale_json'
@@ -288,6 +292,24 @@ class GodotAdapter extends BaseEngineAdapter {
       }
     }
 
+    // Audit 2026-12-13: an encrypted pack is never read. Its text comes from
+    // the runtime layer instead: what the running game showed on screen.
+    if (archiveErrors.length && allTexts.length === 0 && archiveErrors.every(error => error.code === 'PCK_ENCRYPTED_DIRECTORY')) {
+      const rows = RuntimeLayer.texts(gameDir, { applied: options.verifyTargetLocale === true });
+      if (!rows.length) {
+        return { success: false, status: 'RUNTIME_CAPTURE_REQUIRED',
+          error: 'The resource pack is encrypted and is not read. Install the runtime layer (opentranslator runtime --game GAME --action install), ' +
+            'open the game and go through its screens so it records the text it shows, then translate again.',
+          errors: archiveErrors, texts: [], count: 0, universeComplete: false };
+      }
+      for (const row of rows) {
+        const { protectedText, tokens } = this.codeProtector.protect(row.original, 'godot');
+        row.protectedText = protectedText;
+        row.tokens = tokens;
+      }
+      return { success: true, texts: rows, count: rows.length, universeComplete: false,
+        coverageScope: 'Text the running game showed on screen (runtime layer); screens not yet opened are not included' };
+    }
     if (archiveErrors.length && allTexts.length === 0) {
       return { success: false, status: archiveErrors[0].code, error: archiveErrors[0].error,
         errors: archiveErrors, texts: [], count: 0, universeComplete: false };
@@ -338,10 +360,38 @@ class GodotAdapter extends BaseEngineAdapter {
   }
 
   async apply(gameDir, texts, translations, options = {}) {
-    return this.applyTranslations(gameDir, texts, translations, options);
+    const result = await this.applyTranslations(gameDir, texts, translations, options);
+    // The cheat panel comes with the translation (option cheats:false turns it off) and leaves with its rollback.
+    if (result && result.success && options.cheats !== false && options.skipBackup !== true) result.cheats = this.installCheats(gameDir);
+    return result;
+  }
+
+  installCheats(gameDir) {
+    try {
+      const before = Cheats.status(gameDir).installed;
+      const installed = Cheats.install(gameDir);
+      if (!before) fs.writeFileSync(path.join(gameDir, Cheats.FOLDER, CHEATS_MARK), 'OpenTranslator\n');
+      return installed;
+    } catch (error) {
+      global.log?.('warn', 'Cheats nao instalados: ' + error.message);
+      return { installed: false, error: error.message };
+    }
+  }
+
+  afterRestore(gameDir) {
+    this.removeCheatsOfTranslation(gameDir);
+  }
+
+  removeCheatsOfTranslation(gameDir) {
+    try {
+      if (fs.existsSync(path.join(gameDir, Cheats.FOLDER, CHEATS_MARK))) Cheats.uninstall(gameDir);
+    } catch (error) {
+      global.log?.('warn', 'Cheats nao removidos: ' + error.message);
+    }
   }
 
   async applyTranslations(gameDir, texts, translations, options = {}) {
+    if (texts.length && texts.every(text => text.format === 'godot_runtime')) return this.applyRuntime(gameDir, texts, translations, options);
     // Separa itens soltos e itens de PCK
     const looseTexts = [];
     const pckTextsByFile = new Map();
@@ -470,6 +520,28 @@ class GodotAdapter extends BaseEngineAdapter {
     };
   }
 
+  // Writes the translations for the runtime layer and makes sure the layer is
+  // installed. The pack and the executable are not touched.
+  applyRuntime(gameDir, texts, translations, options = {}) {
+    const sessionOpts = { engine: 'godot', sessionId: options.sessionId || `godot_sess_${Date.now()}`,
+      transactionId: options.transactionId || `godot_tx_${Date.now()}` };
+    const touched = [path.join(gameDir, 'override.cfg'), path.join(gameDir, RuntimeLayer.FOLDER, 'translations.json')];
+    const backupRes = this.backupManager.createBackup(gameDir, touched.filter(file => fs.existsSync(file)), sessionOpts);
+    if (!backupRes.success) return { success: false, status: 'BACKUP_FAILED', error: backupRes.error, modifiedFiles: [], count: 0 };
+    const entries = [];
+    for (const text of texts) {
+      const value = translations.get ? translations.get(text.id) : translations[text.id];
+      if (typeof value !== 'string' || !value.trim()) continue;
+      const restored = this.codeProtector.restore(value, text.tokens || []);
+      if (restored.valid === false) continue;
+      entries.push([text.sourceText || text.original, restored.restoredText]);
+    }
+    RuntimeLayer.install(gameDir);
+    const written = RuntimeLayer.writeTranslations(gameDir, entries);
+    return { success: true, sessionId: sessionOpts.sessionId, sessionDir: backupRes.sessionBackupDir,
+      modifiedFiles: [written.file, path.join(gameDir, 'override.cfg')], count: written.count };
+  }
+
   applyPackedDialogue(gameDir, texts, translations, options) {
     const name = texts[0].file;
     if (!listPacks(gameDir).includes(name)) throw new Error('Unrecognized Godot pack path');
@@ -537,6 +609,12 @@ class GodotAdapter extends BaseEngineAdapter {
   }
 
   async rollback(gameDir, options = {}) {
+    const result = await this.rollbackFiles(gameDir, options);
+    if (result && result.success !== false) this.removeCheatsOfTranslation(gameDir);
+    return result;
+  }
+
+  async rollbackFiles(gameDir, options = {}) {
     if (options.sessionId || listPacks(gameDir).some(file => /\.exe$/i.test(file))) {
       return rollbackResult(this.backupManager.restoreSessionBackup(gameDir, options), 'godot');
     }

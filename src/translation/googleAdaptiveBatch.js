@@ -9,7 +9,10 @@
 // tries a slightly bigger size, since Google's limit is not fixed. A CAPTCHA /
 // "unusual traffic" page is a block of the connection, not a size problem,
 // and is handled elsewhere (the job pauses).
-const CEILING = Object.freeze({ maxCharacters: 3000, maxBytes: 12000, maxItems: 32 });
+// Audit 2026-12-10: 32 texts per request held Google at ~6 texts/s with the
+// request spacing fixed by the gateway; more text per request is the only speed
+// left. A 429 still shrinks the size (see below).
+const CEILING = Object.freeze({ maxCharacters: 4500, maxBytes: 18000, maxItems: 100 });
 const FLOOR = Object.freeze({ maxCharacters: 250, maxBytes: 1000, maxItems: 2 });
 const GROW_AFTER = 4;      // successful requests in a row before growing
 const GROW_FACTOR = 1.5;

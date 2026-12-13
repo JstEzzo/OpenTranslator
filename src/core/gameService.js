@@ -311,6 +311,10 @@ class GameService {
         return { ok: false, success: false, error: 'The selected backup session is unavailable.' };
       }
       const result = manager.restoreSessionBackup(targetDir, { sessionId: options.sessionId });
+      // Lets the engine undo what it added outside the backup (for Godot, the cheat panel of the translation).
+      if (result.success === true && adapter && typeof adapter.afterRestore === 'function') {
+        try { await adapter.afterRestore(targetDir, options); } catch (error) { global.log?.('warn', 'afterRestore: ' + error.message); }
+      }
       return { ...result, ...recoveryFacts(result, options.backupStore), ok: result.success === true };
     }
 

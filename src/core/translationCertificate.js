@@ -319,9 +319,23 @@ class TranslationCertificate {
         reason = `Inconsistência de aplicação: ${coveredTexts} textos disponíveis, `
           + 'mas 0 foram gravados nos arquivos do jogo.';
       }
+    } else if (verificationStatus !== 'VERIFIED' && !alreadyUpToDate && params.allowPartial === true
+      && num(verification.checked) > 0 && num(verification.present) > 0) {
+      // Audit 2026-12-10: on eureca2 one text of 15,745 was not found when the
+      // disk was read back, and the whole job was reported as a failed
+      // application. With partial results allowed, what was read back is
+      // applied and verified; the texts not found are pending, by name.
+      finalStatus = CERT_STATUS.INCOMPLETE;
+      const notFound = num(verification.missing) + num(verification.stillOriginal);
+      reason = `${num(verification.present)}/${num(verification.checked)} traduções conferidas no disco; `
+        + `${notFound} não foram encontradas na releitura e ficam pendentes`
+        + (Array.isArray(verification.missingIds) && verification.missingIds.length
+          ? ` (${verification.missingIds.slice(0, 5).join(', ')})` : '') + '.';
     } else if (verificationStatus !== 'VERIFIED' && !alreadyUpToDate) {
       finalStatus = CERT_STATUS.FAILED_APPLICATION;
-      reason = 'A aplicação não foi verificada: nenhum relatório de verificação foi produzido.';
+      reason = num(verification.checked) > 0
+        ? `A verificação em disco reprovou a aplicação: ${verification.detail || 'traduções ausentes na releitura.'}`
+        : 'A aplicação não foi verificada: nenhum relatório de verificação foi produzido.';
     } else if (runtimeRequired && !runtimeVerified) {
       finalStatus = CERT_STATUS.INCOMPLETE;
       reason = `Runtime exigido mas não confirmado (status: ${runtimeStatus}).`;
@@ -474,6 +488,7 @@ class TranslationCertificate {
         missing: num(verification.missing),
         evidenceHash: verification.evidenceHash || null,
         detail: verification.detail || null,
+        missingIds: Array.isArray(verification.missingIds) ? verification.missingIds.slice(0, 20) : [],
       },
 
       metrics: {

@@ -13,6 +13,8 @@ const { extractGameTexts } = require('../../extractors/extractor');
 const { patchGameData, backupGameData, restoreOldestBackup } = require('../../core/gameEngine');
 const { PartialReport } = require('../../core/partialApply');
 const TextWrap = require('./installTextWrap');
+const Cheats = require('./installCheats');
+const PluginScriptText = require('./pluginScriptText');
 const NativeTextData = require('./nativeTextData');
 const PluginTextData = require('./pluginTextData');
 
@@ -74,8 +76,9 @@ class RpgMakerAdapter extends BaseEngineAdapter {
 });
     }
 
-    const nativeData = NativeTextData.extract(gameDir);
-    const rawTexts = nativeData ? [...nativeData.texts,...PluginTextData.extract(gameDir)] : extractGameTexts(gameDir);
+    const nativeData = NativeTextData.extract(gameDir, { verify: options.verifyTargetLocale === true });
+    const rawTexts = nativeData ? [...nativeData.texts,...PluginTextData.extract(gameDir,{gameKeys:nativeData.gameKeys,verify:options.verifyTargetLocale===true}),
+      ...PluginScriptText.extract(gameDir,{gameKeys:nativeData.gameKeys,verify:options.verifyTargetLocale===true})] : extractGameTexts(gameDir);
     if (nativeData && options.reuseAppliedSource && options.tl) {
       // Audit 2026-12-06: every intact backup session is a candidate source,
       // newest first. Only the oldest one was used, and on a game whose first
@@ -183,6 +186,12 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     const wrapRoot = fs.existsSync(path.join(gameDir, 'www', 'js', 'plugins.js')) ? path.join(gameDir, 'www') : gameDir;
     const enableWrap = options.wrapDialogue === true || (options.wrapDialogue !== false && options.skipBackup !== true);
     const wrapPlan = enableWrap ? TextWrap.plan(wrapRoot) : null;
+    // O painel de cheats entra junto com a traducao (opcao cheats:false desliga) e sai no rollback.
+    let cheatPlan = null;
+    if (options.cheats !== false && options.skipBackup !== true) {
+      try { cheatPlan = Cheats.plan(gameDir); }
+      catch (error) { global.log?.('warn', 'Cheats nao instalados: ' + error.message); }
+    }
 
     // Garante criação de backup transacional dos dados e plugins para a sessão
     if (options.skipBackup !== true) {
@@ -210,12 +219,15 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       if (fs.existsSync(cheatScript)) filesToBackup.push(cheatScript);
 
       if (wrapPlan && !wrapPlan.created) filesToBackup.push(wrapPlan.file);
+      for (const file of PluginScriptText.filesFor(gameDir, texts)) if (!filesToBackup.includes(file)) filesToBackup.push(file);
+      if (cheatPlan && !cheatPlan.created) filesToBackup.push(cheatPlan.file);
+      const createdFiles = [wrapPlan, cheatPlan].filter(item => item && item.created).map(item => path.relative(gameDir, item.file));
       const backup = this.backupManager.createSessionBackup(gameDir, filesToBackup, {
         sessionId: options.sessionId,
         transactionId: options.transactionId,
         backupId: options.backupId,
         engine: "rpgmaker",
-        createdFiles: wrapPlan && wrapPlan.created ? [path.relative(gameDir, wrapPlan.file)] : []
+        createdFiles
       });
       if (!backup.success) return { success:false, error:backup.error || 'Could not create a verified game backup', count:0, modifiedFiles:[] };
     }
@@ -237,17 +249,24 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     const native = texts.some(text=>text.nativeKind);
     if(native && texts.some(text=>!text.nativeKind)) throw new Error('Mixed database translation formats are not supported');
     const pluginPlan = native ? PluginTextData.prepare(gameDir,texts,restoredMap) : null;
-    const nativeResult = native ? NativeTextData.apply(gameDir,texts.filter(text=>text.nativeKind!=='pluginParameter'),restoredMap) : null;
+    const scriptPlan = native ? PluginScriptText.prepare(gameDir,texts,restoredMap) : null;
+    const nativeResult = native ? NativeTextData.apply(gameDir,texts.filter(text=>text.nativeKind!=='pluginParameter'&&text.nativeKind!=='pluginScript'),restoredMap) : null;
     const pluginResult = PluginTextData.commit(pluginPlan);
-    const patchedCount = nativeResult ? nativeResult.count + pluginResult.count : patchGameData(gameDir, texts, restoredMap);
+    const scriptResult = PluginScriptText.commit(scriptPlan);
+    const patchedCount = nativeResult ? nativeResult.count + pluginResult.count + scriptResult.count : patchGameData(gameDir, texts, restoredMap);
+    let cheats = null;
+    // Antes do TextWrap, que reescreve o plugins.js inteiro: assim uma nova traducao deixa os mesmos bytes.
+    try { if (cheatPlan) cheats = Cheats.install(gameDir, null, {}); }
+    catch (error) { cheats = { installed: false, error: error.message }; global.log?.('warn', 'Cheats nao instalados: ' + error.message); }
     let textWrap = null;
     try { if (wrapPlan) textWrap = TextWrap.install(wrapRoot); }
     catch (error) { return { success:false, error:error.message, count:patchedCount, modifiedFiles:[path.join(wrapRoot, 'data')] }; }
     return {
       success: true,
-      modifiedFiles: [...(nativeResult?.modifiedFiles || [path.join(gameDir, "data")]), ...pluginResult.modifiedFiles, ...(textWrap?.files || [])],
+      modifiedFiles: [...(nativeResult?.modifiedFiles || [path.join(gameDir, "data")]), ...pluginResult.modifiedFiles, ...scriptResult.modifiedFiles, ...(textWrap?.files || []), ...(cheats?.files || [])],
       fileHashes: nativeResult?.fileHashes,
       textWrap,
+      cheats,
       count: patchedCount
     };
   }
