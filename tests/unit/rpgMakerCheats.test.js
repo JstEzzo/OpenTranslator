@@ -327,6 +327,46 @@ const plugins = file => { const t = fs.readFileSync(file, 'utf8'); return JSON.p
     assert.equal(a.passability(null), null);
   });
 
+  await check('Map tab: lists the current map events and changes them (go to, bring, erase/restore, through, self switches, run)', () => {
+    const { ctx } = engine(c => {
+      function Ev(id, x, y) { this._id = id; this.x = x; this.y = y; this._pageIndex = 0; this._trigger = 0; this._erased = false; this._through = false; this.started = 0; }
+      Ev.prototype.eventId = function () { return this._id; };
+      Ev.prototype.event = function () { return { name: 'Door ' + this._id, pages: [{}, {}] }; };
+      Ev.prototype.isThrough = function () { return this._through; };
+      Ev.prototype.setThrough = function (v) { this._through = v; };
+      Ev.prototype.locate = function (x, y) { this.x = x; this.y = y; };
+      Ev.prototype.erase = function () { this._erased = true; };
+      Ev.prototype.refresh = function () { this.refreshed = true; };
+      Ev.prototype.start = function () { this.started++; };
+      const list = [null, new Ev(1, 5, 5), new Ev(2, 8, 2)];
+      c.$gameMap = { mapId: () => 7, events: () => list.filter(Boolean), event: id => list[id],
+        roundXWithDirection: (x, d) => x + (d === 6 ? 1 : d === 4 ? -1 : 0), roundYWithDirection: (y, d) => y + (d === 2 ? 1 : d === 8 ? -1 : 0),
+        isValid: (x, y) => x >= 0 && y >= 0 && y < 20 };
+      const store = {};
+      c.$gameSelfSwitches = { value: k => !!store[k.join()], setValue: (k, v) => { store[k.join()] = v; } };
+      c.$gamePlayer.locate = function (x, y) { this.x = x; this.y = y; };
+      c.__events = list;
+    });
+    const a = ctx.OpenTranslatorCheats.actions, list = ctx.__events;
+    const rows = a.events();
+    assert.equal(rows.length, 2);
+    assert.deepEqual({ id: rows[0].id, name: rows[0].name, x: rows[0].x, page: rows[0].page, pages: rows[0].pages }, { id: 1, name: 'Door 1', x: 5, page: 1, pages: 2 });
+    assert.equal(a.eventAction(1, 'goto'), true);
+    assert.deepEqual([ctx.$gamePlayer.x, ctx.$gamePlayer.y], [5, 6]);
+    a.eventAction(2, 'bring');
+    assert.deepEqual([list[2].x, list[2].y], [5, 7]);
+    a.eventAction(1, 'erase'); assert.equal(a.events()[0].erased, true);
+    assert.equal(a.eventAction(1, 'start'), false, 'an erased event does not run');
+    a.eventAction(1, 'restore'); assert.equal(list[1]._erased, false); assert.ok(list[1].refreshed);
+    assert.equal(a.eventAction(1, 'start'), true); assert.equal(list[1].started, 1);
+    assert.equal(a.eventAction(2, 'through'), true);
+    a.eventAction(2, 'move', 10, 11); assert.deepEqual([list[2].x, list[2].y], [10, 11]);
+    assert.equal(a.setSelfSwitch(2, 'B', true), true);
+    assert.equal(a.events()[1].self.B, true);
+    assert.equal(a.setSelfSwitch(2, 'Z', true), false);
+    assert.equal(a.eventAction(99, 'goto'), false);
+  });
+
   await check('translate extracts variable and switch names, but not names with plugin tags, code, a symbol prefix (SelfVariable % #) or used as keys', () => {
     const native = require('../../src/engines/rpgmaker/nativeTextData');
     const g = game('names', false);

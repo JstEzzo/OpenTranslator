@@ -264,6 +264,15 @@ function extract(root, options = {}) {
       // Audit 2026-12-10: actor names were always kept in the source language,
       // so "\N[1]" showed a Japanese name inside translated dialogue. Names
       // are translated now unless the game's logic looks them up by text.
+      // Audit 2026-12-13: an item, weapon, armor or skill name the game looks up
+      // keeps its text in "name"; its translation goes to "otDisplayName",
+      // which OpenTranslatorTextWrap draws in menus and shops.
+      if(allowed && nameLike && isKey(node) && DISPLAY_NAME_FILES.has(stem) && keys.length===2 && keys[1]==='name') {
+        const holder=data[keys[0]];
+        if(options.verify) { if(typeof holder?.otDisplayName==='string') add(holder.otDisplayName,keys,'displayName'); }
+        else add(node,keys,'displayName');
+        preservedNames++;return;
+      }
       if(allowed && nameLike && isKey(node)) {preservedNames++;return;}
       // Plugins read tags and code inside variable/switch names (<Self>, <Map>, <JS> ...): those names stay.
       // Audit 2026-12-13: so do names starting with a symbol (SelfVariable reads
@@ -293,6 +302,7 @@ function divide(text,count) {
   }
   result.push(remaining);return result;
 }
+const DISPLAY_NAME_FILES=new Set(['Items','Weapons','Armors','Skills']);
 function apply(root,texts,translations) {
   const dir=dataDirectory(root); if(!dir) throw new Error('RPG Maker data directory not found');
   const files=new Map();let count=0;
@@ -333,6 +343,10 @@ function apply(root,texts,translations) {
       choice.label = translated;
       choices[choiceIndex] = JSON.stringify(choice);
       args.choices = JSON.stringify(choices);
+    } else if (text.nativeKind === 'displayName') {
+      const holder=get(data,text.keys.slice(0,-1));
+      if(holder?.name!==(text.currentOriginal ?? text.original)) throw new Error('Database source changed before application');
+      holder.otDisplayName=translated;
     } else if (text.keys.includes('$json')) {
       // Text stored inside a JSON-encoded plugin argument (VisuStella ":json",
       // lists and structs): decode, replace, encode again.

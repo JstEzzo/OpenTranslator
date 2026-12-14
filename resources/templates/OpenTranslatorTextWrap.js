@@ -32,3 +32,24 @@
         return original.call(this, state);
     };
 })();
+
+// Names the game looks up by their text (items, weapons, armors, skills) keep
+// their original "name"; OpenTranslator stores the translation in
+// "otDisplayName". Menus, shops and equipment draw the translation, while the
+// game's own lookups still see the original name.
+(function () {
+    "use strict";
+    if (typeof Window_Base === "undefined") return;
+    var proto = Window_Base.prototype;
+    if (proto._openTranslatorDisplayNames || typeof proto.drawItemName !== "function") return;
+    Object.defineProperty(proto, "_openTranslatorDisplayNames", { value: true });
+    var drawItemName = proto.drawItemName;
+    proto.drawItemName = function (item, x, y, width) {
+        if (!item || typeof item.otDisplayName !== "string" || !item.otDisplayName) {
+            return drawItemName.apply(this, arguments);
+        }
+        var name = item.name;
+        item.name = item.otDisplayName;
+        try { return drawItemName.apply(this, arguments); } finally { item.name = name; }
+    };
+})();

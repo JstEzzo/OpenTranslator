@@ -292,6 +292,7 @@ const SUITES = [
   { group: 'unit', name: 'cheatPanelService', file: 'tests/unit/cheatPanelService.test.js', desc: 'The application button and the CLI share one service to show, install and remove the F8 cheat panel of RPG Maker and Godot games; a running game is not changed' },
   { group: 'unit', name: 'uiTermsGlossary', file: 'tests/unit/uiTermsGlossary.test.js', desc: 'Lone menu and option words (Normal, Alto, Sim...) come from a built-in table for Portuguese; only whole texts match and the game glossary wins' },
   { group: 'unit', name: 'leadingMarkerQuality', file: 'tests/unit/leadingMarkerQuality.test.js', desc: 'QA rejects a translation that drops a leading marker symbol plugins read (%, #, $, !)' },
+  { group: 'unit', name: 'rpgmakerDisplayNames', file: 'tests/unit/rpgmakerDisplayNames.test.js', desc: 'Item/skill names the game looks up keep their text; the translation goes to otDisplayName and menus draw it' },
   { group: 'unit', name: 'rpgMakerAppliedSessions', file: 'tests/unit/rpgMakerAppliedSessions.test.js', desc: 'A re-run recognises texts applied by every backup session, even one without System.json' },
   { group: 'unit', name: 'dropGameLookup', file: 'tests/unit/dropGameLookup.test.js', desc: 'A dropped game, shortcut or folder is found where it was dragged from; an unclear folder is not guessed' },
   { group: 'unit', name: 'targetLanguageScreen', file: 'tests/unit/targetLanguageScreen.test.js', desc: 'Punctuation-only texts and prose already in the target language are not sent to services nor left pending' },

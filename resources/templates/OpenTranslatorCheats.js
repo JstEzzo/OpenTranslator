@@ -129,8 +129,10 @@
       for (var i = 1; i < list.length && out.length < (limit || 200); i++) {
         var item = list[i];
         if (!item || !item.name) continue;
-        if (q && String(item.name).toLowerCase().indexOf(q) < 0 && String(i) !== q) continue;
-        out.push({ id: i, name: item.name, count: p ? p.numItems(item) : 0 });
+        // The translated display name (names the game looks up keep the original).
+        var shownName = typeof item.otDisplayName === 'string' && item.otDisplayName ? item.otDisplayName : item.name;
+        if (q && String(shownName).toLowerCase().indexOf(q) < 0 && String(item.name).toLowerCase().indexOf(q) < 0 && String(i) !== q) continue;
+        out.push({ id: i, name: shownName, count: p ? p.numItems(item) : 0 });
       }
       return out;
     },
@@ -209,6 +211,48 @@
       root.$gamePlayer.reserveTransfer(id, Math.max(0, toInt(x)), Math.max(0, toInt(y)), dir, 0);
       return true;
     },
+    // ---------- Eventos do mapa atual (inspecionar e alterar, como no MTool) ----------
+    gameEvent: function (id) {
+      return has('$gameMap') && typeof root.$gameMap.event === 'function' ? root.$gameMap.event(toInt(id)) || null : null;
+    },
+    events: function () {
+      if (!has('$gameMap') || typeof root.$gameMap.events !== 'function') return [];
+      var mapId = root.$gameMap.mapId(), self = root.$gameSelfSwitches;
+      return root.$gameMap.events().filter(Boolean).map(function (ev) {
+        var data = typeof ev.event === 'function' ? ev.event() : null, sw = {};
+        ['A', 'B', 'C', 'D'].forEach(function (letter) {
+          try { sw[letter] = !!(self && self.value([mapId, ev.eventId(), letter])); } catch (e) { sw[letter] = false; }
+        });
+        return { id: ev.eventId(), name: (data && data.name) || '', x: ev.x, y: ev.y,
+          page: typeof ev._pageIndex === 'number' ? ev._pageIndex + 1 : 0, pages: data && data.pages ? data.pages.length : 0,
+          trigger: typeof ev._trigger === 'number' ? ev._trigger : null, erased: !!ev._erased,
+          through: typeof ev.isThrough === 'function' ? ev.isThrough() : false, self: sw };
+      });
+    },
+    eventAction: function (id, what, x, y) {
+      var ev = actions.gameEvent(id), player = root.$gamePlayer, map = root.$gameMap;
+      if (!ev || !player) return false;
+      if (what === 'start') { if (ev._erased || typeof ev.start !== 'function') return false; ev.start(); return true; }
+      if (what === 'erase') { ev.erase(); return true; }
+      if (what === 'restore') { ev._erased = false; ev.refresh(); return true; }
+      if (what === 'through') { ev.setThrough(!ev.isThrough()); return ev.isThrough(); }
+      if (what === 'bring') {
+        var d = player.direction();
+        ev.locate(map.roundXWithDirection(player.x, d), map.roundYWithDirection(player.y, d)); return true;
+      }
+      if (what === 'goto') {
+        if (inBattle()) return false;
+        var below = typeof map.isValid === 'function' && map.isValid(ev.x, ev.y + 1);
+        player.locate(ev.x, below ? ev.y + 1 : ev.y); return true;
+      }
+      if (what === 'move') { ev.locate(toInt(x), toInt(y)); return true; }
+      return false;
+    },
+    setSelfSwitch: function (id, letter, value) {
+      if (!has('$gameSelfSwitches') || !has('$gameMap') || 'ABCD'.indexOf(String(letter)) < 0) return false;
+      root.$gameSelfSwitches.setValue([root.$gameMap.mapId(), toInt(id), String(letter)], !!value);
+      return true;
+    },
     saveSpot: function (label) {
       var here = actions.position(); if (!here) return false;
       here.label = String(label || ('Local ' + (state.spots.length + 1)));
@@ -236,7 +280,10 @@
     loadMap: function (mapId, done) {
       var id = toInt(mapId);
       if (has('$gameMap') && root.$gameMap.mapId() === id && root.$dataMap) { done(root.$dataMap); return; }
+      if (state.mapCache && state.mapCache.id === id) { done(state.mapCache.data); return; }
       if (typeof XMLHttpRequest === 'undefined') { done(null); return; }
+      var finish = done;
+      done = function (data) { if (data) state.mapCache = { id: id, data: data }; finish(data); };
       var xhr = new XMLHttpRequest();
       xhr.open('GET', 'data/Map' + pad3(id) + '.json');
       xhr.overrideMimeType && xhr.overrideMimeType('application/json');
@@ -279,8 +326,8 @@
   // ---------- Interface (DOM criado so quando o painel abre) ----------
   var panel = null, body = null, toast = null, toastFrames = 0, win = null, doc = null, pressing = false;
   var TABS = [['geral', 'Geral', '⚙'], ['grupo', 'Grupo', '♥'], ['itens', 'Itens', '◆'], ['vars', 'Variáveis', '#'],
-    ['switches', 'Interruptores', '◐'], ['teleporte', 'Teleporte', '➤'], ['batalha', 'Batalha', '⚔']];
-  var LIVE = { geral: true, grupo: true, batalha: true };
+    ['switches', 'Interruptores', '◐'], ['teleporte', 'Mapa', '➤'], ['batalha', 'Batalha', '⚔']];
+  var LIVE = { geral: true, grupo: true, batalha: true, teleporte: true };
 
   function el(tag, attrs, children) { return make(doc || document, tag, attrs, children); }
   function make(d, tag, attrs, children) {
@@ -366,7 +413,19 @@
     '.otc-card h4{margin:0 0 6px;font-size:13.5px;color:#fff;font-weight:600}',
     '.otc-bar{height:6px;border-radius:6px;background:#232833;margin:2px 0 8px;overflow:hidden}.otc-bar i{display:block;height:100%;border-radius:6px}',
     '.otc-speed{gap:6px}.otc-speed button{min-width:46px}',
-    '.otc-map{display:block;margin-top:8px;border:1px solid var(--line);border-radius:8px;cursor:crosshair;image-rendering:pixelated;max-width:100%}'
+    '.otc-map{display:block;cursor:crosshair;image-rendering:pixelated}',
+    '.otc-mapbox{max-height:440px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:#0c0e12}',
+    '.otc-badge{font-size:11px;padding:1px 7px;border-radius:6px;background:#232833;color:var(--muted);white-space:nowrap}',
+    '.otc-badge.off{background:#3a2328;color:#f0a3ad}',
+    '.otc-ss{display:inline-flex;gap:3px}.otc-ss button{min-width:26px;padding:2px 6px}',
+    '.otc-ss button.on{background:var(--acc);color:#0f1116;border-color:var(--acc)}',
+    '.otc-ev{display:block!important}.otc-ev .otc-line{margin:4px 0;padding:0!important;background:none!important}',
+    '.otc-ev.sel{box-shadow:inset 3px 0 0 var(--acc)}',
+    '.otc-btn.sm{padding:3px 9px;font-size:12px}',
+    '.otc-in.grow{flex:1;min-width:180px}',
+    '.otc-here{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--accbg);border:1px solid rgba(142,162,255,.35);',
+    'border-radius:10px;padding:8px 12px;margin-bottom:10px;color:var(--text)}.otc-here b{color:#fff}',
+    '.otc-dot{width:9px;height:9px;border-radius:50%;background:#4fd18b;box-shadow:0 0 0 3px rgba(79,209,139,.2)}'
   ].join('');
   var TOAST_CSS = '#otc-toast{position:fixed;left:16px;bottom:16px;z-index:2147483000;background:rgba(15,17,22,.94);color:#e8eaf0;' +
     'border:1px solid #2a303b;border-radius:10px;font:13px "Segoe UI",sans-serif;padding:8px 14px;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.45)}';
@@ -568,61 +627,151 @@
     teleporte: function () {
       if (needGame()) return;
       var here = actions.position() || { mapId: 1, x: 0, y: 0 };
-      if (!state.tp) state.tp = { mapId: here.mapId, x: here.x, y: here.y };
-      var tp = state.tp;
+      // The destination follows the player until one is chosen; entering
+      // another map always starts again from where the player is.
+      if (!state.tp || state.tpMap !== here.mapId) {
+        state.tp = { mapId: here.mapId, x: here.x, y: here.y, auto: true }; state.tpMap = here.mapId; state.selEvent = null;
+      } else if (state.tp.auto) { state.tp.mapId = here.mapId; state.tp.x = here.x; state.tp.y = here.y; }
+      var tp = state.tp, current = tp.mapId === here.mapId;
+      var TRIGGERS = ['Botão', 'Toque do jogador', 'Toque do evento', 'Automático', 'Paralelo'];
+
+      // Mapa de destino, com busca (há jogos com centenas de mapas).
+      var find = input(state.mapFind || '', 'grow'); find.setAttribute('placeholder', 'Buscar mapa por nome ou número');
       var map = el('select');
-      actions.maps().forEach(function (m) {
-        var o = el('option', { value: String(m.id), text: m.id + ' · ' + m.name }); if (m.id === tp.mapId) o.selected = true; map.appendChild(o);
-      });
+      function fillMaps() {
+        var q = String(find.value || '').toLowerCase().trim(); map.textContent = '';
+        actions.maps().forEach(function (m) {
+          if (q && m.id !== tp.mapId && String(m.id) !== q && String(m.name).toLowerCase().indexOf(q) < 0) return;
+          var o = el('option', { value: String(m.id), text: m.id + ' · ' + m.name }); if (m.id === tp.mapId) o.selected = true; map.appendChild(o);
+        });
+      }
+      find.addEventListener('input', function () { state.mapFind = find.value; fillMaps(); });
+      map.addEventListener('change', function () { tp.mapId = Number(map.value); tp.x = 0; tp.y = 0; tp.auto = false; state.selEvent = null; render(); });
+      fillMaps();
       var x = input(tp.x, 's'), y = input(tp.y, 's');
-      var canvas = el('canvas', { class: 'otc-map' });
-      var info = note('Clique no mapa para escolher o destino; clique duas vezes para ir.');
+      x.addEventListener('input', function () { tp.auto = false; }); y.addEventListener('input', function () { tp.auto = false; });
       function go() {
         tp.x = toInt(x.value); tp.y = toInt(y.value);
         if (!actions.teleport(tp.mapId, tp.x, tp.y)) notify('Não foi possível teleportar agora');
-        else { notify('Teleportando para o mapa ' + tp.mapId + ' (' + tp.x + ', ' + tp.y + ')'); state.tp = null; close(); }
+        else { notify('Teleportando para o mapa ' + tp.mapId + ' (' + tp.x + ', ' + tp.y + ')'); state.tp = null; state.tpMap = null; }
       }
+      var mapName = function (id) { var info = (root.$dataMapInfos || [])[id]; return info && info.name ? info.name : 'Mapa ' + id; };
+      body.appendChild(el('div', { class: 'otc-here' }, [el('span', { class: 'otc-dot' }), el('span', { text: 'Você está em: ' }),
+        el('b', { text: 'mapa ' + here.mapId + ' · ' + mapName(here.mapId) }), el('span', { text: '  (' + here.x + ', ' + here.y + ')' }),
+        current ? null : el('span', { class: 'otc-badge', text: 'vendo o mapa ' + tp.mapId + ' · ' + mapName(tp.mapId) })]));
       body.appendChild(section('Destino'));
-      body.appendChild(line([map, el('span', { text: 'X' }), x, el('span', { text: 'Y' }), y, button('Ir', go, 'main')]));
-      body.appendChild(line([button('Aqui', function () { state.tp = { mapId: here.mapId, x: here.x, y: here.y }; }),
-        button('Salvar local atual', function () { actions.saveSpot(); })]));
+      body.appendChild(line([find, map]));
+      body.appendChild(line([el('span', { text: 'X' }), x, el('span', { text: 'Y' }), y, button('Teleportar', go, 'main'),
+        button('Aqui', function () { state.tp = { mapId: here.mapId, x: here.x, y: here.y, auto: true }; }),
+        button('Salvar local atual', function () { actions.saveSpot(); }),
+        button('−', function () { state.mapZoom = Math.max(2, (state.mapZoom || 8) - 2); }),
+        button('+', function () { state.mapZoom = Math.min(32, (state.mapZoom || 8) + 2); })]));
+      var info = note('Clique: escolhe o destino ou o evento · duplo clique: teleporta · rodinha/barras: navegar');
       body.appendChild(info);
-      body.appendChild(canvas);
+      var canvas = el('canvas', { class: 'otc-map' });
+      body.appendChild(el('div', { class: 'otc-mapbox' }, [canvas]));
+      body.appendChild(note('Verde: você · Azul: eventos · Cinza: evento apagado · Amarelo: destino/evento escolhido · Claro: dá para andar'));
+
+      var liveEvents = current ? actions.events() : null;
+      var eventsBox = el('div');
+      function eventAt(list, cx, cy) {
+        for (var i = 0; i < list.length; i++) if (list[i] && list[i].x === cx && list[i].y === cy) return list[i];
+        return null;
+      }
       function draw(data) {
         var grid = actions.passability(data);
         if (!grid) { info.textContent = 'Não consegui ler este mapa; use X e Y.'; canvas.style.display = 'none'; return; }
-        var cell = Math.max(2, Math.min(12, Math.floor(470 / Math.max(grid.width, grid.height))));
+        var auto = Math.max(3, Math.min(16, Math.floor(560 / Math.max(grid.width, grid.height))));
+        var cell = state.mapZoom || auto;
         canvas.width = grid.width * cell; canvas.height = grid.height * cell;
         var g = canvas.getContext('2d');
         for (var i = 0; i < grid.cells.length; i++) {
           g.fillStyle = grid.cells[i] ? '#3b4250' : '#16181d';
           g.fillRect((i % grid.width) * cell, Math.floor(i / grid.width) * cell, cell, cell);
         }
-        (data.events || []).forEach(function (ev) {
-          if (!ev) return; g.fillStyle = '#6a8fbf';
-          g.fillRect(ev.x * cell + cell * 0.2, ev.y * cell + cell * 0.2, cell * 0.6, cell * 0.6);
+        var shown = liveEvents || (data.events || []).filter(Boolean).map(function (ev) { return { id: ev.id, name: ev.name, x: ev.x, y: ev.y }; });
+        shown.forEach(function (ev) {
+          g.fillStyle = ev.erased ? '#5a5f6b' : '#6a8fbf';
+          g.fillRect(ev.x * cell + cell * 0.18, ev.y * cell + cell * 0.18, cell * 0.64, cell * 0.64);
+          if (state.selEvent === ev.id) { g.strokeStyle = '#f0c35a'; g.lineWidth = 2; g.strokeRect(ev.x * cell, ev.y * cell, cell, cell); }
         });
-        if (tp.mapId === here.mapId) { g.fillStyle = '#4fd18b'; g.fillRect(here.x * cell, here.y * cell, cell, cell); }
+        if (current) { g.fillStyle = '#4fd18b'; g.fillRect(here.x * cell, here.y * cell, cell, cell); }
         g.strokeStyle = '#f0c35a'; g.lineWidth = 2; g.strokeRect(tp.x * cell + 1, tp.y * cell + 1, cell - 2, cell - 2);
-        function pick(e) {
+        function cellOf(e) {
           var r = canvas.getBoundingClientRect(), k = canvas.width / r.width;
-          tp.x = Math.floor((e.clientX - r.left) * k / cell); tp.y = Math.floor((e.clientY - r.top) * k / cell);
-          x.value = tp.x; y.value = tp.y; draw(data);
+          return { x: Math.floor((e.clientX - r.left) * k / cell), y: Math.floor((e.clientY - r.top) * k / cell) };
         }
-        canvas.onclick = pick;
-        canvas.ondblclick = function (e) { pick(e); go(); };
+        canvas.onmousemove = function (e) {
+          var c = cellOf(e), ev = eventAt(shown, c.x, c.y);
+          info.textContent = '(' + c.x + ', ' + c.y + ')' + (ev ? ' · evento ' + ev.id + (ev.name ? ' ' + ev.name : '') : '') +
+            (grid.cells[c.y * grid.width + c.x] ? ' · dá para andar' : '');
+        };
+        canvas.onclick = function (e) {
+          var c = cellOf(e), ev = eventAt(shown, c.x, c.y);
+          tp.x = c.x; tp.y = c.y; tp.auto = false; x.value = c.x; y.value = c.y;
+          state.selEvent = ev ? ev.id : null; draw(data); events(data, shown);
+          if (ev && doc) { var row = doc.getElementById('otc-ev-' + ev.id); if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' }); }
+        };
+        canvas.ondblclick = function (e) { canvas.onclick(e); go(); };
+        events(data, shown);
       }
-      map.addEventListener('change', function () { tp.mapId = Number(map.value); tp.x = 0; tp.y = 0; render(); });
+
+      // Lista de eventos: no mapa atual, com tudo o que dá para mudar.
+      function events(data, shown) {
+        eventsBox.textContent = '';
+        var q = String(state.evFind || '').toLowerCase().trim();
+        var filter = input(state.evFind || '', 'grow'); filter.setAttribute('placeholder', 'Filtrar eventos por nome ou número');
+        filter.addEventListener('input', function () { state.evFind = filter.value; events(data, shown); var f = eventsBox.querySelector('input'); if (f) { f.focus(); f.selectionStart = f.selectionEnd = f.value.length; } });
+        eventsBox.appendChild(section(current ? 'Eventos deste mapa (' + shown.length + ')' : 'Eventos do mapa ' + tp.mapId + ' (' + shown.length + ')'));
+        eventsBox.appendChild(line([filter, current ? button('Atualizar', function () {}) : null]));
+        var rows = list(), count = 0;
+        shown.forEach(function (ev) {
+          if (q && String(ev.id) !== q && String(ev.name).toLowerCase().indexOf(q) < 0) return;
+          if (++count > 300) return;
+          var head = [el('span', { class: 'otc-id', text: String(ev.id) }), el('span', { class: 'otc-name', text: ev.name || '(sem nome)' }),
+            el('span', { class: 'otc-badge', text: '(' + ev.x + ', ' + ev.y + ')' })];
+          var actionsRow;
+          if (current) {
+            head.push(el('span', { class: 'otc-badge', text: ev.page ? 'página ' + ev.page + '/' + ev.pages : 'nenhuma página ativa' }));
+            if (ev.trigger !== null) head.push(el('span', { class: 'otc-badge', text: TRIGGERS[ev.trigger] || ('gatilho ' + ev.trigger) }));
+            if (ev.erased) head.push(el('span', { class: 'otc-badge off', text: 'apagado' }));
+            var ss = el('span', { class: 'otc-ss', title: 'Interruptores locais' }, ['A', 'B', 'C', 'D'].map(function (letter) {
+              return el('button', { class: 'otc-btn sm' + (ev.self[letter] ? ' on' : ''), text: letter,
+                on: { click: act(function () { actions.setSelfSwitch(ev.id, letter, !ev.self[letter]); }) } });
+            }));
+            actionsRow = line([
+              button('Ir até', function () { actions.eventAction(ev.id, 'goto'); }),
+              button('Trazer', function () { actions.eventAction(ev.id, 'bring'); }),
+              button('Executar', function () { if (!actions.eventAction(ev.id, 'start')) notify('Este evento não pode ser executado agora'); }),
+              ev.erased ? button('Restaurar', function () { actions.eventAction(ev.id, 'restore'); })
+                : button('Apagar', function () { actions.eventAction(ev.id, 'erase'); }),
+              button(ev.through ? 'Atravessar: sim' : 'Atravessar: não', function () { actions.eventAction(ev.id, 'through'); }),
+              button('Mover p/ destino', function () { actions.eventAction(ev.id, 'move', tp.x, tp.y); }),
+              el('span', { class: 'otc-tl', text: 'Locais' }), ss]);
+          } else {
+            actionsRow = line([button('Ir até', function () {
+              if (!actions.teleport(tp.mapId, ev.x, ev.y + 1)) notify('Não foi possível teleportar agora');
+            })]);
+          }
+          var row = el('div', { class: 'otc-line otc-ev' + (state.selEvent === ev.id ? ' sel' : ''), id: 'otc-ev-' + ev.id },
+            [line(head), actionsRow]);
+          rows.appendChild(row);
+        });
+        if (!count) rows.appendChild(note(shown.length ? 'Nenhum evento com esse filtro.' : 'Este mapa não tem eventos.'));
+        if (count > 300) rows.appendChild(note('Mostrando 300 de ' + count + ': use o filtro.'));
+        eventsBox.appendChild(rows);
+      }
+      body.appendChild(eventsBox);
       actions.loadMap(tp.mapId, draw);
-      body.appendChild(note('Verde: você · Azul: eventos · Claro: dá para andar'));
+
       if (state.spots.length) {
         body.appendChild(section('Locais salvos'));
-        var rows = list();
+        var saved = list();
         state.spots.forEach(function (s) {
-          rows.appendChild(line([el('span', { class: 'otc-name', text: s.label + ' · mapa ' + s.mapId + ' (' + s.x + ', ' + s.y + ')' }),
-            button('Ir', function () { if (actions.teleport(s.mapId, s.x, s.y)) close(); })]));
+          saved.appendChild(line([el('span', { class: 'otc-name', text: s.label + ' · mapa ' + s.mapId + ' (' + s.x + ', ' + s.y + ')' }),
+            button('Ir', function () { actions.teleport(s.mapId, s.x, s.y); })]));
         });
-        body.appendChild(rows);
+        body.appendChild(saved);
       }
     },
     batalha: function () {
