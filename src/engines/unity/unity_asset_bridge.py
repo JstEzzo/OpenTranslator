@@ -73,7 +73,7 @@ def is_translatable_text(s):
         return False
     return True
 
-def extract_from_game(game_dir, source_language="auto"):
+def extract_from_game(game_dir, source_language="auto", all_strings=False):
     texts = []
     visited_ids = set()
     asset_files = []
@@ -364,6 +364,16 @@ def extract_from_game(game_dir, source_language="auto"):
         except Exception:
             pass
 
+    # 5. MonoBehaviour strings inside bundles (data.unity3d, Addressables).
+    bundle_failed = []
+    if UNITYPY_AVAILABLE and data_dir:
+        import unity_bundle_text
+        bundle_texts, bundle_failed = unity_bundle_text.extract(
+            UnityPy, game_dir, data_dir, is_translatable_text, all_strings=all_strings)
+        texts.extend(bundle_texts)
+        read = {t["file"] for t in bundle_texts}
+        unsupported_bundles = [b for b in unsupported_bundles if b not in read and b not in bundle_failed]
+
     return {
         "success": True,
         "count": len(texts),
@@ -373,6 +383,7 @@ def extract_from_game(game_dir, source_language="auto"):
             "serializedFilesScanned": len(asset_files),
             "failedAssets": failed_assets,
             "unsupportedBundles": unsupported_bundles,
+            "unreadableBundles": bundle_failed,
             "unreadableUIObjects": ui_reader.failures if ui_reader else [],
             "unhandledScriptTypes": sorted(ui_reader.unsupported_scripts) if ui_reader else [],
             "typeTreeGeneratorError": ui_reader.generator_error if ui_reader else None,
@@ -401,7 +412,8 @@ def inject_into_game(game_dir, payload_file):
     families = [
         {'unity_i2', 'unity_utage', 'unity_ui'},
         {'csv_cell', 'json_field', 'text_line'},
-        {'autotranslator'}
+        {'autotranslator'},
+        {'unity_mb_raw'}
     ]
     for relative, items in items_by_file.items():
         resolved = os.path.abspath(os.path.join(game_dir, relative))
@@ -413,6 +425,16 @@ def inject_into_game(game_dir, payload_file):
     for rel_file, file_items in items_by_file.items():
         full_path = os.path.join(game_dir, rel_file)
         if not os.path.exists(full_path):
+            continue
+
+        if UNITYPY_AVAILABLE and all(item.get("format") == "unity_mb_raw" for item in file_items):
+            import unity_bundle_text
+            try:
+                count, files = unity_bundle_text.inject(UnityPy, game_dir, rel_file, file_items)
+            except ValueError as error:
+                return {"success": False, "count": injected_count, "modifiedFiles": list(modified_files), "error": str(error)}
+            injected_count += count
+            modified_files.update(files)
             continue
 
         if UNITYPY_AVAILABLE and all(item.get("format") in ("unity_i2", "unity_utage", "unity_ui") for item in file_items):
@@ -465,10 +487,11 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=["extract", "inject"], required=True)
     parser.add_argument("--payload", default=None)
     parser.add_argument("--source-language", default="auto")
+    parser.add_argument("--all-strings", action="store_true")
     args = parser.parse_args()
 
     if args.mode == "extract":
-        res = extract_from_game(args.game_dir, args.source_language)
+        res = extract_from_game(args.game_dir, args.source_language, all_strings=args.all_strings)
     else:
         res = inject_into_game(args.game_dir, args.payload)
 

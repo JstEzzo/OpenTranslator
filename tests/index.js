@@ -210,6 +210,12 @@ const SUITES = [
   },
   {
     group: 'unit',
+    name: 'unityBundleText',
+    file: 'tests/unit/unityBundleText.test.js',
+    desc: 'Unity: textos de MonoBehaviour dentro de data.unity3d e pacotes Addressables (CRC do catálogo recalculado)',
+  },
+  {
+    group: 'unit',
     name: 'coverageTruth',
     file: 'tests/unit/coverageTruth.test.js',
     desc: 'Cobertura medida por script, não por regex de japonês',

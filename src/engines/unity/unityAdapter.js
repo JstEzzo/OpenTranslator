@@ -144,7 +144,9 @@ class UnityAdapter extends BaseEngineAdapter {
       try {
         const stdout = execFileSync(
           pyBin,
-          [this.bridgeScript, "--game-dir", root, "--mode", "extract", "--source-language", options.sl || 'auto'],
+          [this.bridgeScript, "--game-dir", root, "--mode", "extract", "--source-language", options.sl || 'auto',
+            // Post-apply verification reads translated bundle strings too.
+            ...(options.verifyTargetLocale ? ["--all-strings"] : [])],
           { maxBuffer: 100 * 1024 * 1024, cwd: root }
         ).toString("utf-8");
 
@@ -274,11 +276,12 @@ const root = this.resolveUnityRoot(gameDir);
           restored = res.restoredText;
         }
 
-        if (t.file) {
-          const fullPath = path.join(root, t.file);
-          if (fs.existsSync(fullPath)) {
-            filesToBackupSet.add(fullPath);
-          }
+        // A bundle's translation also rewrites its CRC in the Addressables
+        // catalog: that file goes into the backup too.
+        for (const rel of [t.file, ...(Array.isArray(t.alsoModifies) ? t.alsoModifies : [])]) {
+          if (!rel) continue;
+          const fullPath = path.join(root, rel);
+          if (fs.existsSync(fullPath)) filesToBackupSet.add(fullPath);
         }
 
         itemsToInject.push({
