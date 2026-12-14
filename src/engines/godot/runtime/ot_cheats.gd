@@ -182,6 +182,10 @@ func _entries() -> Array:
 			var current = node.get(prop)
 			if _is_editable(current):
 				found.append(_entry(owner, node, prop, [], group))
+			elif current is String and _re_time_value.search(prop) and not _re_time_exclude.search(prop):
+				# Text time values (period "morning", weekday) are locked by the
+				# freeze shortcut, so they are listed and editable too.
+				found.append(_entry(owner, node, prop, [], group))
 			elif current is Dictionary:
 				var seen := 0
 				for key in current:
@@ -285,6 +289,8 @@ func _update_live() -> void:
 				control.set_value_no_signal(float(value))
 		elif control is CheckBox and value != null:
 			control.set_pressed_no_signal(bool(value))
+		elif control is LineEdit and focused != control and value != null and control.text != str(value):
+			control.text = str(value)
 
 # ---------------------------------------------------------------- shortcuts
 
@@ -676,7 +682,16 @@ func _matches(entry: Dictionary, words: Array, pattern: RegEx) -> bool:
 	for word in words:
 		if not haystack.contains(word):
 			return false
-	return pattern == null or pattern.search(entry.raw) != null
+	if pattern == null:
+		return true
+	# "Tempo e dia" lists at least everything the "freeze day and time" shortcut locks.
+	if CATEGORIES[_category.selected][0] == "Tempo e dia" and _is_time_value(entry):
+		return true
+	return pattern.search(entry.raw) != null
+
+func _is_time_value(entry: Dictionary) -> bool:
+	var prop: String = entry.prop if entry.keys.is_empty() else str(entry.keys[-1])
+	return _re_time_value.search(prop) != null and _re_time_exclude.search(prop) == null
 
 func _refresh_rows() -> void:
 	if _list == null or not _panel.visible:
@@ -734,6 +749,12 @@ func _row(entry: Dictionary, value, index: int) -> Control:
 		check.button_pressed = value
 		check.toggled.connect(_on_value.bind(entry))
 		control = check
+	elif value is String:
+		var text := LineEdit.new()
+		text.text = value
+		text.custom_minimum_size = Vector2(150, 0)
+		text.text_submitted.connect(_on_value.bind(entry))
+		control = text
 	else:
 		var spin := SpinBox.new()
 		spin.allow_greater = true
@@ -759,6 +780,8 @@ func _on_value(input, entry: Dictionary) -> void:
 		value = int(input)
 	elif current is bool:
 		value = bool(input)
+	elif current is String:
+		value = str(input)
 	_write(entry.node, entry.id, entry.prop, entry.keys, value)
 	if _locks.has(entry.id):
 		_locks[entry.id].value = value

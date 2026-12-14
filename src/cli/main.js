@@ -331,22 +331,7 @@ async function dispatch(command, args) {
   if (command === 'cheats') {
     const action = args.action || 'status';
     if (!['install', 'remove', 'status'].includes(action)) throw usage('--action must be install, remove or status.');
-    const rpgMaker = ['js', path.join('www', 'js')].some(dir => fs.existsSync(path.join(game, dir, 'plugins.js')));
-    if (!rpgMaker && require('../engines/godot/embeddedPck').listPacks(game).length) {
-      // Godot 4: a panel loaded through override.cfg (F8; F7 speed).
-      const Godot = require('../engines/godot/installCheats');
-      if (action === 'status') return { ok: true, engine: 'godot', ...Godot.status(game) };
-      const running = runningProcesses(game);
-      if (running.running.length) return { ok: false, status: 'GAME_RUNNING', pids: running.running };
-      return { ok: true, engine: 'godot', ...(action === 'remove' ? Godot.uninstall(game) : Godot.install(game)) };
-    }
-    const Cheats = require('../engines/rpgmaker/installCheats');
-    if (action === 'status') return { ok: true, ...Cheats.status(game) };
-    const active = runningProcesses(game);
-    if (active.running.length) return { ok: false, status: 'GAME_RUNNING', pids: active.running };
-    if (action === 'remove') return { ok: true, ...Cheats.uninstall(game), ...Cheats.status(game) };
-    const installed = Cheats.install(game, null, { key: args.key });
-    return { ok: installed.installed === true, ...installed, status: Cheats.status(game) };
+    return require('../services/cheatPanel').run(game, action, { key: args.key, running: dir => runningProcesses(dir).running });
   }
   if (!args.session || !args.store) throw usage('--session and --store are required for rollback.');
   const active = runningProcesses(game);

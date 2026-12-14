@@ -632,32 +632,12 @@ const handlers = {
       bakDir = backupGameData(gameDir);
       if (!bakDir) return { ok: false, error: 'Backup do overlay nao confirmado; jogo preservado' };
       global.launchedBak = bakDir;
-      // Garante injeção de CheatOverlay.js para suporte ao Dual Hook / Runtime Translation
+      // The in-game cheat panel (F8, own window) replaces the old CheatOverlay.
       try {
-        const dataDir = findDataDir(gameDir);
-        if (dataDir) {
-          const wwwDir = path.dirname(dataDir);
-          const htmlPath = path.join(wwwDir, "index.html");
-          if (fs.existsSync(htmlPath)) {
-            let html = fs.readFileSync(htmlPath, "utf8");
-            if (!html.includes("CheatOverlay.js")) {
-              html = html.replace("</head>", '<script type="text/javascript" src="CheatOverlay.js"></script></head>');
-              fs.writeFileSync(htmlPath, html, "utf8");
-            }
-            const cheatScriptPath = path.join(wwwDir, "CheatOverlay.js");
-            const templateCandidates = [
-              path.join(global.ROOT, "resources", "templates", "CheatOverlayTemplate.js"),
-              path.join(global.ROOT, "templates", "CheatOverlayTemplate.js")
-            ];
-            const templatePath = templateCandidates.find(p => fs.existsSync(p));
-            if (templatePath) {
-              fs.copyFileSync(templatePath, cheatScriptPath);
-              global.log("success", "CheatOverlay injetado com sucesso no jogo.");
-            }
-          }
-        }
+        const panel = require('./cheatPanel').run(gameDir, 'install');
+        if (panel.ok) global.log("success", "Painel de cheats F8 pronto no jogo.");
       } catch (e) {
-        global.log("warn", "Aviso ao injetar CheatOverlay: " + e.message);
+        global.log("warn", "Painel de cheats nao instalado: " + e.message);
       }
     }
 
@@ -998,6 +978,13 @@ const handlers = {
       results: results.map(r => ({ txId: r.txId || null, gamePath: r.gamePath, status: r.status,
         restored: r.restored || [], failed: r.failed || [], backupRetained: r.backupRetained || null, reason: r.reason || null })),
     };
+  },
+  // F8 cheat panel of a library game: status, install or remove.
+  async cheatPanel(params = {}) {
+    const game = resolveGameDir(params);
+    if (!game || !fs.existsSync(game)) return { ok: false, error: 'Game directory is unavailable.' };
+    const { runningProcesses } = require('../cli/inspection');
+    return require('./cheatPanel').run(game, params.action || 'status', { running: dir => runningProcesses(dir).running });
   },
   async listRecoveryBackups(params = {}) {
     return gameService.listRecoveryBackups(resolveGameDir(params));
@@ -1429,7 +1416,6 @@ const handlers = {
     // Candidatos REAIS do fonte do overlay.
     const overlayCandidates = [
       path.join(global.ROOT, 'ui', 'UltraTranslateOverlay.js'),
-      path.join(global.ROOT, 'resources', 'templates', 'CheatOverlayTemplate.js'),
     ];
     const overlayPath = overlayCandidates.find((p) => fs.existsSync(p));
     if (!overlayPath) {

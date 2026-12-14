@@ -679,7 +679,7 @@
       mPreTranslate: "Translate Files 🌐",
       mRestoreBackup: "Restore Original 🔄",
       cheatNoGameConnected:
-        "No active game connected. Start an RPG Maker MZ/MV game to enable Cheat functions.",
+        "RPG Maker MV/MZ and Godot 4: the cheat panel lives inside the game. Use “Install cheats (F8)” in the game window, then press F8 while playing. This tab shows live tools for Ren'Py games.",
       cheatGeral: "General",
       cheatGrupo: "Party Members / HP",
       cheatInv: "Inventory",
@@ -1874,6 +1874,7 @@
       <button id="mDryRun" class="btn">Preview text</button>
       <button id="mResumeJob" class="btn">Saved jobs</button>
       <button id="mRollbackGame" class="btn">Recovery</button>
+      <button id="mCheatPanel" class="btn" type="button" hidden title="${attr(tr("In-game cheat panel: F8 opens it in its own window, F7 speeds up the game."))}">${esc(tr("Install cheats (F8)"))}</button>
     </div>
     <p id="mJobStatus" role="status"></p>
     <div id="mSavedJobs" hidden></div>
@@ -2056,6 +2057,31 @@
         alert("Diagnostic error: " + e.message);
       } finally {
         btn.disabled = false;
+      }
+    });
+
+    // F8 cheat panel (RPG Maker MV/MZ and Godot 4): one button installs or removes it.
+    const cheatBtn = $("mCheatPanel");
+    const showCheats = res => {
+      if (!cheatBtn || !cheatBtn.isConnected) return;
+      cheatBtn.hidden = !(res && res.ok && res.engine);
+      cheatBtn.dataset.installed = res && res.installed ? "1" : "";
+      cheatBtn.textContent = tr(res && res.installed ? "Remove cheats (F8)" : "Install cheats (F8)");
+    };
+    rpc("cheatPanel", { gameKey: key, action: "status" }).then(showCheats).catch(() => {});
+    cheatBtn?.addEventListener("click", async () => {
+      const action = cheatBtn.dataset.installed ? "remove" : "install";
+      cheatBtn.disabled = true;
+      try {
+        const res = await rpc("cheatPanel", { gameKey: key, action });
+        if (res && res.status === "GAME_RUNNING") { alert(tr("Close the game before changing the cheats.")); return; }
+        if (!res || !res.ok) throw new Error((res && res.error) || "Error");
+        showCheats(await rpc("cheatPanel", { gameKey: key, action: "status" }));
+        log("success", action === "install" ? tr("Cheats installed: F8 opens the panel in the game.") : tr("Cheats removed from the game."));
+      } catch (e) {
+        alert(e.message);
+      } finally {
+        cheatBtn.disabled = false;
       }
     });
 

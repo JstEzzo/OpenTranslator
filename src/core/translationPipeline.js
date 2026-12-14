@@ -395,7 +395,8 @@ class TranslationPipeline {
     // Consulta Cache Local e Translation Memory 2.0
     for (let i = 0; i < texts.length; i++) {
       const t = texts[i];
-      const glossaryMatch = glossary.get((t.clean || t.original || '').trim());
+      const glossaryMatch = glossary.get((t.clean || t.original || '').trim()) ||
+        require('../translation/uiTerms').lookup(t.clean || t.original, tl);
       let cached = glossaryMatch || t.appliedTranslation || null;
       if (!cached && localGameCache) {
         let k1 = null;

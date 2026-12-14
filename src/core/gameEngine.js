@@ -1731,34 +1731,12 @@ async function executeTranslationPipeline(gameDir, cfg, title, engineType = "gen
     `Pipeline concluído. Substituídos ${patched} textos nos arquivos do jogo.`
   );
 
-  const dataDir = findDataDir(gameDir);
-  if (dataDir) {
-    const wwwDir = path.dirname(dataDir);
-    const htmlPath = path.join(wwwDir, "index.html");
-    if (fs.existsSync(htmlPath)) {
-      try {
-        let html = fs.readFileSync(htmlPath, "utf8");
-        if (!html.includes("CheatOverlay.js")) {
-          html = html.replace(
-            "</head>",
-            '<script type="text/javascript" src="CheatOverlay.js"></script></head>'
-          );
-          fs.writeFileSync(htmlPath, html, "utf8");
-        }
-        const cheatScriptPath = path.join(wwwDir, "CheatOverlay.js");
-        const templateCandidates = [
-          path.join(global.ROOT, "resources", "templates", "CheatOverlayTemplate.js"),
-          path.join(global.ROOT, "templates", "CheatOverlayTemplate.js")
-        ];
-        const templatePath = templateCandidates.find(p => fs.existsSync(p));
-        if (templatePath) {
-          fs.copyFileSync(templatePath, cheatScriptPath);
-          global.log("success", "CheatOverlay injetado com sucesso no jogo.");
-        }
-      } catch (e) {
-        global.log("error", "Falha ao injetar CheatOverlay: " + e.message);
-      }
-    }
+  // The in-game cheat panel (F8, own window) replaces the old CheatOverlay.
+  try {
+    const panel = require('../services/cheatPanel').run(gameDir, 'install');
+    if (panel.ok) global.log("success", "Painel de cheats F8 pronto no jogo.");
+  } catch (e) {
+    global.log("warn", "Painel de cheats nao instalado: " + e.message);
   }
   return bakDir;
 }

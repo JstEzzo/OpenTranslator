@@ -8,20 +8,13 @@ function post(port,state){return new Promise((resolve,reject)=>{const body=JSON.
 async function main(){let passed=0;let running=false;
  try{
  const hook=await startHookServer(0);running=true;const port=hook.server.address().port;
- const actor={hp:10,mhp:100,mp:5,mmp:50,name:()=> 'Hero',setHp(v){this.hp=v;},setMp(v){this.mp=v;}};
- let gold=25;const intervals=[];const requests=[];const timeouts=[];
- const context={console,document:{addEventListener(){}},setTimeout(fn){timeouts.push(fn);},setInterval(fn,ms){intervals.push({fn,ms});},SceneManager:{_scene:{constructor:{name:'Scene_Map'}},updateScene(){}},
- $dataSystem:{variables:['','Score'],switches:['','Door']},$dataItems:[],$dataWeapons:[],$dataArmors:[],
- $gameParty:{gold:()=>gold,gainGold(v){gold+=v;},members:()=>[actor],items:()=>[],weapons:()=>[],armors:()=>[]},$gamePlayer:{x:1,y:2,isThrough:()=>false},$gameSystem:{isEncounterEnabled:()=>true},$gameMap:{mapId:()=>1},
- $gameVariables:{_data:[null,1],setValue(id,v){this._data[id]=v;}},$gameSwitches:{_data:[null,false],setValue(id,v){this._data[id]=v;}},addEventListener(){}};
- context.window=context;
- context.XMLHttpRequest=class {open(){}setRequestHeader(){}send(body){requests.push(post(port,JSON.parse(body)).then(commands=>{this.status=200;this.responseText=JSON.stringify(commands);this.onload();}));}};
- vm.runInNewContext(fs.readFileSync(path.join(global.ROOT,'resources/templates/CheatOverlayTemplate.js'),'utf8'),context);
- await requests.at(-1);assert.strictEqual(handlers.getGameState().connected,true);assert.strictEqual(global.lastGameState.gold,25);passed++;
- const sent=handlers.sendCheatCommand({command:'$gameParty.gainGold(75); window.godHP=true; window.godMP=true; $gameVariables.setValue(1,99);'});assert.strictEqual(sent.delivery,'queued');
- timeouts.find(fn=>fn.name==='pollCheat')();await requests.at(-1);assert.strictEqual(gold,100);assert.strictEqual(context.$gameVariables._data[1],99);passed++;
- intervals.find(timer=>timer.ms===100).fn();assert.strictEqual(actor.hp,100);assert.strictEqual(actor.mp,50);passed++;
- timeouts.find(fn=>fn.name==='pollCheat')();await requests.at(-1);assert.strictEqual(handlers.getGameState().state.gold,100);assert.strictEqual(global.pendingCheatCommands.length,0);passed++;
+ // A runtime hook (Ren'Py) posts its state and receives the queued commands in the reply.
+ global.pendingCheatCommands=[];global.lastGameState=null;
+ let reply=await post(port,{engine:'renpy',gold:25});
+ assert.strictEqual(handlers.getGameState().connected,true);assert.strictEqual(global.lastGameState.gold,25);passed++;
+ const sent=handlers.sendCheatCommand({code:'store.money = 100'});assert.notStrictEqual(sent.ok,false,JSON.stringify(sent));
+ reply=await post(port,{engine:'renpy',gold:25});
+ assert.ok(JSON.stringify(reply).includes('store.money = 100'),JSON.stringify(reply));assert.strictEqual(global.pendingCheatCommands.length,0);passed++;
  global.activeCheatSocket={readyState:1,send(){throw new Error('closed during send');}};global.pendingCheatCommands=Array.from({length:200},()=>({code:'x=1'}));
  const full=handlers.sendCheatCommand({code:'x=2'});assert.strictEqual(full.ok,false);assert.strictEqual(global.pendingCheatCommands.length,200);passed++;
  console.log(`pass=${passed} fail=0`);
