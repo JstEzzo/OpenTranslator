@@ -104,6 +104,11 @@ function inspect(original, translated, targetLanguage) {
   const source = words(original), target = words(translated);
   const escapedBreaks = text => (text.match(/(?<!\\)\\n/g) || []).length;
   if (escapedBreaks(translated) < escapedBreaks(original)) issues.push('MISSING_ESCAPED_LINE_BREAK');
+  // Audit 2026-12-13: a leading marker symbol ("%target", "#speed", "$self")
+  // is read by plugins (SelfVariable decides a variable's kind from it).
+  // A translation that drops it broke a game ("EventId(0) is invalid").
+  const marker = String(original).match(/^\s*([%#$!*@&^~=+|]+)(?=[^\s%#$!*@&^~=+|])/);
+  if (marker && !String(translated).trimStart().startsWith(marker[1])) issues.push('LOST_LEADING_MARKER');
   let allowed = Math.max(...[1,2,3,4].map(width => repetitions(source,width)));
   for (const token of source) {
     const characters = Array.from(token);

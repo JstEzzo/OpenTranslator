@@ -266,7 +266,10 @@ function extract(root, options = {}) {
       // are translated now unless the game's logic looks them up by text.
       if(allowed && nameLike && isKey(node)) {preservedNames++;return;}
       // Plugins read tags and code inside variable/switch names (<Self>, <Map>, <JS> ...): those names stay.
-      if(allowed && stem==='System' && ['variables','switches'].includes(keys[0]) && /<[^<>]+>|[{};$\\]/.test(node)) {preservedNames++;return;}
+      // Audit 2026-12-13: so do names starting with a symbol (SelfVariable reads
+      // "$", "%" and "#" prefixes); the translator dropped "%" and the variable
+      // stopped being an event's own one (ARPG "EventId(0) is invalid").
+      if(allowed && stem==='System' && ['variables','switches'].includes(keys[0]) && /<[^<>]+>|[{};$\\]|^\s*[%#!*@&^~=+|?]/.test(node)) {preservedNames++;return;}
       if(allowed) add(node,keys,'field');
     }
     walk(data,[]);

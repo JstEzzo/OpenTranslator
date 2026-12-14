@@ -62,6 +62,24 @@ function game(name, www) {
     assert.deepEqual(values, ['ギャラリー', '\\C[2]報酬\\C[0]を受け取った\n次へ', '表示する値', 'テンプレート', '割り算の後', '置換後', '所持金']);
   });
 
+  await check('aliases next to code words, keyword lists and developer messages are left alone', () => {
+    const dir = path.join(temp, 'aliases');
+    fs.mkdirSync(path.join(dir, 'js', 'plugins'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'js', 'plugins.js'), 'var $plugins =\n[\n{"name":"Alias","status":true,"description":"","parameters":{}}\n];\n');
+    fs.writeFileSync(path.join(dir, 'js', 'plugins', 'Alias.js'), [
+      "var key = getParamString(['FileName', 'ファイル名']);",
+      "var ops = ['set', '代入', '='], speed = ['x2 faster', '5', '二倍速'];",
+      "var light = this.findCommentCommand('CharLight', 'ライト');",
+      "throw new Error('設定が見つかりません');",
+      "console.warn(`警告です`);",
+      "this.drawText('所持金', x, y);",
+      "var pair = ['表示A', '表示B'];",
+      "var mt = new MultiLanguageText('Change button notation', 'ボタン表記変更');"
+    ].join('\n'));
+    const values = Script.extract(dir).map(row => row.original);
+    assert.deepEqual(values, ['所持金', '表示A', '表示B', 'ボタン表記変更']);
+  });
+
   await check('a string the game uses as a key is left alone', () => {
     const g = game('keys', false);
     const values = Script.extract(g.dir, { gameKeys: new Set(['所持金']) }).map(row => row.original);

@@ -48,6 +48,12 @@ function encode(value, quote) {
 }
 
 // Lists every string literal of a JavaScript source with the tokens around it.
+// Calls whose text only reaches the developer (errors, console): left as is.
+const DEVELOPER_CALLS = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'log', 'warn', 'error',
+  'info', 'debug', 'trace', 'assert', 'warnLog', 'debugLog', 'errorLog', 'logWarning', 'logError']);
+// A code-like word: identifier, symbol, path or number ("FuncKey", "menu/cancel", "2").
+const CODE_WORD = /^(?:[A-Za-z_$][\w$./-]*|\d+)$/;
+
 function scan(source) {
   const literals = [], tokens = [];
   const modes = []; // template nesting: each entry counts open braces inside ${ }
@@ -55,7 +61,15 @@ function scan(source) {
   let awaiting = [];
   const last = () => tokens[tokens.length - 1] || null;
   const push = token => { for (const lit of awaiting) lit.next = token; awaiting = []; tokens.push(token); };
-  const addLiteral = lit => { literals.push(lit); push({ type: 'str', value: lit.raw }); awaiting.push(lit); };
+  // Open ( and [ with the literals sitting directly in them; a group stays a
+  // candidate alias list only while it holds nothing but literals, numbers and commas.
+  const open = [];
+  let groupId = 0;
+  const addLiteral = lit => {
+    const top = open[open.length - 1];
+    if (top && top.flat) { lit.group = top.id; }
+    literals.push(lit); push({ type: 'str', value: lit.raw }); awaiting.push(lit);
+  };
   function readTemplate(start) {
     // Reads template text from `start` (just after ` or }) to the closing ` or ${.
     let j = start, raw = '';
@@ -110,6 +124,7 @@ function scan(source) {
         }
         j++;
         while (j < source.length && /[a-z]/i.test(source[j])) j++;
+        if (open.length) open[open.length - 1].flat = false;
         push({ type: 'regex', value: source.slice(i, j) });
         i = j; continue;
       }
@@ -117,6 +132,7 @@ function scan(source) {
     if (/[A-Za-z_$À-￿]/.test(c)) {
       let j = i + 1;
       while (j < source.length && /[\w$À-￿]/.test(source[j])) j++;
+      if (open.length) open[open.length - 1].flat = false;
       push({ type: 'id', value: source.slice(i, j) });
       i = j; continue;
     }
@@ -129,6 +145,11 @@ function scan(source) {
     const three = source.slice(i, i + 3), two = source.slice(i, i + 2);
     const op = ['===', '!=='].includes(three) ? three : ['==', '!=', '=>', '&&', '||', '??', '?.', '<=', '>=', '++', '--', '+=', '-='].includes(two) ? two : c;
     if (modes.length) { if (op === '{') modes[modes.length - 1]++; else if (op === '}') modes[modes.length - 1]--; }
+    if (op === '(' || op === '[') { if (open.length) open[open.length - 1].flat = false; open.push({ id: groupId++, flat: true }); }
+    else if (op === ')' || op === ']') {
+      const closed = open.pop();
+      if (closed && !closed.flat) for (const lit of literals) if (lit.group === closed.id) lit.group = null;
+    } else if (op !== ',' && op !== '-' && open.length) open[open.length - 1].flat = false;
     push({ type: 'punct', value: op });
     i += op.length;
   }
@@ -159,7 +180,7 @@ function shown(lit, gameKeys) {
   const callName = isP(p1, '(') ? p2 : null;
   if (callName && callName.type === 'id' && LOOKUP_CALLS.has(callName.value)) return false;
   void p3;
-  if (lit.lookupCall) return false;
+  if (lit.lookupCall || lit.developer) return false;
   return true;
 }
 
@@ -179,6 +200,33 @@ function markLookupArguments(source, literals) {
       else if (firstOnly && depth === 1 && source[j] === ',') break;
     }
     for (const lit of literals) if (lit.start > start && lit.end <= j) lit.lookupCall = true;
+  }
+  // Audit 2026-12-13: a Japanese word next to code words in one flat list or
+  // argument list is an alias the plugin looks up, not text it shows:
+  // getParamString(['FileName', 'ファイル名']), ['set', '代入', '='],
+  // findCommentCommand('CharLight', 'ライト'). Translating it broke the lookup.
+  const groups = new Map();
+  for (const lit of literals) {
+    if (lit.template || lit.group == null) continue;
+    if (!groups.has(lit.group)) groups.set(lit.group, []);
+    groups.get(lit.group).push(lit);
+  }
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    if (!members.some(lit => !SOURCE_SCRIPT.test(lit.value) && CODE_WORD.test(lit.value.trim()))) continue;
+    for (const lit of members) lit.lookupCall = true;
+  }
+  // Developer-only messages: thrown errors and console output.
+  const dev = /\b([A-Za-z_$][\w$]*)\s*\(/g;
+  while ((match = dev.exec(source))) {
+    if (!DEVELOPER_CALLS.has(match[1])) continue;
+    let depth = 0, j = match.index + match[0].length - 1;
+    const start = j;
+    for (; j < source.length; j++) {
+      if (source[j] === '(' || source[j] === '[' || source[j] === '{') depth++;
+      else if ((source[j] === ')' || source[j] === ']' || source[j] === '}') && --depth === 0) break;
+    }
+    for (const lit of literals) if (lit.start > start && lit.end <= j) lit.developer = true;
   }
 }
 

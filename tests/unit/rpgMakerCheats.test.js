@@ -327,11 +327,12 @@ const plugins = file => { const t = fs.readFileSync(file, 'utf8'); return JSON.p
     assert.equal(a.passability(null), null);
   });
 
-  await check('translate extracts variable and switch names, but not names with plugin tags, code or used as keys', () => {
+  await check('translate extracts variable and switch names, but not names with plugin tags, code, a symbol prefix (SelfVariable % #) or used as keys', () => {
     const native = require('../../src/engines/rpgmaker/nativeTextData');
     const g = game('names', false);
     fs.writeFileSync(path.join(g.base, 'data', 'System.json'), JSON.stringify({ gameTitle: 'Title',
-      variables: ['', 'Gold earned', 'Kills <Self>', 'Score', '', 'Kills (boss) = 3'], switches: ['', 'Door opened', 'Night <JS> true', '', 'Code {x}'] }));
+      variables: ['', 'Gold earned', 'Kills <Self>', 'Score', '', 'Kills (boss) = 3', '%Target event ID', '#Speed'],
+      switches: ['', 'Door opened', 'Night <JS> true', '', 'Code {x}', '%Shared flag', '!Hidden'] }));
     fs.writeFileSync(path.join(g.base, 'data', 'CommonEvents.json'), JSON.stringify([null, { list: [
       { code: 355, indent: 0, parameters: ['if ($dataSystem.variables[3] === "Score") {}'] }, { code: 0, indent: 0, parameters: [] }] }]));
     const rows = native.extract(g.dir).texts.filter(t => ['variables', 'switches'].includes(t.keys[0]));
