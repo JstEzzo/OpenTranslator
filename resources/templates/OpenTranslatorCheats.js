@@ -106,6 +106,46 @@
   function database(kind) {
     return kind === 'weapon' ? root.$dataWeapons : kind === 'armor' ? root.$dataArmors : root.$dataItems;
   }
+  // Search used by Items, Variables and Switches. "10" finds id 10 or value 10;
+  // "=10 >5 <3 >=1 <=9 !=0 5-10" compare the value (the quantity for items);
+  // "#12" or "#10-20" match ids only; "ligado"/"desligado" match switches; text matches names.
+  function matcher(query) {
+    var q = String(query || '').trim().toLowerCase();
+    if (!q) return function () { return true; };
+    var num = function (v) {
+      if (typeof v === 'number') return v;
+      if (typeof v === 'boolean') return v ? 1 : 0;
+      if (typeof v === 'string' && /^\s*-?\d+(?:\.\d+)?\s*$/.test(v)) return Number(v);
+      return NaN;
+    };
+    var m;
+    if ((m = q.match(/^#\s*(\d+)(?:\s*-\s*(\d+))?$/))) {
+      var a = Number(m[1]), b = m[2] ? Number(m[2]) : a;
+      return function (id) { return id >= Math.min(a, b) && id <= Math.max(a, b); };
+    }
+    if ((m = q.match(/^(>=|<=|!=|=|>|<)\s*(-?\d+(?:\.\d+)?)$/))) {
+      var op = m[1], n = Number(m[2]);
+      return function (id, names, value) {
+        var v = num(value); if (isNaN(v)) return op === '!=' ? true : false;
+        return op === '=' ? v === n : op === '!=' ? v !== n : op === '>' ? v > n : op === '<' ? v < n : op === '>=' ? v >= n : v <= n;
+      };
+    }
+    if ((m = q.match(/^(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)$/))) {
+      var lo = Math.min(Number(m[1]), Number(m[2])), hi = Math.max(Number(m[1]), Number(m[2]));
+      return function (id, names, value) { var v = num(value); return !isNaN(v) && v >= lo && v <= hi; };
+    }
+    if (/^-?\d+(?:\.\d+)?$/.test(q)) {
+      var exact = Number(q);
+      return function (id, names, value) { return id === exact || num(value) === exact; };
+    }
+    if (/^(ligad[oa]s?|on|true|sim)$/.test(q)) return function (id, names, value) { return value === true; };
+    if (/^(desligad[oa]s?|off|false|não|nao)$/.test(q)) return function (id, names, value) { return value === false; };
+    var words = q.split(/\s+/);
+    return function (id, names, value) {
+      var hay = names.join(' ').toLowerCase() + (typeof value === 'string' ? ' ' + value.toLowerCase() : '');
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    };
+  }
   function pad3(n) { n = String(n); while (n.length < 3) n = '0' + n; return n; }
 
   var actions = {
@@ -125,14 +165,15 @@
       return p.numItems(item);
     },
     searchItems: function (kind, query, limit) {
-      var list = database(kind) || [], p = party(), q = String(query || '').toLowerCase(), out = [];
+      var list = database(kind) || [], p = party(), match = matcher(query), out = [];
       for (var i = 1; i < list.length && out.length < (limit || 200); i++) {
         var item = list[i];
         if (!item || !item.name) continue;
         // The translated display name (names the game looks up keep the original).
         var shownName = typeof item.otDisplayName === 'string' && item.otDisplayName ? item.otDisplayName : item.name;
-        if (q && String(shownName).toLowerCase().indexOf(q) < 0 && String(item.name).toLowerCase().indexOf(q) < 0 && String(i) !== q) continue;
-        out.push({ id: i, name: shownName, count: p ? p.numItems(item) : 0 });
+        var count = p ? p.numItems(item) : 0;
+        if (!match(i, [shownName, item.name], count)) continue;
+        out.push({ id: i, name: shownName, count: count });
       }
       return out;
     },
@@ -154,13 +195,13 @@
       catch (e) { return { value: store._data ? store._data[id] : undefined, locked: true }; }
     },
     variables: function (query, limit) {
-      var names = (root.$dataSystem && root.$dataSystem.variables) || [], q = String(query || '').toLowerCase(), out = [];
+      var names = (root.$dataSystem && root.$dataSystem.variables) || [], q = String(query || '').trim(), match = matcher(query), out = [];
       var values = root.$gameVariables;
       var count = Math.max(names.length, values && values._data ? values._data.length : 0);
       for (var i = 1; i < count && out.length < (limit || 150); i++) {
         var read = values ? actions.safeValue(values, i) : { value: 0, locked: false }, name = names[i] || '', value = read.value;
         if (!q && !name && !value) continue;
-        if (q && String(i) !== q && String(name).toLowerCase().indexOf(q) < 0) continue;
+        if (q && !match(i, [String(name)], value)) continue;
         out.push({ id: i, name: name, value: value, type: typeof value, locked: read.locked });
       }
       return out;
@@ -178,13 +219,13 @@
       try { vars.setValue(toInt(id), next); return vars.value(toInt(id)); } catch (e) { return false; }
     },
     switches: function (query, limit) {
-      var names = (root.$dataSystem && root.$dataSystem.switches) || [], q = String(query || '').toLowerCase(), out = [];
+      var names = (root.$dataSystem && root.$dataSystem.switches) || [], q = String(query || '').trim(), match = matcher(query), out = [];
       var sw = root.$gameSwitches;
       var count = Math.max(names.length, sw && sw._data ? sw._data.length : 0);
       for (var i = 1; i < count && out.length < (limit || 150); i++) {
         var read = sw ? actions.safeValue(sw, i) : { value: false, locked: false }, name = names[i] || '', value = !!read.value;
         if (!q && !name && !value) continue;
-        if (q && String(i) !== q && String(name).toLowerCase().indexOf(q) < 0) continue;
+        if (q && !match(i, [String(name)], value)) continue;
         out.push({ id: i, name: name, value: value, locked: read.locked });
       }
       return out;
@@ -575,7 +616,7 @@
       [['item', 'Itens'], ['weapon', 'Armas'], ['armor', 'Armaduras']].forEach(function (k) {
         var o = el('option', { value: k[0], text: k[1] }); if (state.itemKind === k[0]) o.selected = true; kind.appendChild(o);
       });
-      var query = input(state.itemQuery || '', 'l'); query.setAttribute('placeholder', 'Buscar por nome ou número');
+      var query = input(state.itemQuery || '', 'l'); query.setAttribute('placeholder', 'Nome, nº ou quantidade: 10  =5  >0  1-9  #12');
       var rows = list();
       function fill() {
         state.itemKind = kind.value; state.itemQuery = query.value; rows.textContent = '';
@@ -588,12 +629,14 @@
         });
       }
       kind.addEventListener('change', fill); query.addEventListener('input', fill);
-      body.appendChild(line([kind, query])); body.appendChild(rows); fill();
+      body.appendChild(line([kind, query]));
+      body.appendChild(note('Texto procura no nome · um número acha o nº ou a quantidade · =  >  <  >=  <=  != comparam a quantidade · 5-10 é uma faixa · #12 só o nº'));
+      body.appendChild(rows); fill();
     },
     vars: function () {
       if (needGame()) return;
       var query = input(state.varQuery || '', 'l'), rows = list();
-      query.setAttribute('placeholder', 'Buscar por nome ou número');
+      query.setAttribute('placeholder', 'Nome, nº ou valor: 10  =5  >100  1-9  #12');
       function fill() {
         state.varQuery = query.value; rows.textContent = '';
         actions.variables(query.value).forEach(function (v) {
@@ -605,12 +648,14 @@
         });
       }
       query.addEventListener('input', fill);
-      body.appendChild(line([query])); body.appendChild(rows); fill();
+      body.appendChild(line([query]));
+      body.appendChild(note('Texto procura no nome · um número acha o nº ou o valor · =  >  <  >=  <=  != comparam o valor · 5-10 é uma faixa · #12 só o nº'));
+      body.appendChild(rows); fill();
     },
     switches: function () {
       if (needGame()) return;
       var query = input(state.swQuery || '', 'l'), rows = list();
-      query.setAttribute('placeholder', 'Buscar por nome ou número');
+      query.setAttribute('placeholder', 'Nome, nº, ligado ou desligado  ·  #12');
       function fill() {
         state.swQuery = query.value; rows.textContent = '';
         actions.switches(query.value).forEach(function (s) {
@@ -622,7 +667,9 @@
         });
       }
       query.addEventListener('input', fill);
-      body.appendChild(line([query])); body.appendChild(rows); fill();
+      body.appendChild(line([query]));
+      body.appendChild(note('Texto procura no nome · ligado / desligado filtram pelo estado · #12 ou #10-20 procuram pelo nº'));
+      body.appendChild(rows); fill();
     },
     teleporte: function () {
       if (needGame()) return;

@@ -327,6 +327,30 @@ const plugins = file => { const t = fs.readFileSync(file, 'utf8'); return JSON.p
     assert.equal(a.passability(null), null);
   });
 
+  await check('search finds by name, id, value or quantity: 10, =5, >0, 1-9, #2, ligado/desligado', () => {
+    const { ctx, owned, items } = engine();
+    const a = ctx.OpenTranslatorCheats.actions;
+    owned.set(items[1], 5); owned.set(items[2], 0);
+    const names = list => JSON.parse(JSON.stringify(list.map(row => row.id)));
+    assert.deepEqual(names(a.searchItems('item', 'pot')), [1]);
+    assert.deepEqual(names(a.searchItems('item', '5')), [1], 'a number finds the quantity');
+    assert.deepEqual(names(a.searchItems('item', '2')), [2], 'or the id');
+    assert.deepEqual(names(a.searchItems('item', '>0')), [1]);
+    assert.deepEqual(names(a.searchItems('item', '=0')), [2]);
+    assert.deepEqual(names(a.searchItems('item', '#2')), [2]);
+    assert.deepEqual(names(a.searchItems('item', '3-9')), [1]);
+    // variables: [0, 5, 'abc', true, [1]]
+    assert.deepEqual(names(a.variables('5')), [1]);
+    assert.deepEqual(names(a.variables('>=1')), [1, 3]);
+    assert.deepEqual(names(a.variables('abc')), [2], 'text also matches a text value');
+    assert.deepEqual(names(a.variables('#2-3')), [2, 3]);
+    assert.deepEqual(names(a.variables('gold')), [1]);
+    // switches: [false, false, true]
+    assert.deepEqual(names(a.switches('ligado')), [2]);
+    assert.deepEqual(names(a.switches('desligado')), [1]);
+    assert.deepEqual(names(a.switches('door')), [1]);
+  });
+
   await check('Map tab: lists the current map events and changes them (go to, bring, erase/restore, through, self switches, run)', () => {
     const { ctx } = engine(c => {
       function Ev(id, x, y) { this._id = id; this.x = x; this.y = y; this._pageIndex = 0; this._trigger = 0; this._erased = false; this._through = false; this.started = 0; }
