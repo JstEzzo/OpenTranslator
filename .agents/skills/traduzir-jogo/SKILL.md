@@ -51,6 +51,7 @@ Leia no resultado: engine e versão, quantidade de textos extraídos, idioma de 
 
 ### 4. Conferência
 ```powershell
+.\opentranslator.cmd smoke  --game $game --json   # RPG Maker MV/MZ: abre o jogo numa pasta temporária e lista só os erros novos
 .\opentranslator.cmd verify --game $game --job ID_DO_JOB --json
 .\opentranslator.cmd report --game $game --job ID_DO_JOB --output relatorio.md
 ```
@@ -59,7 +60,7 @@ Códigos de saída: `0` ok, `3` parcial ou não verificado, `4` falhou, `130` ca
 | Código no resultado | O que fazer |
 |---|---|
 | `NO_DISPLAY_TEXT_FOUND` / `FAILED_EXTRACTION` | Formato não lido. Vá para **Texto faltando** abaixo. |
-| `INCOMPLETE` | Liste os pendentes por motivo; se forem muitos do mesmo tipo, é defeito do OpenTranslator: corrija. |
+| `INCOMPLETE` | Leia `pendingByReason` no resultado; se forem muitos do mesmo tipo, é defeito do OpenTranslator: corrija. |
 | `MISSING_SENTENCE` | O modelo descartou frases de um bloco. Fica pendente após uma nova tentativa; muitos casos indicam problema de segmentação. |
 | `FAILED_QA` | Placeholders ou repetição rejeitados. Confira se a regra de QA tem falso positivo (ex.: `{ }` do original) antes de culpar o tradutor. |
 | `TRANSLATION_SOURCE_ALREADY_MODIFIED` | O jogo já foi traduzido antes. Use `backups` + `rollback` para voltar ao original e traduzir de novo, ou mantenha como está. |
