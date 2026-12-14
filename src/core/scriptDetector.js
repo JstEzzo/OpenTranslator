@@ -223,6 +223,17 @@ function isIdentitySafe(text) {
  *   - frase de diálogo/menu em prosa, em fonte latina -> antes coberta, agora não.
  *     É exatamente o caso que gravou inglês como tradução.
  */
+// Audit 2026-12-14: a text every service gave back unchanged stayed pending
+// forever, even "Ah!" or "Hmm...", because an unchanged answer is dropped
+// before this check. With that consensus (two or more services) and no prose,
+// the original is kept as its translation. Codes are removed before judging.
+function keepsWhenEchoed(text) {
+  const visible = String(text == null ? '' : text).replace(/⟦[^⟧]*⟧/g, ' ').replace(/\\[A-Za-z]+\[[^\]]*\]|\\[^A-Za-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = visible.match(/\p{L}[\p{L}'’-]*/gu) || [];
+  if (words.length > 2) return false;
+  return classifyIdentity(visible).identitySafe;
+}
+
 function classifyIdentity(text) {
   const clean = String(text == null ? '' : text).trim();
   if (!clean) return { identitySafe: true, reason: 'vazio' };
@@ -430,6 +441,7 @@ function looksLikeTargetLanguage(text, targetLang) {
 }
 
 module.exports = {
+  keepsWhenEchoed,
   looksLikeTargetLanguage,
   languageMarkerCounts,
   SCRIPT_PATTERNS,

@@ -40,7 +40,7 @@ const translationMemory = require('./translationMemory');
 const { loadCommonTranslations, getCommonTranslation } = require('../services/cache');
 const CodeProtector = require('./codeProtector');
 const {
-  isTranslated, dominantScript, isIdentitySafe, looksLikeTargetLanguage,
+  isTranslated, dominantScript, isIdentitySafe, looksLikeTargetLanguage, keepsWhenEchoed,
 } = require('./scriptDetector');
 
 const displayableTypes = new Set([
@@ -318,15 +318,29 @@ class CoverageGuarantor {
           const fallbackProvider = options.fallbackProvider || (options.provider === 'multi' ? 'multi' : 'papago');
           
           // Tenta traduzir via provedor secundário de fallback automático
+          // Texts the first pass deferred skip the services that already tried
+          // them, and this last pass has no tail cut.
           const fallbackResults = await translator.translateBatch(
             networkPending,
             sl,
             tl,
             fallbackProvider,
             [],
-            null
+            null,
+            fallbackProvider === 'multi'
+              ? { rotationTriedBefore: options.deferredTried, rotationEchoesBefore: options.deferredEchoes, rotationTailBudgetMs: Number.POSITIVE_INFINITY }
+              : {}
           );
 
+          // Echoed by every service and not prose ("Ah!", "Hmm..."): kept as it is.
+          for (const id of (fallbackResults && fallbackResults.echoedIds) || []) {
+            const origItem = stillPending.find(x => x.id === id);
+            if (origItem && !translations.has(id) && keepsWhenEchoed(origItem.clean || origItem.original)) {
+              translations.set(id, origItem.clean || origItem.original);
+              recoveredCount++;
+              uncoveredReasons.delete(id);
+            }
+          }
           if (fallbackResults && fallbackResults.size > 0) {
             let fallbackAdded = 0;
             for (const [id, tr] of fallbackResults.entries()) {

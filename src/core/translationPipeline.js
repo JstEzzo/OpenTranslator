@@ -480,6 +480,37 @@ class TranslationPipeline {
         global.log('info', `[Pipeline] ${total} textos não vão aos tradutores: nada a traduzir ou já estão no idioma de destino (${[...skipped].map(([reason, n]) => reason + ' ' + n).join(', ')}).`);
       }
     }
+    // Audit 2026-12-14: lines that differ only in a number reuse one
+    // translation (see numberTemplate.js): first from translations already
+    // known, then one line per template goes to the services and fills the rest.
+    const NumberTemplate = require('./numberTemplate');
+    const numberTemplates = new Map();
+    const templateFollowers = [];
+    const fillFromTemplate = t => {
+      const filled = NumberTemplate.fill(numberTemplates, t.clean);
+      if (!filled) return null;
+      const tr = TranslationQuality.normalize(t.clean, filled, tl);
+      return TranslationQuality.inspect(t.clean, tr, tl).valid ? tr : null;
+    };
+    {
+      for (const t of texts) if (translations.has(t.id)) NumberTemplate.learn(numberTemplates, t.clean, translations.get(t.id));
+      let reused = 0;
+      const representative = new Map();
+      for (let i = 0; i < pendingTexts.length; i++) {
+        const t = pendingTexts[i];
+        const tr = fillFromTemplate(t);
+        if (tr) { translations.set(t.id, tr); reused++; pendingTexts.splice(i--, 1); continue; }
+        const shape = NumberTemplate.templateOf(t.clean);
+        if (options.provider === 'mock' || options.mockTranslations === true) continue;
+        if (!shape || new Set(shape.numbers).size !== shape.numbers.length || shape.numbers.some(v => /^[+-]?[01]$/.test(v))) continue;
+        if (!representative.has(shape.key)) { representative.set(shape.key, t.id); continue; }
+        templateFollowers.push(t);
+        pendingTexts.splice(i--, 1);
+      }
+      if ((reused || templateFollowers.length) && global.log) {
+        global.log('info', `[Pipeline] Números trocados: ${reused} textos reaproveitam traduções conhecidas e ${templateFollowers.length} esperam a tradução de uma frase igual com outro número.`);
+      }
+    }
     if (global.log) global.log('info', '[Pipeline] Cache Hit: ' + cacheHits + ' textos. Traduzindo ' + pendingTexts.length + ' inéditos...');
     if (cacheRejected.count && global.log) {
       global.log('warn', `[Pipeline] ${cacheRejected.count} dos ${pendingTexts.length} textos a traduzir já tinham tradução salva, recusada pela checagem (${[...cacheRejected.reasons].map(([reason, n]) => reason + ' ' + n).join(', ')}); eles são traduzidos de novo.`);
@@ -496,6 +527,9 @@ class TranslationPipeline {
     let isRateLimitedEncountered = false;
     let providerFallbackAttempted = false;
     const providerRetryExclusions = new Set();
+    const deferredTried = new Map();
+    const deferredEchoes = new Map();
+    let echoKept = 0;
 
     if (pendingTexts.length > 0) {
       if (options.provider === 'mock' || options.mockTranslations === true) {
@@ -542,6 +576,22 @@ class TranslationPipeline {
         // A provider error is also an attempt. The coverage audit must not
         // immediately resend the same failing input in this job.
         for (const id of newTranslations.attemptedIds || []) providerRetryExclusions.add(id);
+        // Every service gave these back unchanged and they are not prose: keep them as they are.
+        for (const id of newTranslations.echoedIds || []) {
+          const row = textsById.get(id);
+          if (row && !translations.has(id) && require('./scriptDetector').keepsWhenEchoed(row.clean || row.original)) {
+            translations.set(id, row.clean || row.original);
+            accounting.registerTranslated(id, true);
+            echoKept++;
+          }
+        }
+        if (echoKept) global.log && global.log('info', `[Pipeline] ${echoKept} textos que todos os serviços devolveram iguais e não são frases (interjeições, nomes) ficam como estão.`);
+        // Deferred texts (tail cut) go to the second pass, to the services that did not try them yet.
+        for (const id of newTranslations.deferredIds || []) {
+          providerRetryExclusions.delete(id);
+          deferredTried.set(id, newTranslations.deferredTried?.get(id) || []);
+          if (newTranslations.deferredEchoes?.get(id)) deferredEchoes.set(id, newTranslations.deferredEchoes.get(id));
+        }
         const rejected = [];
         for (const [index, item] of (newTranslations.rejectedTranslations || []).entries()) {
           const row = textsById.get(item.id);
@@ -607,6 +657,20 @@ class TranslationPipeline {
           }
         }
         persistMemory(memoryEntries);
+
+        // Lines that waited for a line of the same template with another number.
+        if (templateFollowers.length) {
+          for (const t of texts) if (translations.has(t.id)) NumberTemplate.learn(numberTemplates, t.clean, translations.get(t.id));
+          let filledCount = 0;
+          for (const t of templateFollowers) {
+            const tr = fillFromTemplate(t);
+            if (!tr) continue;
+            translations.set(t.id, tr);
+            accounting.registerTranslated(t.id, true);
+            filledCount++;
+          }
+          if (global.log) global.log('info', `[Pipeline] Números trocados: ${filledCount} de ${templateFollowers.length} textos preenchidos pela tradução de uma frase igual; o resto vai para a segunda passagem.`);
+        }
 
         // Se o lote inicial foi interrompido por Rate Limit, tenta fallback automático (ex: Papago)
         if (newTranslations && newTranslations.rateLimited) {
@@ -744,6 +808,8 @@ class TranslationPipeline {
     const guarantor = new CoverageGuarantor({ engine: detection.engine });
     let coverageReport = await guarantor.auditAndRecover(texts, translations, {
       skipProviderIds: providerRetryExclusions,
+      deferredTried,
+      deferredEchoes,
       engine: detection.engine,
       gameId: gameIdentity,
       langSource: sl, langTarget: tl,

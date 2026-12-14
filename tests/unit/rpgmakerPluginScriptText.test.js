@@ -80,6 +80,23 @@ function game(name, www) {
     assert.deepEqual(values, ['所持金', '表示A', '表示B', 'ボタン表記変更']);
   });
 
+  // Audit 2026-12-14: an MV game's settings, tags and shop commands broke when
+  // these names were translated (PictureVariableSetting lost '初期値').
+  await check('setting and tag helpers and command tables keep their names', () => {
+    const dir = path.join(temp, 'helpers');
+    fs.mkdirSync(path.join(dir, 'js', 'plugins'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'js', 'plugins.js'), 'var $plugins =\n[\n{"name":"Helpers","status":true,"description":"","parameters":{}}\n];\n');
+    fs.writeFileSync(path.join(dir, 'js', 'plugins', 'Helpers.js'), [
+      "var a = getParamBoolean('初期値'), n = getParamNumber('最大表示数', 0);",
+      "var b = getParamString(['FontUrl' + id, 'フォントURL' + id]);",
+      "var c = readObjectMeta(this.enemy(), ['STS GET SP', 'スキル習得']);",
+      "var t = [['ショップ拡張設定', '売却のみ', function(args) { shop = '店です'; }]];",
+      "var shown = '本当に終了しますか？';"
+    ].join('\n'));
+    const values = Script.extract(dir).map(row => row.original);
+    assert.deepEqual(values, ['店です', '本当に終了しますか？']);
+  });
+
   await check('a string the game uses as a key is left alone', () => {
     const g = game('keys', false);
     const values = Script.extract(g.dir, { gameKeys: new Set(['所持金']) }).map(row => row.original);

@@ -156,6 +156,36 @@ const SUITES = [
   },
   {
     group: 'unit',
+    name: 'googlePacing',
+    file: 'tests/unit/googlePacing.test.js',
+    desc: 'Cada CAPTCHA do Google espaça os pedidos seguintes; acertos devolvem o ritmo',
+  },
+  {
+    group: 'unit',
+    name: 'deeplBatch',
+    file: 'tests/unit/deeplBatch.test.js',
+    desc: 'DeepL em lotes de 50, PT-BR, erros nomeados e no revezamento só com chave',
+  },
+  {
+    group: 'unit',
+    name: 'numberTemplate',
+    file: 'tests/unit/numberTemplate.test.js',
+    desc: 'Falas que só mudam o número reaproveitam uma tradução',
+  },
+  {
+    group: 'unit',
+    name: 'rpgmakerPluginSettingKeys',
+    file: 'tests/unit/rpgmakerPluginSettingKeys.test.js',
+    desc: 'Nomes de parâmetros no código, marcas de notas e códigos de jogo não são traduzidos nem perdidos',
+  },
+  {
+    group: 'unit',
+    name: 'voicedMarkSend',
+    file: 'tests/unit/voicedMarkSend.test.js',
+    desc: 'O sinal ゛ sozinho não vai aos serviços (o Bing respondia com caractere inválido)',
+  },
+  {
+    group: 'unit',
     name: 'coverageTruth',
     file: 'tests/unit/coverageTruth.test.js',
     desc: 'Cobertura medida por script, não por regex de japonês',

@@ -218,11 +218,62 @@ let pass = 0;
     const cut = await translateRotating(list, slowPapago, { providers: ['google', 'papago'], tailBudgetMs: 200, providerGroupSizes: { papago: 4 },
       log: (level, message) => tailLogs.push(message) });
     const elapsed = Date.now() - started;
-    assert.ok(cut.unchangedIds.length > 0, 'texts left for the second pass');
-    assert.strictEqual(cut.size + cut.unchangedIds.length, 40, 'every text is translated or pending, none lost');
-    assert.ok(cut.unchangedIds.every(id => rejectedByGoogle({ id })), 'only texts Google could not translate are left');
+    // Audit 2026-12-14: cut texts are deferred (Papago never saw them), not
+    // "unchanged by every service", so the second pass still sends them.
+    assert.ok(cut.deferredIds.length > 0, 'texts left for the second pass');
+    assert.strictEqual(cut.unchangedIds.length, 0, 'a cut text is not reported as unchanged by every service');
+    assert.strictEqual(cut.size + cut.deferredIds.length, 40, 'every text is translated or deferred, none lost');
+    assert.ok(cut.deferredIds.every(id => rejectedByGoogle({ id })), 'only texts Google could not translate are left');
+    assert.ok(cut.deferredIds.every(id => cut.deferredTried.get(id).includes('google')), 'it says Google already tried them');
     assert.ok(elapsed < 1200, 'the tail stopped near its budget: ' + elapsed + ' ms');
     assert.ok(tailLogs.some(line => /segunda passagem/.test(line)), tailLogs.join('\n'));
+    pass++;
+
+    // Second pass: only the services that did not try a text are asked.
+    const asked = [];
+    const second = await translateRotating(list.filter(row => cut.deferredIds.includes(row.id)), async (group, provider) => {
+      asked.push(provider); return answer(group, provider);
+    }, { providers: ['google', 'papago'], triedBefore: cut.deferredTried, tailBudgetMs: Number.POSITIVE_INFINITY });
+    assert.strictEqual(second.size, cut.deferredIds.length, 'the second pass translates every deferred text');
+    assert.ok(asked.length && asked.every(provider => provider === 'papago'), 'Google, which already echoed them, is not asked again: ' + asked);
+    pass++;
+
+    // Every service gave "Ah!" back unchanged: it is reported as echoed (the
+    // pipeline keeps it). A text only one service echoed is not.
+    const echoRows = [{ id: 'e1', clean: 'Ah!' }, { id: 'e2', clean: 'Good morning, everyone.' }];
+    const echo = await translateRotating(echoRows, async (group, provider) => {
+      const out = new Map(); out.unchangedIds = [];
+      for (const row of group) {
+        if (row.id === 'e1' || provider === 'google') out.unchangedIds.push(row.id); else out.set(row.id, 'Bom dia, pessoal.');
+      }
+      return out;
+    }, { providers: ['google', 'papago'], tailBudgetMs: Number.POSITIVE_INFINITY });
+    assert.deepStrictEqual([...echo.echoedIds], ['e1'], 'only the text both services echoed');
+    // Second pass: Bing echoed it in the first pass, Google echoes it now.
+    const secondEcho = await translateRotating([{ id: 'e1', clean: 'Ah!' }], async (group) => {
+      const out = new Map(); out.unchangedIds = group.map(row => row.id); return out;
+    }, { providers: ['google', 'bing'], triedBefore: new Map([['e1', ['bing']]]), echoesBefore: new Map([['e1', 1]]), tailBudgetMs: Number.POSITIVE_INFINITY });
+    assert.deepStrictEqual([...secondEcho.echoedIds], ['e1'], 'echoes of the first pass count');
+    assert.strictEqual(echo.get('e2'), 'Bom dia, pessoal.');
+    const { keepsWhenEchoed } = require('../../src/core/scriptDetector');
+    assert.ok(keepsWhenEchoed('Ah!') && keepsWhenEchoed('Hmm...\\.') && keepsWhenEchoed('\\N[1]...!'), 'interjections and codes stay');
+    assert.ok(!keepsWhenEchoed('I will wait for you at the station.'), 'a sentence never stays unchanged');
+    pass++;
+
+    // A text Bing already echoed goes to Google, not to Papago (slow), while
+    // Google is not paused; with Google paused, Papago takes it.
+    const echoedByBing = new Map([['r1', ['bing']]]);
+    const byWho = async (group, provider) => {
+      if (provider === 'google') await new Promise(resolve => setTimeout(resolve, 30));
+      const out = new Map(); for (const row of group) out.set(row.id, provider + ':ok'); return out;
+    };
+    const routed = await translateRotating([{ id: 'r1', clean: 'Hello there.' }], byWho,
+      { providers: ['google', 'bing', 'papago'], triedBefore: echoedByBing, tailBudgetMs: Number.POSITIVE_INFINITY });
+    assert.strictEqual(routed.get('r1'), 'google:ok', 'the faster untried service gets it');
+    const pausedGoogle = { canExecute: key => key === 'google:gtx' ? { allowed: false, remainingMs: 600000 } : { allowed: true }, getProviderHealth: () => ({ state: 'OPEN' }) };
+    const fallback = await translateRotating([{ id: 'r1', clean: 'Hello there.' }], byWho,
+      { providers: ['google', 'bing', 'papago'], triedBefore: echoedByBing, breaker: pausedGoogle, tailBudgetMs: Number.POSITIVE_INFINITY, maxWaitMs: 1000 });
+    assert.strictEqual(fallback.get('r1'), 'papago:ok', 'with Google paused, Papago takes it');
     pass++;
 
     const full = await translateRotating(list, slowPapago, { providers: ['google', 'papago'], tailBudgetMs: 60000 });

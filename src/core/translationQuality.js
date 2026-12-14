@@ -7,7 +7,44 @@ const portugueseLabels = new Map([
 ]);
 const sentenceSegmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
 
+// A leading full-width symbol (※ notes, ＃ ％ ＊ ...) that a translator turns into
+// its ASCII lookalike changes what the name means to plugins and to the
+// extractor, which reads ASCII markers (% # * ...) as plugin prefixes. Keep the
+// original symbol. Any target language.
+const LEADING_LOOKALIKES = new Map([
+  ['\u203B', /^\*+/], ['\uFF0A', /^\*/], ['\uFF03', /^#/], ['\uFF05', /^%/], ['\uFF01', /^!/],
+  ['\uFF20', /^@/], ['\uFF06', /^&/], ['\uFF0B', /^\+/], ['\uFF1D', /^=/], ['\uFF5E', /^~/]
+]);
+function keepLeadingSymbol(original, translated) {
+  const symbol = String(original).trimStart()[0];
+  const ascii = LEADING_LOOKALIKES.get(symbol);
+  if (!ascii) return translated;
+  const lead = translated.match(/^\s*/)[0], rest = translated.slice(lead.length);
+  return ascii.test(rest) ? lead + symbol + rest.replace(ascii, '') : translated;
+}
+
+// Audit 2026-12-14: game codes (\C[2], \I[5], \{, %2) in text that no code
+// protector covered (plugin parameters) were dropped or moved by the
+// translator ("\c[14][%2]" came back with "_____" and words added). A
+// translation must keep every code of the original, and a text with no letters
+// outside its codes has nothing to translate.
+const GAME_CODE = /\\[A-Za-z]+\[[^\]\n]*\]|\\[{}|.!<>^$]|%\d+|⟦[^⟧]*⟧/g;
+const gameCodes = text => (String(text).match(GAME_CODE) || []).map(code => code.toLowerCase());
+function lettersOutsideCodes(text) { return /\p{L}/u.test(String(text).replace(GAME_CODE, ' ')); }
+function missingGameCode(original, translated) {
+  const left = new Map();
+  for (const code of gameCodes(translated)) left.set(code, (left.get(code) || 0) + 1);
+  for (const code of gameCodes(original)) {
+    if (!left.get(code)) return true;
+    left.set(code, left.get(code) - 1);
+  }
+  return false;
+}
+
 function normalize(original, translated, targetLanguage) {
+  if (typeof original === 'string' && typeof translated === 'string' && original.trim() &&
+      gameCodes(original).length && !lettersOutsideCodes(original)) return original;
+  if (typeof original === 'string' && typeof translated === 'string') translated = keepLeadingSymbol(original, translated);
   if (!/^pt(?:[-_][a-z]{2})?$/i.test(targetLanguage || '') ||
       typeof original !== 'string' || typeof translated !== 'string') return translated;
 
@@ -97,6 +134,7 @@ function inspect(original, translated, targetLanguage) {
   if (typeof original !== 'string' || typeof translated !== 'string') return { valid:false, issues:['INVALID_TRANSLATION_TYPE'] };
   if (original === translated) return {valid:true, issues};
   if (original.trim() && !translated.trim()) issues.push('EMPTY_TRANSLATION');
+  if (translated.trim() && missingGameCode(original, translated)) issues.push('MISSING_GAME_CODE');
   if (translated.includes('\uFFFD') && !original.includes('\uFFFD')) issues.push('INVALID_OUTPUT_CHARACTER');
   if ((translated.includes('<unk>') && !original.includes('<unk>')) || (translated.includes('⁇') && !original.includes('⁇'))) issues.push('UNKNOWN_MODEL_TOKEN');
   const modelTag = />>\s*(?:pob|por|pt(?:[_-]br)?)\s*<</gi;

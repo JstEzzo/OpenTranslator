@@ -100,7 +100,10 @@ async function test(name, fn) {
 
   await test('a disabled provider fallback is reported as NONE, and no other provider is contacted', async () => {
     const many = {};
-    for (let i = 0; i < 140; i++) many['line' + i] = `Villager number ${i} talks about the harvest festival.`;
+    // Different words, not numbers: lines that differ only in a number now
+    // share one translation (numberTemplate.js) and would need one request.
+    const word = i => [...String(i)].map(d => 'abcdefghij'[d]).join('');
+    for (let i = 0; i < 140; i++) many['line' + i] = `Villager ${word(i)} talks about the harvest festival.`;
     let n = 0;
     const r = await run('mid-job-429', many, (parts, q) => (++n === 1 ? translated(parts, q)
       : { status: 429, headers: { 'retry-after': '1' }, body: 'Too Many Requests' }), ui);

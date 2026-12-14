@@ -186,7 +186,12 @@ function extract(root, options = {}) {
           else if(command.code===405) add(command.parameters[0],keys.concat(index,'parameters',0),'field');
           else if (command.code === 122 && command.parameters[3] === 4) {
             const literal = variableScriptText(command.parameters[4]);
-            if (literal && /\p{L}/u.test(literal.value) && !isKey(literal.value))
+            // Verify re-reads applied text: a translation that happens to match a
+            // game key is still the applied text, so the key rule is skipped there.
+            const target = [command.parameters[0], command.parameters[1]];
+            const readByCode = !options.verify && Array.from({length: Math.max(0, target[1] - target[0] + 1)}, (_, i) => target[0] + i)
+              .some(id => gameKeys.readVariables?.has(id));
+            if (literal && /\p{L}/u.test(literal.value) && !readByCode && (options.verify || !isKey(literal.value)))
               add(literal.value, keys.concat(index, 'parameters', 4), 'variableScript', {category:'event.variableText', quote:literal.quote});
           }
           else if (command.code === 357 && command.parameters[0] === 'LL_GalgeChoiceWindow' &&
@@ -267,18 +272,25 @@ function extract(root, options = {}) {
       // Audit 2026-12-13: an item, weapon, armor or skill name the game looks up
       // keeps its text in "name"; its translation goes to "otDisplayName",
       // which OpenTranslatorTextWrap draws in menus and shops.
-      if(allowed && nameLike && isKey(node) && DISPLAY_NAME_FILES.has(stem) && keys.length===2 && keys[1]==='name') {
+      // Audit 2026-12-14: on verify, a translated name that happens to match a
+      // game key was looked for in "otDisplayName", which only exists when the
+      // ORIGINAL was a key; the name itself is re-read then.
+      if(allowed && nameLike && isKey(node) && DISPLAY_NAME_FILES.has(stem) && keys.length===2 && keys[1]==='name' &&
+         (!options.verify || typeof data[keys[0]]?.otDisplayName==='string')) {
         const holder=data[keys[0]];
         if(options.verify) { if(typeof holder?.otDisplayName==='string') add(holder.otDisplayName,keys,'displayName'); }
         else add(node,keys,'displayName');
         preservedNames++;return;
       }
-      if(allowed && nameLike && isKey(node)) {preservedNames++;return;}
+      // Audit 2026-12-14: on verify these rules looked at the TRANSLATED text, so a
+      // translation that matched a game key or began with "*" was not re-read and
+      // counted as missing. Verify only checks presence; it skips no name.
+      if(allowed && nameLike && isKey(node) && !options.verify) {preservedNames++;return;}
       // Plugins read tags and code inside variable/switch names (<Self>, <Map>, <JS> ...): those names stay.
       // Audit 2026-12-13: so do names starting with a symbol (SelfVariable reads
       // "$", "%" and "#" prefixes); the translator dropped "%" and the variable
       // stopped being an event's own one (ARPG "EventId(0) is invalid").
-      if(allowed && stem==='System' && ['variables','switches'].includes(keys[0]) && /<[^<>]+>|[{};$\\]|^\s*[%#!*@&^~=+|?]/.test(node)) {preservedNames++;return;}
+      if(allowed && !options.verify && stem==='System' && ['variables','switches'].includes(keys[0]) && /<[^<>]+>|[{};$\\]|^\s*[%#!*@&^~=+|?]/.test(node)) {preservedNames++;return;}
       if(allowed) add(node,keys,'field');
     }
     walk(data,[]);

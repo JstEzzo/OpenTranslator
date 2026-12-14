@@ -37,6 +37,10 @@ function makeGame() {
     set(22, '$gameVariables.value(3) + "円"'),
     set(23, "`残り${n}回`"),
     set(24, "'12345'"),
+    // Audit 2026-12-14: the game builds a picture name from this variable; a
+    // translated value named a missing file and the screen went black.
+    set(25, "'ranked'"),
+    { code: 355, indent: 0, parameters: ['var name = "pictures/H_" + $gameVariables.value(25) + "_1";'] },
     { code: 111, indent: 0, parameters: [12, "$gameVariables.value(21) === '状態A'"] },
     { code: 0, indent: 0, parameters: [] }
   ] }]);
@@ -47,6 +51,11 @@ function makeGame() {
   const root = makeGame();
   const result = Native.extract(root);
   const found = result.texts.filter(text => text.nativeKind === 'variableScript');
+
+  await check('text stored in a variable the game code reads stays as it is', () => {
+    assert.ok(!found.some(text => text.original === 'ranked'));
+    assert.ok(result.gameKeys.readVariables.has(25));
+  });
 
   await check('one plain string literal stored in a variable is text; code, templates, numbers and compared text are not', () => {
     assert.deepEqual(found.map(text => text.original).sort(), ['家へ行こう！\nすぐに', '買い物に行く'].sort());

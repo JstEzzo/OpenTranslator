@@ -57,13 +57,31 @@ class ProviderGateway {
         const pressure = Math.min(5, 1 + health.consecutive429);
         // This is a conservative application budget, not a provider quota.
         const textDelay = Math.max(0, Number(options.requestCharacters) || 0) * 1000 / 200;
-        this.googleSpacingMs = Math.max(minimum * pressure, textDelay);
+        this.googleSpacingMs = Math.max(minimum * pressure, textDelay) * this.googleBackoff();
         return this._executeRequest(providerKey, requestFn, options);
       });
       this.googleQueue = task.then(() => {}, () => {});
       return task;
     }
     return this._executeRequest(providerKey, requestFn, options);
+  }
+
+  // Audit 2026-12-14: Google answers a fast pace with a CAPTCHA page and a
+  // 5-minute pause, with no 429 before it, so the 429 pressure never slowed it
+  // down. Each CAPTCHA now makes Google's requests 1.5x further apart (up to 4x)
+  // for the rest of the session; every 20 successful requests take 10% of that
+  // back, so a session that stops being blocked returns to the normal pace.
+  static googleBackoff() { return this.googleBackoffFactor || 1; }
+  static noteGoogleOutcome(providerKey, type) {
+    if (!String(providerKey).startsWith('google:')) return;
+    if (type === 'CAPTCHA_OR_BLOCK') {
+      this.googleBackoffFactor = Math.min(4, this.googleBackoff() * 1.5);
+      this.googleSuccesses = 0;
+      global.log && global.log('info', `[Google] Bloqueio recebido; os próximos pedidos ao Google ficam ${this.googleBackoffFactor.toFixed(1)}x mais espaçados.`);
+    } else if (!type && this.googleBackoff() > 1 && ++this.googleSuccesses >= 20) {
+      this.googleSuccesses = 0;
+      this.googleBackoffFactor = Math.max(1, this.googleBackoff() * 0.9);
+    }
   }
 
   static async _executeRequest(providerKey, requestFn, options = {}) {
@@ -81,16 +99,20 @@ class ProviderGateway {
       const result = await requestFn(check);
       const status = result && (result.status || result.statusCode);
       if (status >= 400 || status === 302) {
-        cb.recordError(providerKey, ProviderErrorClassifier.classify(null, {
+        const classified = ProviderErrorClassifier.classify(null, {
           statusCode: status, headers: result.headers, body: typeof result.body === 'string' ? result.body : ''
-        }));
+        });
+        cb.recordError(providerKey, classified);
+        this.noteGoogleOutcome(providerKey, classified && classified.type);
       } else {
         cb.recordSuccess(providerKey);
+        this.noteGoogleOutcome(providerKey, null);
       }
       return result;
     } catch (err) {
       const classified = ProviderErrorClassifier.classify(err, { statusCode: err.statusCode || err.status, headers: err.headers, body: err.body });
       cb.recordError(providerKey, classified);
+      this.noteGoogleOutcome(providerKey, classified && classified.type);
       throw err;
     } finally {
       cb.recordRequestEnd(providerKey);

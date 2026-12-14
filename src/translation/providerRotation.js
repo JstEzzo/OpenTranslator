@@ -12,8 +12,8 @@
 // is never forced: it is only tried again after its own pause.
 
 const DEFAULT_PROVIDERS = ['google', 'bing', 'papago'];
-const BREAKER_KEYS = { google: 'google:gtx', bing: 'bing', papago: 'papago' };
-const NAMES = { google: 'Google', bing: 'Bing', papago: 'Papago' };
+const BREAKER_KEYS = { google: 'google:gtx', bing: 'bing', papago: 'papago', deepl: 'deepl' };
+const NAMES = { google: 'Google', bing: 'Bing', papago: 'Papago', deepl: 'DeepL' };
 const GROUP_SIZE = 30;              // unique texts per piece of work
 // Audit 2026-12-06: Papago answers one text per request (two through English
 // for pt), so a 30-text group kept it busy for minutes while Google, done
@@ -24,7 +24,14 @@ const GROUP_SIZE = 30;              // unique texts per piece of work
 // googleAdaptiveBatch.js), so its piece of work matches that.
 // Audit 2026-12-10: Bing without a key goes through Microsoft Edge's
 // translator, which takes 200 texts per request (see translateMicrosoftEdge).
-const PROVIDER_GROUP_SIZE = { papago: require('./papagoBatchPlan').BATCH_TEXTS, google: 100, bing: 200 };
+const PROVIDER_GROUP_SIZE = { papago: require('./papagoBatchPlan').BATCH_TEXTS, google: 100, bing: 200, deepl: 50 };
+// Audit 2026-12-14: a text Bing gave back unchanged went to whichever service
+// was free first, usually Papago (one text per request, minutes per group),
+// while Google, which translated 25 of 30 such texts, was busy for seconds.
+// A text one service already tried now goes to the first untried service in
+// this order that is not paused; a slower one takes it only when the faster
+// ones are paused, unavailable or have tried it too.
+const RETRY_ORDER = ['google', 'deepl', 'microsoft', 'bing', 'papago'];
 const DEFAULT_BLOCK_MS = 60 * 1000; // when the service gives no pause length
 const DEFAULT_MAX_WAIT_MS = 60 * 60 * 1000;
 // A text waits for a paused service only when the pause ends this soon;
@@ -75,6 +82,23 @@ function groupRows(rows, size = GROUP_SIZE) {
   return groups.map(group => ({ rows: group, tried: new Set() }));
 }
 
+// Rows some services already tried (an earlier pass) start with those
+// services marked, so only the others are asked.
+function groupRowsTried(rows, size, triedBefore) {
+  if (!triedBefore || !triedBefore.size) return groupRows(rows, size);
+  const byTried = new Map();
+  for (const row of rows) {
+    const tried = [...(triedBefore.get(row.id) || [])].sort();
+    const key = tried.join(',');
+    if (!byTried.has(key)) byTried.set(key, { tried, rows: [] });
+    byTried.get(key).rows.push(row);
+  }
+  const out = [];
+  for (const { tried, rows: part } of byTried.values())
+    for (const group of groupRows(part, size)) out.push({ rows: group.rows, tried: new Set(tried) });
+  return out;
+}
+
 /**
  * @param {Array} rows                 texts to translate ({id, clean, ...})
  * @param {Function} translateWith     (rows, provider) => Map id → translation, with
@@ -112,12 +136,27 @@ async function translateRotating(rows, translateWith, options = {}) {
   results.rateLimited = false;
   results.unchangedIds = [];  // every service that could answer left them unchanged
   results.attemptedIds = [];
+  // Audit 2026-12-14: texts left by the tail cut were filed as "unchanged by
+  // every service" although the slower services never saw them, and the
+  // pipeline then skipped them in the second pass (2475 English lines of an
+  // MV game stayed in English: Bing echoed them, Google never got them).
+  // They are "deferred" now, with the services that already tried them.
+  results.deferredIds = [];
+  results.deferredTried = new Map();
+  // Texts that every service that tried (two or more) gave back unchanged:
+  // the pipeline may keep them as they are when they are not prose ("Ah!").
+  results.echoedIds = [];
+  // Audit 2026-12-14: in the second pass the services of the first pass were
+  // known as "tried" but not as "echoed", so "every service echoed it" never
+  // held and "Ah!" stayed pending. Echoes of the first pass come along now.
+  const echoes = new Map(options.echoesBefore || []);
+  results.deferredEchoes = new Map();
   results.pausedProviders = [];
   results.unavailableProviders = [];
   results.resumeAt = null;
   if (!rows.length) return results;
 
-  const queue = groupRows(rows, options.groupSize);
+  const queue = groupRowsTried(rows, options.groupSize, options.triedBefore);
   const total = rows.length;
   const blockedUntil = new Map();
   let inFlight = 0;
@@ -160,8 +199,11 @@ async function translateRotating(rows, translateWith, options = {}) {
   const available = provider => pauseEnds(provider) <= now();
   const usable = () => providers.filter(p => !unavailable.has(p));
   const groupSizes = { ...PROVIDER_GROUP_SIZE, ...(options.providerGroupSizes || {}) };
+  const rank = p => { const i = RETRY_ORDER.indexOf(p); return i < 0 ? RETRY_ORDER.length : i; };
+  const fasterWaiting = (group, provider) => group.tried.size > 0 &&
+    usable().some(p => p !== provider && rank(p) < rank(provider) && !group.tried.has(p) && available(p));
   const nextFor = provider => {
-    const index = queue.findIndex(group => !group.tried.has(provider));
+    const index = queue.findIndex(group => !group.tried.has(provider) && !fasterWaiting(group, provider));
     if (index < 0) return null;
     const group = queue.splice(index, 1)[0];
     const limit = groupSizes[provider];
@@ -230,7 +272,10 @@ async function translateRotating(rows, translateWith, options = {}) {
     for (let i = queue.length - 1; i >= 0; i--) {
       if (done.some(p => !queue[i].tried.has(p))) continue;
       const [group] = queue.splice(i, 1);
-      results.unchangedIds.push(...group.rows.map(row => row.id));
+      for (const row of group.rows) {
+        results.deferredIds.push(row.id); results.deferredTried.set(row.id, [...group.tried]);
+        if (echoes.get(row.id)) results.deferredEchoes.set(row.id, echoes.get(row.id));
+      }
       left += group.rows.length;
     }
     if (left) {
@@ -302,6 +347,14 @@ async function translateRotating(rows, translateWith, options = {}) {
         }
       }
       const missing = group.rows.filter(row => !results.has(row.id));
+      if (outcome && !outcome.rateLimited) {
+        const echoed = new Set(outcome.unchangedIds || []);
+        for (const row of missing) {
+          const value = outcome.get ? outcome.get(row.id) : undefined;
+          if (echoed.has(row.id) || (typeof value === 'string' && value.trim() === (row.clean || row.original || '').trim()))
+            echoes.set(row.id, (echoes.get(row.id) || 0) + 1);
+        }
+      }
       if (outcome && outcome.rateLimited) {
         const until = outcome.cooldownUntil ? new Date(outcome.cooldownUntil).getTime() : 0;
         blockedUntil.set(provider, until > now() ? until : now() + (options.defaultBlockMs ?? DEFAULT_BLOCK_MS));
@@ -312,8 +365,14 @@ async function translateRotating(rows, translateWith, options = {}) {
       } else if (missing.length) {
         // No usable answer from this service: another service may do better.
         const tried = new Set(group.tried).add(provider);
-        if (usable().some(p => !tried.has(p))) queue.push({ rows: missing, tried });
-        else results.unchangedIds.push(...missing.map(row => row.id));
+        // At the front: the next free service that has not tried it takes it now.
+        if (usable().some(p => !tried.has(p))) queue.unshift({ rows: missing, tried });
+        else {
+          results.unchangedIds.push(...missing.map(row => row.id));
+          // Two services or more gave it back unchanged and none translated it
+          // (an answer refused by the checks is no translation).
+          for (const row of missing) if ((echoes.get(row.id) || 0) >= 2) results.echoedIds.push(row.id);
+        }
       }
       if (tailCut) checkTail();
       progress();

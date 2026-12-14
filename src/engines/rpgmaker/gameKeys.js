@@ -32,6 +32,22 @@ function comparedLiterals(source) {
   return found;
 }
 
+// Audit 2026-12-14: a plugin finds its note tags by name (BMSP_MapFog reads
+// map.meta[label + index] with its "Label" parameter); translating the label
+// turned the fog of every map off. Tag names, and the name without a trailing
+// index (<霧0:...> -> 霧), are keys.
+function noteTagNames(note) {
+  const found = [];
+  for (const match of String(note).matchAll(/<([^<>:\n\/]+?)(?::[^<>]*)?>/g)) {
+    const name = match[1].trim();
+    if (!name || name.length > 40) continue;
+    found.push(name);
+    const stem = name.replace(/[\s_-]*\d+$/, '');
+    if (stem && stem !== name) found.push(stem);
+  }
+  return found;
+}
+
 function noteValues(note) {
   const found = [];
   for (const match of String(note).matchAll(/<([^<>:\n]+)(?::([^<>]*))?>/g)) {
@@ -48,6 +64,13 @@ function pointsAtUntranslated(name) {
 function collect(root, files, activePlugins = []) {
   const keys = new Set();
   const add = value => { if (typeof value === 'string' && value.trim()) keys.add(value.trim()); };
+  // Audit 2026-12-14: variables the game's code reads ($gameVariables.value(n))
+  // hold values code uses: a picture name built from a variable
+  // ("pictures/H_" + value(1837)) broke when its text was translated, and the
+  // screen went black. Text stored in such a variable is not translated.
+  const readVariables = new Set();
+  keys.readVariables = readVariables;
+  const reads = code => { for (const m of String(code || '').matchAll(/\$gameVariables\s*\.\s*(?:value|_data)\s*[([]\s*(\d+)\s*[)\]]/g)) readVariables.add(Number(m[1])); };
   for (const { stem, data } of files) {
     (function walk(node, parentKey) {
       if (Array.isArray(node)) {
@@ -56,10 +79,12 @@ function collect(root, files, activePlugins = []) {
             const p = command.parameters;
             // A script that stores text (a variable shown with \V[n]) is not a
             // lookup; one that compares it is. Conditions only compare.
-            if (command.code === 355 || command.code === 655) comparedLiterals(p[0]).forEach(add);
-            else if (command.code === 111 && p[0] === 12) literals(p[1]).forEach(add);
-            else if (command.code === 122 && p[3] === 4) comparedLiterals(p[4]).forEach(add);
-            else if (command.code === 356 && typeof p[0] === 'string') p[0].split(/\s+/).slice(1).forEach(add);
+            if (command.code === 355 || command.code === 655) { comparedLiterals(p[0]).forEach(add); reads(p[0]); }
+            else if (command.code === 111 && p[0] === 12) { literals(p[1]).forEach(add); reads(p[1]); }
+            else if (command.code === 122 && p[3] === 4) { comparedLiterals(p[4]).forEach(add); reads(p[4]); }
+            // Audit 2026-12-14: the command's own name is a key too (a plugin
+            // compares it to its table of commands).
+            else if (command.code === 356 && typeof p[0] === 'string') p[0].split(/\s+/).forEach(add);
             else if (command.code === 357 && p[3] && typeof p[3] === 'object') {
               const declared = Annotations.load(root, p[0])?.commands.get(p[1]);
               for (const [name, value] of Object.entries(p[3])) {
@@ -77,8 +102,10 @@ function collect(root, files, activePlugins = []) {
       }
       if (node && typeof node === 'object') {
         for (const [key, value] of Object.entries(node)) {
-          if (key === 'note' && typeof value === 'string' && DATABASE.has(stem)) noteValues(value).forEach(add);
-          else walk(value, key);
+          if (key === 'note' && typeof value === 'string') {
+            if (DATABASE.has(stem)) noteValues(value).forEach(add);
+            noteTagNames(value).forEach(add);
+          } else walk(value, key);
         }
       }
     })(data, null);
@@ -102,9 +129,13 @@ function collect(root, files, activePlugins = []) {
       }
       return null;
     })();
-    if (file && fs.statSync(file).size <= 5_000_000) comparedLiterals(fs.readFileSync(file, 'utf8')).forEach(add);
+    if (file && fs.statSync(file).size <= 5_000_000) {
+      const code = fs.readFileSync(file, 'utf8');
+      comparedLiterals(code).forEach(add);
+      reads(code);
+    }
   }
   return keys;
 }
 
-module.exports = { collect, literals, comparedLiterals, noteValues };
+module.exports = { collect, literals, comparedLiterals, noteValues, noteTagNames };

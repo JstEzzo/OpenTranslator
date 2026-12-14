@@ -54,6 +54,22 @@ check('menus draw the translation and give the original name back afterwards', (
   assert.equal(item.name, 'ランタン');
 });
 
+check('the re-read finds applied names even when the translation matches a game key or starts with "*"', () => {
+  const dir = game();
+  fs.writeFileSync(path.join(dir, 'data', 'System.json'), JSON.stringify({ gameTitle: 'T', variables: ['', '※デバッグ'], switches: ['', '毒'] }));
+  fs.writeFileSync(path.join(dir, 'data', 'States.json'), JSON.stringify([null, { id: 1, name: '毒', description: '', note: '' }]));
+  // A plugin compares the English word "Poison", which is also what the state name becomes.
+  fs.writeFileSync(path.join(dir, 'js', 'plugins', 'Finder.js'), 'if (state === "Poison") {} var lantern = $dataItems.find(function (i) { return i && i.name === "ランタン"; });');
+  // An item whose own name is no key, translated into one ("Poison").
+  fs.writeFileSync(path.join(dir, 'data', 'Items.json'), JSON.stringify([null, { id: 1, name: '薬', description: '', note: '' }]));
+  const texts = Native.extract(dir).texts.filter(t => ['System.json', 'States.json', 'Items.json'].includes(t.file) && t.original !== 'T');
+  const words = { '※デバッグ': '*Depuração', '毒': 'Poison', '薬': 'Poison' };
+  Native.apply(dir, texts, new Map(texts.map(t => [t.id, words[t.original]])));
+  const reread = Native.extract(dir, { verify: true }).texts.map(t => t.original);
+  assert.ok(reread.includes('*Depuração'), 'name starting with "*"');
+  assert.equal(reread.filter(t => t === 'Poison').length, 3, 'state, switch and item names equal to a game key');
+});
+
 try { fs.rmSync(temp, { recursive: true, force: true }); } catch { /* ignore */ }
 console.log(`pass=${pass} fail=${fail}`);
 process.exitCode = fail ? 1 : 0;

@@ -19,5 +19,13 @@ check('a translation that keeps it, and texts without a marker, pass', () => {
   assert.ok(!issues('! 注意', 'Atenção').includes('LOST_LEADING_MARKER'), 'a symbol followed by a space is punctuation');
 });
 
+check('a full-width leading symbol (※ ＃ ＊) that became its ASCII lookalike is put back', () => {
+  assert.equal(Q.normalize('※デバッグ用', '*Para depuração', 'pt-BR'), '※Para depuração');
+  assert.equal(Q.normalize('※デバッグ用', '* For debugging', 'en'), '※ For debugging');
+  assert.equal(Q.normalize('＃メモ', '# Nota', 'pt-BR'), '＃ Nota');
+  assert.equal(Q.normalize('普通の文', '*Normal', 'pt-BR'), '*Normal', 'no symbol in the original: left alone');
+  assert.equal(Q.normalize('%共通', '%Comum', 'pt-BR'), '%Comum', 'ASCII markers are unchanged');
+});
+
 console.log(`pass=${pass} fail=${fail}`);
 process.exitCode = fail ? 1 : 0;

@@ -279,6 +279,20 @@ function bingRejected(detail) {
 // line with a name box (\N<name>) followed by codes came back whole in the
 // source language. Angle brackets travel as 【】 and are put back; an answer
 // that loses one of them is treated as unchanged.
+// Audit 2026-12-14: a standalone voiced sound mark (U+309B "゛", U+309C "゜")
+// after a kana that has no voiced form ("あ゛", "ん゛") only says the sound is
+// shouted. Bing answered those texts with "\uFFFD" (1,166 pending lines in one
+// game). Services get the plain letter: "か゛" becomes "が", "あ゛" becomes "あ".
+// Only the text sent changes; memory keys and the checks keep the original.
+function plainVoicedMarks(text) {
+  if (typeof text !== "string" || !/[\u309b\u309c]/.test(text)) return text;
+  return text.replace(/([\s\S]?)([\u309b\u309c])/g, (all, letter, mark) => {
+    if (!letter) return "";
+    const joined = (letter + (mark === "\u309b" ? "\u3099" : "\u309a")).normalize("NFC");
+    return joined.length === 1 ? joined : letter;
+  });
+}
+
 function bingAngleOut(text) {
   return /[<>]/.test(text) && !/[\u3010\u3011]/.test(text) ? text.replace(/</g, "\u3010").replace(/>/g, "\u3011") : null;
 }
@@ -420,7 +434,7 @@ async function translateMicrosoftOfficial(unique, sl, tl, cfg, onBatchTranslated
     results.attemptedIds.push(...batch.flatMap(([, related]) => related.map(row => row.id)));
     const response = await ProviderHttp.post({
       url: `${MICROSOFT_TRANSLATOR_URL}?${query}`, providerKey: "bing", timeoutMs: 30000, headers,
-      body: JSON.stringify(batch.map(([clean]) => ({ Text: toMicrosoftHtml(clean) }))),
+      body: JSON.stringify(batch.map(([clean]) => ({ Text: toMicrosoftHtml(plainVoicedMarks(clean)) }))),
     });
     if (response.status === 401 || response.status === 403) {
       throw Object.assign(new Error(`Microsoft Translator recusou a chave (HTTP ${response.status}). Confira a chave e a região nas configurações.`),
@@ -480,11 +494,17 @@ async function translateMicrosoftEdge(unique, sl, tl, onBatchTranslated) {
   results.attemptedIds = [];
   const query = new URLSearchParams({ to: tl, isEnterpriseClient: "false" });
   if (sl && sl !== "auto") query.set("from", sl);
-  for (const batch of microsoftEdgeBatches(unique)) {
+  // Audit 2026-12-14: an answer with "\uFFFD" depends on the other texts of
+  // the request (175 of 1,194 in a batch; none when the same texts went again).
+  // Those texts get one more request of their own before another service.
+  const queue = microsoftEdgeBatches(unique);
+  const resent = new Set();
+  for (let next = 0; next < queue.length; next++) {
+    const batch = queue[next];
     if (require("../core/shutdownCoordinator").isShuttingDown()) {
       throw Object.assign(new Error("Translation cancelled during shutdown"), { code: "TRANSLATION_CANCELLED" });
     }
-    results.attemptedIds.push(...batch.flatMap(([, related]) => related.map(row => row.id)));
+    if (!batch.resend) results.attemptedIds.push(...batch.flatMap(([, related]) => related.map(row => row.id)));
     const response = await ProviderHttp.post({
       url: `${MICROSOFT_EDGE_URL}?${query}`, providerKey: "bing",
       // A full batch takes about 3 s; a slow answer gets more time per text.
@@ -492,7 +512,7 @@ async function translateMicrosoftEdge(unique, sl, tl, onBatchTranslated) {
       // It answers HTTP 400 "Client Browser Version not supported" to a request
       // with no User-Agent; the app's own name is accepted (no browser posing).
       headers: { "Content-Type": "application/json", "User-Agent": "OpenTranslator" },
-      body: JSON.stringify(batch.map(([clean]) => bingAngleOut(clean) ?? clean)),
+      body: JSON.stringify(batch.map(([clean]) => { const sent = plainVoicedMarks(clean); return bingAngleOut(sent) ?? sent; })),
     });
     if (response.status === 429) {
       const retry = Number(response.headers && response.headers["retry-after"]) || 60;
@@ -511,17 +531,20 @@ async function translateMicrosoftEdge(unique, sl, tl, onBatchTranslated) {
     const answers = JSON.parse(response.body);
     if (answers && !Array.isArray(answers) && Number(answers.statusCode) >= 400) throw bingRejected(`statusCode ${answers.statusCode}`);
     if (!Array.isArray(answers) || answers.length !== batch.length) throw new Error("Microsoft (Edge) returned a missing or extra batch item");
-    const saved = [];
+    const saved = [], again = [];
     batch.forEach(([clean, related], index) => {
       let text = answers[index] && answers[index].translations && answers[index].translations[0] && answers[index].translations[0].text;
       if (typeof text !== "string" || !text.trim()) return;
-      const swapped = bingAngleOut(clean);
-      if (swapped !== null) text = bingAngleBack(clean, swapped, text);
-      if (text.trim() === clean.trim()) { results.unchangedIds.push(...related.map(row => row.id)); return; }
+      if (text.includes("\uFFFD") && !clean.includes("\uFFFD") && !resent.has(clean)) { resent.add(clean); again.push([clean, related]); return; }
+      const sent = plainVoicedMarks(clean);
+      const swapped = bingAngleOut(sent);
+      if (swapped !== null) text = bingAngleBack(sent, swapped, text);
+      if (text.trim() === clean.trim() || text.trim() === sent.trim()) { results.unchangedIds.push(...related.map(row => row.id)); return; }
       for (const row of related) results.set(row.id, text);
       saved.push([clean, text]);
     });
     if (saved.length) onBatchTranslated?.(saved);
+    if (again.length) queue.push(Object.assign(again, { resend: true }));
   }
   return results;
 }
@@ -604,9 +627,20 @@ function dropRejectedAnswers(outcome, rows, tl, provider, tally, lostMarkerIds =
     const restored = protector.restore(value, row.tokens);
     const corrected = TranslationQuality.normalize(source, restored.restoredText, tl);
     const issues = restored.valid ? TranslationQuality.inspect(source, corrected, tl).issues : ["MISSING_PROTECTED_TOKEN"];
+    // Audit 2026-12-14: an answer still in the source script passed here and
+    // was refused only by the coverage audit at the end, when no service was
+    // left to try (1,011 lines in one game). It is refused here now, so the
+    // next service or the try between the markers gets it.
+    if (!issues.length && !require("../core/scriptDetector").isTranslated(source, corrected, { targetLang: tl }).covered) {
+      issues.push("STILL_SOURCE_SCRIPT");
+    }
     if (!issues.length) continue;
     outcome.delete(id);
-    if (lostMarkerIds && issues.includes("MISSING_PROTECTED_TOKEN")) lostMarkerIds.push(id);
+    // Audit 2026-12-14: in a batch of texts that are mostly markers (one
+    // colour code per letter) Bing mangles the markers into "\u27df" and
+    // "\uFFFD"; those texts also get the try with only the words between them.
+    if (lostMarkerIds && (issues.includes("MISSING_PROTECTED_TOKEN")
+      || ((issues.includes("INVALID_OUTPUT_CHARACTER") || issues.includes("STILL_SOURCE_SCRIPT")) && row.tokens && row.tokens.length))) lostMarkerIds.push(id);
     const entry = tallyFor(tally, provider);
     entry.rejected++;
     for (const issue of issues) entry.issues.set(issue, (entry.issues.get(issue) || 0) + 1);
@@ -631,7 +665,7 @@ function seconds(ms) {
 
 function logRejectedAnswers(tally, wallMs) {
   if (!tally.size || !global.log) return;
-  const names = { google: "Google", google_parts: "Google (só o texto entre os códigos)", bing: "Bing", papago: "Papago" };
+  const names = { google: "Google", google_parts: "Google (só o texto entre os códigos)", bing_parts: "Bing (só o texto entre os códigos)", bing: "Bing", papago: "Papago" };
   const list = map => [...map].map(([key, n]) => `${key} ${n}`).join(", ");
   const parts = [...tally].map(([provider, entry]) => {
     const notes = [`${entry.sent} enviados em ${entry.calls} pedidos (${seconds(entry.ms)} respondendo)`];
@@ -753,13 +787,13 @@ async function translateRotatingBatch(texts, sl, tl, glossary, onBatchTranslated
 
 // Texts whose markers Google lost get one more Google try with only the
 // words between the markers; answers that still fail the checks move on.
-async function retryGoogleAroundMarkers(outcome, rows, sl, tl, glossary, onBatchTranslated, options, tally) {
-  const entry = tallyFor(tally, "google_parts");
+async function retryAroundMarkers(provider, outcome, rows, sl, tl, glossary, onBatchTranslated, options, tally) {
+  const entry = tallyFor(tally, provider + "_parts");
   const started = Date.now();
   entry.calls++;
   let retry;
   try {
-    retry = await translateAroundMarkers(rows, sl, tl, "google", glossary, onBatchTranslated,
+    retry = await translateAroundMarkers(rows, sl, tl, provider, glossary, onBatchTranslated,
       { ...options, allowProviderFallback: false, rotationPart: true });
   } catch (error) {
     entry.errors.set(error.code || "ERROR", (entry.errors.get(error.code || "ERROR") || 0) + rows.length);
@@ -767,13 +801,20 @@ async function retryGoogleAroundMarkers(outcome, rows, sl, tl, glossary, onBatch
   } finally {
     entry.ms += Date.now() - started;
   }
-  const checked = dropRejectedAnswers(retry, rows, tl, "google_parts", tally);
+  const checked = dropRejectedAnswers(retry, rows, tl, provider + "_parts", tally);
   if (checked instanceof Map) for (const [id, value] of checked) outcome.set(id, value);
   if (checked && checked.rateLimited) {
     outcome.rateLimited = true;
     if (checked.cooldownUntil) outcome.cooldownUntil = checked.cooldownUntil;
   }
   return outcome;
+}
+
+// Audit 2026-12-14: DeepL joins the rotation when a key is configured.
+function rotationProvidersFor(cfg) {
+  const list = ["google", "bing", "papago"];
+  if (cfg && String(cfg.deeplApiKey || "").trim()) list.splice(1, 0, "deepl");
+  return list;
 }
 
 async function translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslated, options, tally) {
@@ -788,14 +829,17 @@ async function translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslat
         .then(outcome => {
           const lostMarkerIds = [];
           const checked = dropRejectedAnswers(outcome, rows, tl, provider, tally, lostMarkerIds);
-          if (provider !== "google" || !lostMarkerIds.length || !(checked instanceof Map) || checked.rateLimited) return checked;
-          return retryGoogleAroundMarkers(checked, rows.filter(row => lostMarkerIds.includes(row.id)),
+          if ((provider !== "google" && provider !== "bing") || !lostMarkerIds.length || !(checked instanceof Map) || checked.rateLimited) return checked;
+          return retryAroundMarkers(provider, checked, rows.filter(row => lostMarkerIds.includes(row.id)),
             sl, tl, glossary, onBatchTranslated, options, tally);
         });
     },
     {
-      providers: options.rotationProviders,
+      providers: options.rotationProviders || rotationProvidersFor(loadCfg()),
       maxWaitMs: options.rotationMaxWaitMs,
+      tailBudgetMs: options.rotationTailBudgetMs,
+      triedBefore: options.rotationTriedBefore,
+      echoesBefore: options.rotationEchoesBefore,
       breaker: GlobalCircuitBreaker.getInstance(),
       isCancelled: () => require("../core/shutdownCoordinator").isShuttingDown(),
       log: (level, message) => global.log && global.log(level, message),
@@ -1011,29 +1055,55 @@ async function translateLlmBatchUnique(unique, sl, tl, config) {
   return results;
 }
 
-async function translateDeepLBatchUnique(unique, sl, tl, config) {
+// Audit 2026-12-14: DeepL sent one text per request, returned the original on
+// any error (read as "translated unchanged" by the rotation) and asked for
+// "PT", which DeepL answers in European Portuguese. Texts now go 50 per
+// request (DeepL's limit), errors say what happened (no key, key refused,
+// quota used up, too many requests) and Portuguese is PT-BR.
+const DEEPL_BATCH = 50;
+function deeplLang(code, target) {
+  const lang = String(code || "").trim();
+  if (!lang || lang === "auto") return undefined;
+  const [base, region] = lang.toLowerCase().split(/[-_]/);
+  if (target && base === "pt") return region === "pt" ? "PT-PT" : "PT-BR";
+  if (target && base === "en") return region === "gb" ? "EN-GB" : "EN-US";
+  if (target && base === "zh") return region === "tw" || region === "hant" ? "ZH-HANT" : "ZH-HANS";
+  return base.toUpperCase();
+}
+function deeplError(status, body) {
+  const error = new Error(`DeepL HTTP ${status}: ${String(body || "").slice(0, 120)}`);
+  error.statusCode = status;
+  if (status === 401 || status === 403) error.code = "AUTH_ERROR";
+  else if (status === 456) error.code = "PROVIDER_REQUEST_REJECTED"; // quota used up
+  else if (status === 429 || status === 529) error.code = "RATE_LIMIT";
+  return error;
+}
+async function translateDeepLBatchUnique(unique, sl, tl, config, fetchImpl) {
+  const apiKey = String(config.deeplApiKey || "").trim();
+  if (!apiKey) throw llmConfigError("DeepL sem chave de API. Informe a chave em Configurações (deeplApiKey).");
+  const domain = config.deeplUseFreeApi === false && !apiKey.endsWith(":fx") ? "api.deepl.com" : "api-free.deepl.com";
   const results = new Map();
-  global.log("info", `Traduzindo ${unique.length} textos únicos usando DeepL...`);
-  let completed = 0;
-  const CONCURRENCY_LIMIT = 5;
-
-  await limitConcurrency(
-    CONCURRENCY_LIMIT,
-    unique,
-    async ([clean, related]) => {
-      try {
-        const tr = await translateDeepL(clean, sl, tl, config);
-        for (const t of related) results.set(t.id, tr);
-      } catch (e) {
-        for (const t of related) results.set(t.id, clean);
-      }
-      completed++;
-      if (completed % 10 === 0 || completed === unique.length) {
-        const pct = ((completed / unique.length) * 100).toFixed(1);
-        global.log("info", `Progresso DeepL: ${completed}/${unique.length} (${pct}%)`);
-      }
+  results.unchangedIds = [];
+  const fetcher = fetchImpl || (args => ProviderHttp.fetchGuarded(args));
+  for (let i = 0; i < unique.length; i += DEEPL_BATCH) {
+    const part = unique.slice(i, i + DEEPL_BATCH);
+    const response = await fetcher({
+      url: `https://${domain}/v2/translate`, providerKey: "deepl", timeoutMs: 30000,
+      init: { method: "POST", headers: { Authorization: `DeepL-Auth-Key ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ text: part.map(([clean]) => clean), target_lang: deeplLang(tl, true), source_lang: deeplLang(sl, false), preserve_formatting: true }) },
+    });
+    if (response.status === 429 || response.status === 529) {
+      results.rateLimited = true;
+      return results;
     }
-  );
+    if (response.status < 200 || response.status >= 300) throw deeplError(response.status, response.body);
+    const answers = JSON.parse(response.body).translations || [];
+    part.forEach(([clean, related], index) => {
+      const tr = answers[index] && answers[index].text;
+      if (typeof tr === "string" && tr.trim() && tr.trim() !== clean.trim()) for (const t of related) results.set(t.id, tr);
+      else results.unchangedIds.push(...related.map(t => t.id));
+    });
+  }
   return results;
 }
 
@@ -1423,7 +1493,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
   const processBatch = async (batch, bIdx) => {
     if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled=true; return "cancelled"; }
     await new Promise((r) => setTimeout(r, 200 + Math.floor(Math.random() * 100)));
-    const joined = batch.map(([clean]) => clean).join(SEP);
+    const joined = batch.map(([clean]) => plainVoicedMarks(clean)).join(SEP);
     try {
       const gCheck = breaker.canExecute("google:gtx", { reserveProbe: false });
       if (!gCheck.allowed) {
@@ -1665,7 +1735,7 @@ async function translateGoogleMobileBatch(texts, sl, tl) {
   let subLen = 0;
   const flush = async (items) => {
     if (items.length === 0) return;
-    const joined = items.map(t => t.clean).join(SEP);
+    const joined = items.map(t => plainVoicedMarks(t.clean)).join(SEP);
     const tr = await translateGoogleMobileSingle(joined, sl, tl);
     if (tr && tr !== joined) {
       const parts = tr.split(SEP).map(part => part.trim());
@@ -1785,7 +1855,7 @@ async function translateSingleRawGoogle(text, sl, tl, strict = false) {
   }
 
   try {
-    const q = encodeURIComponent(text);
+    const q = encodeURIComponent(plainVoicedMarks(text));
     const url =
       "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" +
       sl +
@@ -1897,7 +1967,7 @@ async function translatePapagoSingle(text, sl, tl, strict = false, pivoted = fal
       return await translatePapagoSingle(intermediate, 'en', target, strict, true);
     }
     const body = new URLSearchParams({
-      source, target, text: text,
+      source, target, text: plainVoicedMarks(text),
       dict: "true", useGlossary: "false", honorific: "false", dictDisplay: "30"
     }).toString();
     // G1/G2 ponto 8/10 — Papago. Endpoint, headers e body preservados; só o
@@ -2012,6 +2082,10 @@ function clearEngineBans() {
 }
 
 module.exports = {
+  plainVoicedMarks,
+  translateDeepLBatchUnique,
+  deeplLang,
+  rotationProvidersFor,
   bingAngleOut,
   bingAngleBack,
   translateBatch,

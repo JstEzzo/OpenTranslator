@@ -53,6 +53,12 @@ const DEVELOPER_CALLS = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxErro
   'info', 'debug', 'trace', 'assert', 'warnLog', 'debugLog', 'errorLog', 'logWarning', 'logError']);
 // A code-like word: identifier, symbol, path or number ("FuncKey", "menu/cancel", "2").
 const CODE_WORD = /^(?:[A-Za-z_$][\w$./-]*|\d+)$/;
+// Audit 2026-12-14: plugins read their own settings and tags through helpers
+// with many names (getParamBoolean, getParamNumber, readObjectMeta,
+// getArgString, getNoteTag...). Their arguments are names, not shown text; a
+// translated '初期値' made PictureVariableSetting lose its setting.
+const LOOKUP_CALL_NAME = /^(?:get|read|find|has|parse|load|set)\w*(?:Param|Meta|Arg|Tag|Note|Command|Setting|Plugin)\w*$/i;
+const isLookupCall = name => LOOKUP_CALLS.has(name) || LOOKUP_CALL_NAME.test(name);
 
 function scan(source) {
   const literals = [], tokens = [];
@@ -178,7 +184,7 @@ function shown(lit, gameKeys) {
   if (next && next.type === 'id' && next.value === 'in') return false;
   // Argument of a call that looks something up: name( 'x' ... ) or name('a', 'x').
   const callName = isP(p1, '(') ? p2 : null;
-  if (callName && callName.type === 'id' && LOOKUP_CALLS.has(callName.value)) return false;
+  if (callName && callName.type === 'id' && isLookupCall(callName.value)) return false;
   void p3;
   if (lit.lookupCall || lit.developer) return false;
   return true;
@@ -189,7 +195,7 @@ function markLookupArguments(source, literals) {
   const re = /\b([A-Za-z_$][\w$]*)\s*\(/g;
   let match;
   while ((match = re.exec(source))) {
-    if (!LOOKUP_CALLS.has(match[1])) continue;
+    if (!isLookupCall(match[1])) continue;
     let depth = 0, j = match.index + match[0].length - 1;
     const start = j;
     // The replacement of replace(pattern, replacement) is shown text: only the pattern is a lookup.
@@ -215,6 +221,26 @@ function markLookupArguments(source, literals) {
     if (members.length < 2) continue;
     if (!members.some(lit => !SOURCE_SCRIPT.test(lit.value) && CODE_WORD.test(lit.value.trim()))) continue;
     for (const lit of members) lit.lookupCall = true;
+  }
+  // Audit 2026-12-14: a command table, ['Shop', 'Sell only', function(args) {...}],
+  // maps the words of a plugin command to code. Strings beside a function in
+  // the same array are the command's name; translating them broke the command.
+  const byStart = new Map(literals.map(l => [l.start, l]));
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] !== '[') continue;
+    let depth = 0, j = i, hasFunction = false;
+    const own = [];
+    for (; j < source.length; j++) {
+      const ch = source[j];
+      if (ch === '"' || ch === "'" || ch === '`') {
+        const lit = byStart.get(j);
+        if (lit) { if (depth === 1) own.push(lit); j = lit.end - 1; continue; }
+      }
+      if (ch === '[' || ch === '(' || ch === '{') depth++;
+      else if ((ch === ']' || ch === ')' || ch === '}') && --depth === 0) break;
+      else if (depth === 1 && (source.startsWith('function', j) || source.startsWith('=>', j))) hasFunction = true;
+    }
+    if (hasFunction && own.length) for (const lit of own) lit.lookupCall = true;
   }
   // Developer-only messages: thrown errors and console output.
   const dev = /\b([A-Za-z_$][\w$]*)\s*\(/g;
@@ -264,7 +290,15 @@ function extract(gameDir, options = {}) {
     if (!fs.existsSync(file)) continue;
     let parsed;
     try { parsed = literalsOf(file); } catch { continue; }
+    // Audit 2026-12-14: Chronus reads its settings by parameter name
+    // (getParamString('<name>'), setGameVariableSub('<name>', ...)); the names
+    // were translated, the day variables stopped updating and the game went
+    // black on the second day. A literal equal to one of the plugin's
+    // parameter names (plugins.js keys or any @param in its header) stays.
+    const paramNames = new Set(Object.keys(plugin.parameters || {}).map(name => name.trim()));
+    for (const match of parsed.source.matchAll(/@param\s+([^\r\n]+)/g)) paramNames.add(match[1].trim());
     for (const lit of parsed.literals) {
+      if (!options.verify && paramNames.has(lit.value.trim())) continue;
       if (options.verify ? (!lit.value.trim() || lit.template) : !shown(lit, options.gameKeys)) continue;
       const base = { file: rel, nativeKind: 'pluginScript', category: 'plugin.scriptText', escapeParts: [],
         context: lit.joiner ? 'Word joining two texts in plugin code ("A' + lit.value + 'B"): ' + plugin.name : 'Text written in plugin code: ' + plugin.name };
