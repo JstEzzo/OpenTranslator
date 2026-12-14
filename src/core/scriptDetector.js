@@ -440,7 +440,36 @@ function looksLikeTargetLanguage(text, targetLang) {
   return known && words >= 3 && exclusive >= 1 && other === 0 && hits >= 1;
 }
 
+// Audit 2026-12-14: with source "auto" each service guessed the language of
+// each line, and Bing took Japanese moans for Sanskrit, Arabic or Catalan.
+// The game's language is decided once (kana in many lines with Han
+// characters: Japanese; otherwise Chinese; Hangul: Korean) and a line that is
+// mostly kana in a Chinese game goes as Japanese. Lines with none of these
+// scripts keep "auto".
+function assignSourceLanguages(texts) {
+  const visible = text => String(text || '').replace(/\\[A-Za-z]+(?:\d*\[[^\]]*\]|<[^>]*>)?|\\./g, ' ');
+  const count = (text, re) => (text.match(re) || []).length;
+  const KANA = /[\u3041-\u30ff]/g, HAN = /[\u4e00-\u9fff]/g, HANGUL = /[\uac00-\ud7af]/g;
+  let withHan = 0, withHanAndKana = 0;
+  for (const t of texts || []) {
+    const v = visible(t.clean || t.original);
+    if (count(v, HAN)) { withHan++; if (count(v, KANA)) withHanAndKana++; }
+  }
+  const gameIsJapanese = withHan === 0 || withHanAndKana / withHan >= 0.3;
+  const counts = {};
+  for (const t of texts || []) {
+    const v = visible(t.clean || t.original);
+    const kana = count(v, KANA), han = count(v, HAN), hangul = count(v, HANGUL);
+    let lang = null;
+    if (hangul && hangul >= kana + han) lang = 'ko';
+    else if (kana || han) lang = gameIsJapanese || kana > han ? 'ja' : 'zh-CN';
+    if (lang) { t.sl = lang; counts[lang] = (counts[lang] || 0) + 1; }
+  }
+  return { game: gameIsJapanese ? 'ja' : 'zh-CN', counts };
+}
+
 module.exports = {
+  assignSourceLanguages,
   keepsWhenEchoed,
   looksLikeTargetLanguage,
   languageMarkerCounts,

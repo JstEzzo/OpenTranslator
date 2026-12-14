@@ -14,7 +14,7 @@ const options = {
   output: 'string', resume: 'string', 'runtime-check': 'boolean', diagnostics: 'boolean',
   session: 'string', store: 'string', job: 'string', 'local-config': 'string', glossary: 'string', help: 'boolean',
   pid: 'string', executable: 'string', 'started-utc': 'string', 'evidence-dir': 'string', standalone: 'boolean',
-  action: 'string', key: 'string'
+  action: 'string', key: 'string', maps: 'string', 'seconds-per-map': 'string'
 };
 const shared = ['json', 'output', 'help'];
 const localeFlags = ['source', 'target'];
@@ -26,6 +26,7 @@ const commands = {
   translate: ['game', ...translationFlags, 'standalone'], verify: ['game', 'job'],
   backups: ['game'], rollback: ['game', 'session', 'store'],
   compatibility: [], report: ['game', 'job'], cheats: ['game', 'action', 'key'], runtime: ['game', 'action'],
+  smoke: ['game', 'maps', 'seconds-per-map'],
   observe: ['game', 'pid', 'executable', 'started-utc', 'evidence-dir', ...localeFlags]
 };
 const diagnosis = {
@@ -55,6 +56,8 @@ function help() {
     'Offline translation was disabled.',
     '--runtime-check requires runtime evidence and keeps it unverified until observed.',
     'Report output uses Markdown for .md and JSON otherwise.',
+    'smoke [--maps 1-20,35] [--seconds-per-map 2]: RPG Maker MV/MZ. Opens the game in a temporary folder (saves off),',
+    '  visits every map and lists script errors. The game folder is not changed.',
     'cheats --action install|remove|status: in-game cheat panel for RPG Maker MV/MZ (F8, or --key) and Godot 4 (F8; F7 speed).',
     '  translate installs it too; remove takes it out without touching the translation or saves.',
     'runtime --action install|remove|status: Godot games with an encrypted pack. The layer records the text the',
@@ -98,6 +101,10 @@ function reportFor(jobId, game, knownJob) {
     counts: certificate?.metrics || { totalDetected: result?.totalStrings,
       pendingCount: result?.pending, appliedCount: result?.appliedCount || 0 },
     extractionReview: result?.extractionReview,
+    // Audit 2026-12-14: why each text stayed pending (count per reason; the
+    // full list is in pendingReasons.items).
+    pendingByReason: result?.pendingReasons?.byReason,
+    pendingReasons: result?.pendingReasons,
     nonDisplayableCount: result?.nonDisplayableCount,
     exclusions: result?.exclusions,
     glossaryHits: result?.glossaryHits,
@@ -328,6 +335,20 @@ async function dispatch(command, args) {
     if (active.running.length) return { ok: false, status: 'GAME_RUNNING', pids: active.running };
     return { ok: true, ...(action === 'remove' ? Runtime.uninstall(game) : Runtime.install(game)) };
   }
+  if (command === 'smoke') {
+    const active = runningProcesses(game);
+    if (active.running.length) return { ok: false, status: 'GAME_RUNNING', pids: active.running };
+    const Smoke = require('../engines/rpgmaker/smokeTest');
+    const maps = Smoke.parseMaps(args.maps);
+    const secondsPerMap = Number(args['seconds-per-map']) || 2;
+    let last = 0;
+    return Smoke.run(game, { maps, secondsPerMap, onProgress: event => {
+      // Visible progress on stderr; the result goes to stdout.
+      if (event.event === 'waiting' && event.seconds - last < 10) return;
+      if (event.event === 'waiting') last = event.seconds;
+      process.stderr.write(JSON.stringify({ smoke: event }) + '\n');
+    } });
+  }
   if (command === 'cheats') {
     const action = args.action || 'status';
     if (!['install', 'remove', 'status'].includes(action)) throw usage('--action must be install, remove or status.');
@@ -350,6 +371,7 @@ function print(result, args) {
       '- Outcome: ' + result.outcome,
       '- Applied: ' + (result.counts?.appliedCount ?? 'Unknown'),
       '- Pending: ' + (result.counts?.pendingCount ?? 'Unknown'),
+      ...Object.entries(result.pendingByReason || {}).map(([reason, count]) => '  - ' + count + ' ' + reason),
       '- Runtime: ' + result.runtime, ''
     ].join('\n') + '\n' : '';
     fs.writeFileSync(args.output, markdown ? '# OpenTranslator report\n\n' + summary + '```json\n' +

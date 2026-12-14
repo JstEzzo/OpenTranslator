@@ -186,6 +186,30 @@ const SUITES = [
   },
   {
     group: 'unit',
+    name: 'sourceLanguagePerText',
+    file: 'tests/unit/sourceLanguagePerText.test.js',
+    desc: 'Com origem "auto", cada texto vai ao serviço com o idioma do jogo (gemidos em kana como japonês)',
+  },
+  {
+    group: 'unit',
+    name: 'pendingReasons',
+    file: 'tests/unit/pendingReasons.test.js',
+    desc: 'O resultado diz por que cada texto ficou pendente',
+  },
+  {
+    group: 'unit',
+    name: 'packageExcludesUserKeys',
+    file: 'tests/unit/packageExcludesUserKeys.test.js',
+    desc: 'O pacote de distribuição nunca leva as chaves do usuário (data/openT.json)',
+  },
+  {
+    group: 'unit',
+    name: 'rpgmakerSmokeTest',
+    file: 'tests/unit/rpgmakerSmokeTest.test.js',
+    desc: 'smoke abre o jogo numa pasta temporária, passa pelos mapas e mostra só os erros que a tradução trouxe',
+  },
+  {
+    group: 'unit',
     name: 'coverageTruth',
     file: 'tests/unit/coverageTruth.test.js',
     desc: 'Cobertura medida por script, não por regex de japonês',

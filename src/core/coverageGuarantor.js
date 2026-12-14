@@ -199,6 +199,7 @@ class CoverageGuarantor {
           })),
         uncoveredCount: uncoveredReasons.size,
       uncoveredIds: [...uncoveredReasons.keys()],
+      uncoveredReasons: Object.fromEntries(uncoveredReasons),
         identityCount,
         identityJustified,
         fallbackAttempted: false,
@@ -341,6 +342,18 @@ class CoverageGuarantor {
               uncoveredReasons.delete(id);
             }
           }
+          // Audit 2026-12-14: the report says why each text stayed pending.
+          for (const item of (fallbackResults && fallbackResults.rejectedTranslations) || []) {
+            if (item && uncoveredReasons.has(item.id) && (item.issues || []).length) {
+              uncoveredReasons.set(item.id, `recusado pela checagem: ${item.issues.join(', ')}`);
+            }
+          }
+          for (const id of (fallbackResults && fallbackResults.unchangedIds) || []) {
+            if (uncoveredReasons.get(id) === 'sem tradução') uncoveredReasons.set(id, 'os serviços devolveram igual ao original');
+          }
+          for (const id of (fallbackResults && fallbackResults.deferredIds) || []) {
+            if (uncoveredReasons.get(id) === 'sem tradução') uncoveredReasons.set(id, 'serviço em pausa (bloqueio)');
+          }
           if (fallbackResults && fallbackResults.size > 0) {
             let fallbackAdded = 0;
             for (const [id, tr] of fallbackResults.entries()) {
@@ -452,6 +465,7 @@ class CoverageGuarantor {
       uncoveredSample,
       uncoveredCount: uncoveredReasons.size,
       uncoveredIds: [...uncoveredReasons.keys()],
+      uncoveredReasons: Object.fromEntries(uncoveredReasons),
       identityCount,
       identityJustified,
       measuredBy: 'scriptDetector.isTranslated',

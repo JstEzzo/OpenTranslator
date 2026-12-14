@@ -169,6 +169,13 @@ function fixTranslation(orig, tr) {
   return out;
 }
 
+// Microsoft names Chinese by script, not by region.
+function microsoftLang(code) {
+  const [base, region] = String(code || "").toLowerCase().split(/[-_]/);
+  if (base === "zh") return region === "tw" || region === "hk" || region === "hant" ? "zh-Hant" : "zh-Hans";
+  return base;
+}
+
 function detectLang(text) {
   if (/[\u3040-\u30ff]/.test(text)) return "ja";
   if (/[\uac00-\ud7af]/.test(text)) return "ko";
@@ -424,7 +431,7 @@ async function translateMicrosoftOfficial(unique, sl, tl, cfg, onBatchTranslated
   results.unchangedIds = [];
   results.attemptedIds = [];
   const query = new URLSearchParams({ "api-version": "3.0", to: tl, textType: "html" });
-  if (sl && sl !== "auto") query.set("from", sl);
+  if (sl && sl !== "auto") query.set("from", microsoftLang(sl));
   const headers = { "Content-Type": "application/json", "Ocp-Apim-Subscription-Key": String(cfg.bingApiKey).trim() };
   if (String(cfg.bingRegion || "").trim()) headers["Ocp-Apim-Subscription-Region"] = String(cfg.bingRegion).trim();
   for (const batch of microsoftBatches(unique)) {
@@ -493,7 +500,7 @@ async function translateMicrosoftEdge(unique, sl, tl, onBatchTranslated) {
   results.unchangedIds = [];
   results.attemptedIds = [];
   const query = new URLSearchParams({ to: tl, isEnterpriseClient: "false" });
-  if (sl && sl !== "auto") query.set("from", sl);
+  if (sl && sl !== "auto") query.set("from", microsoftLang(sl));
   // Audit 2026-12-14: an answer with "\uFFFD" depends on the other texts of
   // the request (175 of 1,194 in a batch; none when the same texts went again).
   // Those texts get one more request of their own before another service.
@@ -1061,6 +1068,24 @@ async function translateLlmBatchUnique(unique, sl, tl, config) {
 // request (DeepL's limit), errors say what happened (no key, key refused,
 // quota used up, too many requests) and Portuguese is PT-BR.
 const DEEPL_BATCH = 50;
+// One result out of the results of several request groups: every answer,
+// every list (pending, echoed, rejected...) and the strictest flags.
+function mergeBatchResults(parts) {
+  const merged = new Map();
+  for (const part of parts) {
+    if (!(part instanceof Map)) continue;
+    for (const [id, value] of part) merged.set(id, value);
+    for (const [key, value] of Object.entries(part)) {
+      if (Array.isArray(value)) merged[key] = [...(merged[key] || []), ...value];
+      else if (value instanceof Map) merged[key] = new Map([...(merged[key] || []), ...value]);
+      else if (typeof value === "boolean") merged[key] = merged[key] === true || value;
+      else if (key === "cooldownUntil") merged[key] = !merged[key] || value > merged[key] ? value : merged[key];
+      else if (merged[key] === undefined) merged[key] = value;
+    }
+  }
+  return merged;
+}
+
 function deeplLang(code, target) {
   const lang = String(code || "").trim();
   if (!lang || lang === "auto") return undefined;
@@ -1131,6 +1156,23 @@ function readGoogleSegments(response, submittedText) {
 }
 
 async function translateBatch(texts, sl, tl, engine, glossary, onBatchTranslated, options = {}) {
+  // Audit 2026-12-14: with "auto" Bing took Japanese lines for Sanskrit,
+  // Arabic or Catalan. Rows that carry their language (row.sl, set by the
+  // pipeline) go in one request group per language, with that language.
+  if ((!sl || sl === "auto") && Array.isArray(texts) && texts.some(row => row && row.sl && row.sl !== "auto")) {
+    const groups = new Map();
+    for (const row of texts) {
+      const lang = row && row.sl && row.sl !== "auto" ? row.sl : "auto";
+      if (!groups.has(lang)) groups.set(lang, []);
+      groups.get(lang).push(row);
+    }
+    const parts = [];
+    for (const [lang, rows] of groups) {
+      parts.push(await translateBatch(rows.map(row => { const { sl: _ignored, ...rest } = row; return rest; }),
+        lang, tl, engine, glossary, onBatchTranslated, options));
+    }
+    return mergeBatchResults(parts);
+  }
   const rejected = new Map();
   const rowsById = new Map(texts.map(item => [item.id, item]));
   const protector = new CodeProtector();
@@ -2083,6 +2125,8 @@ function clearEngineBans() {
 
 module.exports = {
   plainVoicedMarks,
+  microsoftLang,
+  mergeBatchResults,
   translateDeepLBatchUnique,
   deeplLang,
   rotationProvidersFor,

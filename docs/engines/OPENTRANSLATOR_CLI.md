@@ -28,6 +28,22 @@ $game = 'D:\Jogos\Projeto 日本語'
 - O terminal usa stdout para JSON e stderr para logs. No Windows PowerShell 5.1, captura com ErrorActionPreference Stop pode interpretar stderr como erro do PowerShell. Mantenha os fluxos separados. O código 3 indica resultado incompleto ou não verificado, mesmo quando houve escrita comprovada.
 - Analyze lista os formatos encontráveis, localidade configurada e candidatos a imagens de interface. Recursos empacotados e idiomas ativos sem observação permanecem desconhecidos quando não há evidência.
 
+## Teste do jogo depois de traduzir (RPG Maker MV/MZ)
+
+```powershell
+.\opentranslator.cmd smoke --game $game
+.\opentranslator.cmd smoke --game $game --maps 1-20,35 --seconds-per-map 2
+```
+
+- Abre o jogo numa pasta temporária, começa um jogo novo, passa alguns segundos em cada mapa e anota os erros de script. A pasta do jogo não é alterada: o executável roda da pasta temporária (arquivos como links físicos, pastas como junções), o save fica desligado e o som também.
+- Em seguida roda de novo com os arquivos originais da última tradução (`.opent_backup`) e mostra só os erros que a tradução trouxe (`newErrors`). Erros que o jogo original também tem aparecem só como contagem (`errorsAlsoInOriginal`).
+- `status`: `SMOKE_PASSED` (nenhum erro novo), `SMOKE_NEW_ERRORS` (a tradução quebrou algo), `GAME_RUNNING` (feche o jogo antes).
+- Pega erros ao carregar plugins e mapas e em eventos automáticos. Erros que só aparecem mais adiante na história (um dia específico, uma batalha) continuam dependendo de jogar.
+
+## Pendentes com motivo
+
+O resultado de `translate` e o `report` trazem `pendingByReason`: quantos textos ficaram pendentes por cada motivo (ex.: `recusado pela checagem: MISSING_GAME_CODE`, `tradução ainda em idioma de origem`, `os serviços devolveram igual ao original`). A lista completa, texto por texto (id, arquivo e motivo), fica em `pendingReasons.items`.
+
 ## Godot com pacote criptografado (camada em tempo real)
 
 Quando o pacote do jogo Godot 4 é criptografado, o OpenTranslator não lê nem altera o pacote. Ele usa uma camada que o próprio Godot carrega pelo `override.cfg` (o mesmo mecanismo dos mods):

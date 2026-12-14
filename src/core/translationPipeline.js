@@ -298,6 +298,15 @@ class TranslationPipeline {
     const translations = new Map();
     const sl = options.sl || 'auto';
     const tl = options.tl || options.targetLang || 'pt';
+    // Audit 2026-12-14: with "auto" each line gets the game's language (a
+    // mostly-kana line in a Chinese game goes as Japanese); see scriptDetector.
+    if (sl === 'auto') {
+      const languages = require('./scriptDetector').assignSourceLanguages(texts);
+      if (global.log && Object.keys(languages.counts).length) {
+        global.log('info', `[Pipeline] Idioma de origem: ${Object.entries(languages.counts)
+          .map(([lang, count]) => `${count} em ${lang}`).join(', ')} (jogo em ${languages.game}).`);
+      }
+    }
     const { loadGlossary } = require('../services/cache');
     const glossary = new Map();
     const configuredGlossary = loadGlossary();
@@ -529,6 +538,8 @@ class TranslationPipeline {
     const providerRetryExclusions = new Set();
     const deferredTried = new Map();
     const deferredEchoes = new Map();
+    // Audit 2026-12-14: why each text stayed pending, for the report.
+    const firstRejections = new Map();
     let echoKept = 0;
 
     if (pendingTexts.length > 0) {
@@ -594,6 +605,7 @@ class TranslationPipeline {
         }
         const rejected = [];
         for (const [index, item] of (newTranslations.rejectedTranslations || []).entries()) {
+          if (item && item.id != null && (item.issues || []).length) firstRejections.set(item.id, item.issues);
           const row = textsById.get(item.id);
           if (row && index < 8 && !newTranslations.rateLimited) {
             try {
@@ -1152,6 +1164,11 @@ class TranslationPipeline {
         return tr && tr !== t.clean;
       });
       const pendingCount = texts.length - (coverageReport.finalCovered || translations.size);
+      const pendingReasons = summarizePendingReasons(coverageReport, firstRejections, textsById);
+      if (pendingReasons.total && global.log) {
+        global.log('info', `[Pipeline] Pendentes por motivo: ${Object.entries(pendingReasons.byReason)
+          .map(([reason, count]) => `${count} ${reason}`).join('; ')}.`);
+      }
       finishStage('verify');
       const resourceStats = new Map();
       for (const text of texts) {
@@ -1290,6 +1307,7 @@ class TranslationPipeline {
           totalStrings: texts.length,
           appliedCount,
           pending: pendingCount,
+          pendingReasons,
           coveragePercent: certificate.metrics.coveragePercent
         };
       }
@@ -1326,6 +1344,7 @@ class TranslationPipeline {
         appliedCount,
         qaErrorsCount,
         qaWarningsCount,
+        pendingReasons,
         modifiedFiles: applyResult.modifiedFiles || []
       };
     } catch (err) {
@@ -1390,6 +1409,28 @@ class TranslationPipeline {
   }
 }
 
+// Audit 2026-12-14: the job said only "1,124 pending". Each pending text now
+// carries one reason: the last check that refused it, or why the coverage
+// audit counts it as not translated.
+function summarizePendingReasons(coverageReport, firstRejections, textsById) {
+  const reasons = (coverageReport && coverageReport.uncoveredReasons) || {};
+  const ids = (coverageReport && coverageReport.uncoveredIds) || Object.keys(reasons);
+  const byReason = {};
+  const items = [];
+  for (const id of ids) {
+    let reason = reasons[id] || 'sem tradução';
+    if (reason === 'sem tradução' && firstRejections.has(id)) reason = `recusado pela checagem: ${firstRejections.get(id).join(', ')}`;
+    const key = reason.replace(/^(recusado pela checagem: [A-Z_]+).*$/, '$1')
+      .replace(/^(tradução ainda em) .*$/, '$1 idioma de origem')
+      .replace(/^fallback rejeitou: tradução ainda em .*$/, 'tradução ainda em idioma de origem');
+    byReason[key] = (byReason[key] || 0) + 1;
+    const row = textsById.get(id);
+    items.push({ id, file: row ? (row.file || row.subPath || null) : null, reason });
+  }
+  return { total: items.length, byReason, items };
+}
+
 module.exports = TranslationPipeline;
+module.exports.summarizePendingReasons = summarizePendingReasons;
 module.exports.providerStopDetails = providerStopDetails;
 module.exports.providerStopStatus = providerStopStatus;
