@@ -14,6 +14,7 @@ const { patchGameData, backupGameData, restoreOldestBackup } = require('../../co
 const { PartialReport } = require('../../core/partialApply');
 const TextWrap = require('./installTextWrap');
 const Cheats = require('./installCheats');
+const RuntimeLayer = require('./runtimeLayer');
 const PluginScriptText = require('./pluginScriptText');
 const NativeTextData = require('./nativeTextData');
 const PluginTextData = require('./pluginTextData');
@@ -123,6 +124,12 @@ class RpgMakerAdapter extends BaseEngineAdapter {
         }
       }
     }
+    // Text the running game drew that the data files do not hold (runtimeLayer.js).
+    if (nativeData) {
+      const known = new Set();
+      for (const t of rawTexts) for (const value of [t.clean, t.original, t.currentOriginal]) if (typeof value === 'string') known.add(value);
+      rawTexts.push(...RuntimeLayer.texts(gameDir, { known, applied: options.verifyTargetLocale === true }));
+    }
     const allTexts = [];
 
     for (const t of rawTexts) {
@@ -193,6 +200,13 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       catch (error) { global.log?.('warn', 'Cheats nao instalados: ' + error.message); }
     }
 
+    // The runtime text layer goes in with every translation (runtime:false turns it off).
+    let runtimePlan = null;
+    if (options.runtime !== false && options.skipBackup !== true) {
+      try { runtimePlan = RuntimeLayer.plan(gameDir); }
+      catch (error) { global.log?.('warn', 'Camada em tempo real nao instalada: ' + error.message); }
+    }
+
     // Garante criação de backup transacional dos dados e plugins para a sessão
     if (options.skipBackup !== true) {
       const filesToBackup = [];
@@ -219,9 +233,12 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       if (fs.existsSync(cheatScript)) filesToBackup.push(cheatScript);
 
       if (wrapPlan && !wrapPlan.created) filesToBackup.push(wrapPlan.file);
+      if (runtimePlan && !runtimePlan.created) filesToBackup.push(runtimePlan.file);
+      if (runtimePlan && !runtimePlan.tableCreated) filesToBackup.push(runtimePlan.table);
       for (const file of PluginScriptText.filesFor(gameDir, texts)) if (!filesToBackup.includes(file)) filesToBackup.push(file);
       if (cheatPlan && !cheatPlan.created) filesToBackup.push(cheatPlan.file);
-      const createdFiles = [wrapPlan, cheatPlan].filter(item => item && item.created).map(item => path.relative(gameDir, item.file));
+      const createdFiles = [wrapPlan, cheatPlan, runtimePlan].filter(item => item && item.created).map(item => path.relative(gameDir, item.file));
+      if (runtimePlan && runtimePlan.tableCreated) createdFiles.push(path.relative(gameDir, runtimePlan.table));
       const backup = this.backupManager.createSessionBackup(gameDir, filesToBackup, {
         sessionId: options.sessionId,
         transactionId: options.transactionId,
@@ -250,7 +267,10 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     if(native && texts.some(text=>!text.nativeKind)) throw new Error('Mixed database translation formats are not supported');
     const pluginPlan = native ? PluginTextData.prepare(gameDir,texts,restoredMap) : null;
     const scriptPlan = native ? PluginScriptText.prepare(gameDir,texts,restoredMap) : null;
-    const nativeResult = native ? NativeTextData.apply(gameDir,texts.filter(text=>text.nativeKind!=='pluginParameter'&&text.nativeKind!=='pluginScript'),restoredMap) : null;
+    const nativeResult = native ? NativeTextData.apply(gameDir,texts.filter(text=>text.nativeKind!=='pluginParameter'&&text.nativeKind!=='pluginScript'&&text.nativeKind!=='runtime'),restoredMap) : null;
+    const runtimeEntries = texts.filter(text => text.nativeKind === 'runtime' && restoredMap.has(text.id))
+      .map(text => [text.sourceText, restoredMap.get(text.id)]).filter(([source, value]) => value && value !== source);
+    const runtimeTable = runtimeEntries.length ? RuntimeLayer.writeTable(gameDir, runtimeEntries) : null;
     const pluginResult = PluginTextData.commit(pluginPlan);
     const scriptResult = PluginScriptText.commit(scriptPlan);
     const patchedCount = nativeResult ? nativeResult.count + pluginResult.count + scriptResult.count : patchGameData(gameDir, texts, restoredMap);
@@ -261,18 +281,26 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     let textWrap = null;
     try { if (wrapPlan) textWrap = TextWrap.install(wrapRoot); }
     catch (error) { return { success:false, error:error.message, count:patchedCount, modifiedFiles:[path.join(wrapRoot, 'data')] }; }
+    // Last: it reads plugins.js again, after TextWrap rewrote it.
+    let runtime = null;
+    try { if (runtimePlan) runtime = RuntimeLayer.install(gameDir); }
+    catch (error) { runtime = { installed: false, error: error.message }; global.log?.('warn', 'Camada em tempo real nao instalada: ' + error.message); }
     return {
       success: true,
-      modifiedFiles: [...(nativeResult?.modifiedFiles || [path.join(gameDir, "data")]), ...pluginResult.modifiedFiles, ...scriptResult.modifiedFiles, ...(textWrap?.files || []), ...(cheats?.files || [])],
+      modifiedFiles: [...(nativeResult?.modifiedFiles || [path.join(gameDir, "data")]), ...pluginResult.modifiedFiles, ...scriptResult.modifiedFiles, ...(textWrap?.files || []), ...(cheats?.files || []),
+        ...(runtime?.files || []), ...(runtimeTable ? [runtimeTable.file] : [])],
       fileHashes: nativeResult?.fileHashes,
       textWrap,
       cheats,
-      count: patchedCount
+      runtime,
+      count: patchedCount + (runtimeTable ? runtimeTable.count : 0)
     };
   }
 
   async rollback(gameDir, options = {}) {
     const res = this.backupManager.restoreSessionBackup(gameDir, options);
+    // The game writes captured.json itself; once our plugin is gone, it goes too.
+    if (res?.success === true) { try { RuntimeLayer.cleanup(gameDir); } catch (e) { global.log?.('warn', 'Pasta da camada em tempo real nao removida: ' + e.message); } }
 
     // BackupManager restores only verified files and removes session-owned additions.
     // FASE 7 / PASSO 33 — dois defeitos na mesma linha:

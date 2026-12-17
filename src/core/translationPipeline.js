@@ -555,8 +555,27 @@ class TranslationPipeline {
         const activeEngine = options.engine || options.provider || 'multi';
         const allowProviderFallback = options.allowProviderFallback === true || activeEngine === 'multi';
 
+        // Names first, then the rest with their translations as glossary terms
+        // (see nameGlossary.js); options.autoNameGlossary === false turns it off.
+        let namedFirst = null;
+        let batchTexts = pendingTexts;
+        if (options.autoNameGlossary !== false) {
+          const NameGlossary = require('../translation/nameGlossary');
+          const names = NameGlossary.candidates(pendingTexts, providerGlossary);
+          if (names.length) {
+            namedFirst = await translator.translateBatch(names, sl, tl, activeEngine, providerGlossary, null,
+              { ...options, allowProviderFallback });
+            const auto = NameGlossary.entries(names, namedFirst);
+            providerGlossary.push(...auto);
+            const done = new Set(auto.length ? names.filter(row => namedFirst.get?.(row.id)).map(row => row.id) : []);
+            batchTexts = pendingTexts.filter(row => !done.has(row.id));
+            for (const id of [...(namedFirst.keys?.() || [])]) if (!done.has(id)) namedFirst.delete(id);
+            global.log?.('info', `[Pipeline] Glossário automático: ${auto.length} nomes traduzidos primeiro e usados no resto do jogo.`);
+          }
+        }
+
         const newTranslations = await translator.translateBatch(
-          pendingTexts,
+          batchTexts,
           sl,
           tl,
           activeEngine,
@@ -582,6 +601,7 @@ class TranslationPipeline {
           { ...options, allowProviderFallback }
         );
 
+        if (namedFirst) for (const [id, value] of namedFirst) if (!newTranslations.has(id)) newTranslations.set(id, value);
         providerFallbackAttempted = newTranslations.fallbackAttempted === true;
         for (const id of newTranslations.unchangedIds || []) providerRetryExclusions.add(id);
         // A provider error is also an attempt. The coverage audit must not
@@ -945,6 +965,26 @@ class TranslationPipeline {
     }
 
     if (shutdown.isShuttingDown()) return cancellation;
+
+    // Correction rules (regex) on every translation, before the game is written; see fixRules.js.
+    try {
+      const FixRules = require('../translation/fixRules');
+      const fixRules = FixRules.load(global.DATA_DIR || path.resolve(__dirname, '../../data'), targetDir, options.fixRulesPath);
+      const fixed = FixRules.applyAll(translations, fixRules);
+      if (fixed) global.log?.('info', `[Pipeline] Regras de correção: ${fixed} traduções ajustadas por ${fixRules.length} regras.`);
+    } catch (error) {
+      global.log?.('warn', '[Pipeline] Regras de correção não aplicadas: ' + error.message);
+    }
+
+    // Copies of the game's saves before it changes (saveBackup.js); never stops the job.
+    if (options.skipBackup !== true && options.saveBackup !== false) {
+      try {
+        const saved = require('./saveBackup').backup(targetDir, global.DATA_DIR || path.resolve(__dirname, '../../data'));
+        if (saved.copied) global.log?.('info', `[Pipeline] ${saved.copied} arquivos de save copiados para ${saved.dir}.`);
+      } catch (error) {
+        global.log?.('warn', '[Pipeline] Saves não copiados: ' + error.message);
+      }
+    }
 
     // Validação estrutural do Adapter
     let valResult;

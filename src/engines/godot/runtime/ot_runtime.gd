@@ -62,6 +62,7 @@ func _process(delta: float) -> void:
 		_shown_translated = 0
 		_visible_any = 0
 		_classes = {}
+		_why = {}
 		_scan(get_tree().root)
 	_save_left -= delta
 	if _save_left <= 0.0:
@@ -104,7 +105,7 @@ func _save_captured() -> void:
 	var status := FileAccess.open(_dir.path_join("status.json"), FileAccess.WRITE)
 	if status:
 		status.store_string(JSON.stringify({"locale": _locale, "translations": _translations.size(), "captured": _captured.size(),
-			"shown": _shown, "shown_translated": _shown_translated, "scene": _scene_name(), "visible_text_nodes": _visible_any, "served": _served(), "visible_classes": _classes, "time": Time.get_unix_time_from_system()}))
+			"shown": _shown, "shown_translated": _shown_translated, "scene": _scene_name(), "visible_text_nodes": _visible_any, "served": _served(), "visible_classes": _classes, "visible_untranslated": _why, "time": Time.get_unix_time_from_system()}))
 		status.close()
 	if not _captured_dirty:
 		return
@@ -130,9 +131,14 @@ func _scan(node: Node) -> void:
 		_classes[kind] = _classes.get(kind, 0) + 1
 	if (node is Label or node is Button or node is RichTextLabel) and node.is_visible_in_tree():
 		_visible_any += 1
-	if node is Control and node.can_auto_translate():
+	if node is Control and not _translations.is_empty():
+		_add_fallback_font(node)
+	if (node is Label or node is Button or node is RichTextLabel) and node is Control and not node.can_auto_translate():
+		_swap_text(node)
+	elif node is Control and node.can_auto_translate():
 		if node is Label or node is Button or node is RichTextLabel:
 			_note(node.text)
+			_note_stable(node, node.text)
 			if node.is_visible_in_tree() and node.text.strip_edges() != "":
 				_shown += 1
 				if _translations.has(node.text):
@@ -147,6 +153,82 @@ func _scan(node: Node) -> void:
 		_note(node.text)
 	for child in node.get_children():
 		_scan(child)
+# Controls with auto-translate turned off never ask the TranslationServer, so
+# their text is replaced directly. The original stays in node metadata: when
+# the game writes new text, it is captured and translated in turn.
+func _swap_text(node: Control) -> void:
+	var shown: String = node.text
+	var ours: bool = node.has_meta("_ot_shown") and node.get_meta("_ot_shown") == shown
+	var source: String = node.get_meta("_ot_source") if ours else shown
+	if not ours:
+		_note(source)
+		_note_stable(node, source)
+	if node.is_visible_in_tree() and shown.strip_edges() != "":
+		_shown += 1
+		if ours:
+			_shown_translated += 1
+		else:
+			_why_untranslated(source)
+	if _translations.has(source):
+		var value: String = _translations[source]
+		if value != "" and value != shown:
+			node.set_meta("_ot_source", source)
+			node.set_meta("_ot_shown", value)
+			node.text = value
+
+# Japanese and pixel fonts often lack the accented letters of the translation.
+# A system font is added as a fallback, used only for missing characters.
+var _fallback: SystemFont = null
+var _patched_fonts := {}
+
+func _add_fallback_font(node: Control) -> void:
+	if _fallback == null:
+		_fallback = SystemFont.new()
+		_fallback.font_names = PackedStringArray(["Segoe UI", "Arial", "Noto Sans", "DejaVu Sans", "Liberation Sans"])
+	for name in ["font", "normal_font"]:
+		if not node.has_theme_font(name):
+			continue
+		var font: Font = node.get_theme_font(name)
+		if font == null or font == _fallback or _patched_fonts.has(font.get_instance_id()):
+			continue
+		_patched_fonts[font.get_instance_id()] = true
+		var fallbacks: Array[Font] = font.fallbacks.duplicate()
+		if not fallbacks.has(_fallback):
+			fallbacks.append(_fallback)
+			font.fallbacks = fallbacks
+
+# Why a visible text is still the original, for status.json (no text is written).
+var _why := {}
+func _why_untranslated(text: String) -> void:
+	var value := text.strip_edges()
+	var reason := "not_in_table"
+	if value.length() > 2000:
+		reason = "too_long"
+	elif _digit.search(value) != null:
+		reason = "has_digits"
+	elif _letter.search(value) == null:
+		reason = "no_letters"
+	elif _translations.has(text) and (_translations[text] == "" or _translations[text] == text):
+		reason = "same_as_source"
+	_why[reason] = int(_why.get(reason, 0)) + 1
+
+# Text with digits is skipped by _note (counters change every frame), but one
+# that stays the same on the same node for STABLE_SCANS scans is fixed text
+# ("Version 1.2", "Chapter 3"): it is captured.
+const STABLE_SCANS := 3
+func _note_stable(node: Node, text: String) -> void:
+	var value := text.strip_edges()
+	if value == "" or value.length() > 200 or _captured.has(text) or _translations.has(text):
+		return
+	if _digit.search(value) == null or _letter.search(value) == null or not (node as CanvasItem).is_visible_in_tree():
+		return
+	var seen: int = node.get_meta("_ot_seen", 0) if node.get_meta("_ot_last", "") == text else 0
+	node.set_meta("_ot_last", text)
+	node.set_meta("_ot_seen", seen + 1)
+	if seen + 1 >= STABLE_SCANS:
+		_captured[text] = true
+		_captured_dirty = true
+
 
 func _note(text: String) -> void:
 	var value := text.strip_edges()

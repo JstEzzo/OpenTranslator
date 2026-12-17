@@ -60,3 +60,32 @@ Quando o pacote do jogo Godot 4 é criptografado, o OpenTranslator não lê nem 
 - A tradução vai para `opentranslator/translations.json`; o jogo aberto relê o arquivo em até 1 segundo. Telas novas que você abrir entram na captura; rode `translate` de novo para traduzi-las (o cache reaproveita o resto).
 - Só controles com tradução automática do Godot mostram a tradução; texto desenhado de outro jeito continua no original.
 - `remove` tira a camada e devolve o `override.cfg` que o jogo já tinha.
+
+
+## Melhorias de 2026-12-14 (vindas da análise do MTool)
+
+### RPG Maker MV/MZ: camada em tempo real
+Toda tradução de MV/MZ instala o plugin `OpenTranslatorRuntime` (último da lista de plugins). Ele:
+- anota em `opentranslator/captured.json` o texto que o jogo desenha e que não está nos arquivos de dados (texto montado por plugins e scripts);
+- mostra a tradução desse texto a partir de `opentranslator/runtime.json`, relida a cada 5 s com o jogo aberto.
+
+Para cobrir um texto novo: jogue até ele aparecer, feche o jogo e rode o `translate` de novo. Textos com números e letras soltas não são anotados (contadores). `rollback` remove o plugin e a pasta `opentranslator`. Opção `runtime:false` desliga.
+
+### Godot com pacote criptografado
+- Controles com tradução automática desligada também são traduzidos (o texto é trocado direto no controle).
+- Uma fonte do sistema entra como reserva para acentos que faltam na fonte do jogo.
+- Texto com números que fica parado 3 s no mesmo controle é capturado (ex.: "Versão 1.2"); contadores continuam de fora.
+- `status.json` mostra em `visible_untranslated` por que um texto visível continua no original.
+
+### Glossário automático de nomes
+Nomes de personagem, item, arma, armadura, inimigo e mapa que aparecem dentro de outros textos são traduzidos primeiro e viram termos de glossário para o resto do jogo: o mesmo nome sai igual em todas as falas. Habilidades e estados ficam de fora (costumam ser palavras comuns). Opção `autoNameGlossary:false` desliga.
+
+### Regras de correção (regex)
+Depois da tradução e antes de gravar o jogo:
+- `data/fix-rules.json` vale para todos os jogos;
+- `data/fix-rules/<sha256 do caminho do jogo>.json` vale para um jogo (roda depois das globais).
+
+Formato: `[{"pattern": "\\bSenhorita\\b", "replacement": "Dona", "flags": "gu"}]`. Os marcadores de código protegidos nunca são alterados; uma regra inválida é ignorada com aviso.
+
+### Backup dos saves
+Antes de gravar a tradução, os saves do jogo (`save/`, `www/save/`, `saves/`, `game/saves/`, `Save*.rvdata2`…) são copiados para `data/save-backups/<sha256 do caminho do jogo>/<data>/`, fora da pasta do jogo. Ficam as 5 últimas cópias. Opção `saveBackup:false` desliga.
