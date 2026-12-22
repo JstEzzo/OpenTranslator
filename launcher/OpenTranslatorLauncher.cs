@@ -1571,6 +1571,46 @@ namespace OpenTranslatorLauncher
             OpenWebInterface();
         }
 
+        // Browsers installed outside the usual folders register their path here.
+        private static string RegisteredBrowser(string executable)
+        {
+            foreach (string hive in new[] { "HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE" })
+            {
+                try
+                {
+                    string file = Microsoft.Win32.Registry.GetValue(hive + "\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + executable, "", null) as string;
+                    if (file != null) file = file.Trim('"');
+                    if (!string.IsNullOrEmpty(file) && File.Exists(file)) return file;
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        private static bool HasDefaultBrowser()
+        {
+            try
+            {
+                string id = Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice", "ProgId", null) as string;
+                if (string.IsNullOrEmpty(id)) return false;
+                // Windows can keep naming a browser that is not installed.
+                using (var key = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(id))
+                {
+                    if (key == null) return false;
+                    using (var command = key.OpenSubKey("shell\\open\\command"))
+                    {
+                        string line = command == null ? null : command.GetValue("") as string;
+                        if (string.IsNullOrEmpty(line)) return true; // store apps register no command line
+                        line = Environment.ExpandEnvironmentVariables(line).Trim();
+                        int end = line.StartsWith("\"") ? line.IndexOf('"', 1) : line.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) + 4;
+                        string file = line.StartsWith("\"") ? (end > 1 ? line.Substring(1, end - 1) : "") : (end > 3 ? line.Substring(0, end) : "");
+                        return !Path.IsPathRooted(file) || File.Exists(file);
+                    }
+                }
+            }
+            catch { return true; }
+        }
+
         private void OpenWebInterface()
         {
             if (webInterfaceOpened) return;
@@ -1598,6 +1638,14 @@ namespace OpenTranslatorLauncher
                 }
 
                 string browserApp = File.Exists(chromePath) ? chromePath : (File.Exists(edgePath) ? edgePath : null);
+                if (browserApp == null) browserApp = RegisteredBrowser("chrome.exe") ?? RegisteredBrowser("msedge.exe") ?? RegisteredBrowser("brave.exe");
+                if (browserApp == null && !HasDefaultBrowser())
+                {
+                    // Without this, Windows only shows "Select an app" and nothing explains why.
+                    MessageBox.Show("No web browser was found on this computer. OpenTranslator needs one to show its window.\n\nInstall Microsoft Edge or Google Chrome and open OpenTranslator again, or open this address in another browser:\n" + url,
+                        "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
 
                 if (browserApp != null)
                 {
