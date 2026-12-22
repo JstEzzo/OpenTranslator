@@ -81,7 +81,8 @@ async function run() {
   } catch (error) {
     // Only a missing Python or OCR model skips this part; any other error is a failure.
     if (error.stderr && !/ModuleNotFoundError|No module named/.test(String(error.stderr))) throw error;
-    console.log('imageFolderTranslation pass=1 fail=0 (sem Python/OCR: parte de imagem pulada)');
+    console.log('imageFolderTranslation: sem Python/OCR, parte de imagem pulada');
+    console.log('imageFolderTranslation pass=1 fail=0');
     return;
   }
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'opent-folder-'));
