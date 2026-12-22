@@ -14,4 +14,4 @@ Diagnostics explicitly report bitmap fonts, enabled custom plugins and image res
 
 Run `node tests/unit/pixelGameProject.test.js` for codec, extraction, application, stale-source refusal and rollback checks.
 
-For a local comparison against a supplied original project, run `node --max-old-space-size=6144 tools/audit_pixel_project.js GAME_FOLDER ORIGINAL_JSON OUTPUT_FOLDER`. Large projects require substantial memory. The report distinguishes structural problems from linguistic alerts; unchanged names and interjections are review candidates, not automatically missing translations.
+The former comparison script `audit_pixel_project.js` was removed; use `opentranslator.cmd verify` and `leftovers` instead.

@@ -14,6 +14,6 @@ Detection, format parsing, file application, runtime execution, visual display, 
 
 ## Preserved original
 
-The complete original report remains in [the pre-migration Git revision](https://github.com/JstEzzo/OpenTranslator/blob/c1a30f2e05fb37b7524945114b66a212e9ff984b/docs/reports/RPG_MAKER_MZ_COMPARISON.md). Its SHA-256 before this migration was `85dc34e70bdc2e971b375d396a0e7fe8e912cf49db66beb9d7f0369df4045c2b`. A verified local backup also preserves the original Markdown. The English summary does not re-run the historical experiment or silently endorse unsupported claims.
+The complete original report remains in [the pre-migration Git revision](https://github.com/JstEzzo/OpenTranslator/blob/c1a30f2e05fb37b7524945114b66a212e9ff984b/docs/reports/RPG_MAKER_MZ_COMPARISON.md). Its SHA-256 before this migration was `85dc34e70bdc2e971b375d396a0e7fe8e912cf49db66beb9d7f0369df4045c2b`. The English summary does not re-run the historical experiment or silently endorse unsupported claims.
 
 See [the current engine matrix](../engines/ENGINE_SUPPORT_MATRIX.md) and [the documentation index](../INDEX.md).

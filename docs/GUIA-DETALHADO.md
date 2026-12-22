@@ -1,10 +1,10 @@
 # Detailed project guide
 
-This guide describes the current source layout and its limits. It is not a certification of every engine, provider, or game. Read the generated catalogue for metadata and approximate symbols; automated reading is not a human semantic audit of every line.
+This guide describes the current source layout and its limits. It is not a certification of every engine, provider, or game. The generated catalogue is an outdated snapshot of 2026-11-01.
 
 ## Product model
 
-OpenTranslator is a Windows desktop application composed of a C# launcher, a local Node.js backend, a browser interface, engine adapters, and optional Python/native tools. The interface and launcher always start in English. Game source/target languages remain separate configuration values.
+OpenTranslator is a Windows desktop application composed of a C# launcher, a local Node.js backend, a browser interface, engine adapters, and optional Python/native tools. The interface opens in Portuguese when the browser language is Portuguese and in English otherwise; Settings can fix either one. The native launcher is in English. Game source/target languages remain separate configuration values.
 
 ## Startup
 
@@ -22,7 +22,7 @@ Default ports are 8080 for HTTP/RPC and 16005 for game integrations. Changing on
 | `src/core/` | Detection, orchestration, contracts, memory, jobs, backups |
 | `src/engines/` | Engine-specific readers, writers, and bridges |
 | `src/services/` | HTTP/RPC, cache, translation, and supporting services |
-| `src/providers/` | Translation and format-specific providers |
+| `src/translation/` | Translation providers, rotation and text processing |
 | `src/security/` | Session and transport controls |
 | `src/utils/` | Shared filesystem, process, executable, and runtime utilities |
 | `config/` | Product syntax rules and compatibility profiles |
@@ -46,7 +46,7 @@ Cached translations are not a general offline translation model. External provid
 
 ## Preview and dry-run limits
 
-`TranslationPipeline.dryRun()` calls the adapter's extractor and samples extracted texts. It does not run the main apply stage. Extraction can create staging files or invoke external tools. Its `filesModified: 0` field is not a filesystem-wide write audit. At this revision, that method also needs further work to propagate a failed extraction before returning success. Use isolated copies for testing.
+`TranslationPipeline.dryRun()` calls the adapter's extractor and samples extracted texts. It does not run the main apply stage. Extraction can create staging files or invoke external tools. Its `filesModified: 0` field is not a filesystem-wide write audit. A failed extraction or zero texts is reported as a failure. Use isolated copies for testing.
 
 ## Applying and restoring files
 
@@ -66,7 +66,7 @@ Mono, IL2CPP, Python 2/3, RGSS generations, Godot imports, ASAR variants, Wolf v
 
 The library supports adding a game path, ordering by title/recency, and optional path display. Reading settings include 14/16/18/20 px UI text, reduced animation, and accent color. These settings change the application interface, not every game's font.
 
-`translationEditorCore.js` provides a backend data model for querying, editing, history, validation, and export. It does not by itself prove that the current browser application has a virtualized 300,000-row editor or every shortcut described by older plans.
+"Review and correct lines" in the translation panel (`src/core/lineReview.js`) shows the original, the translation and the reason a line is pending, checks a correction and reapplies it with a backup. There is no bulk editor or undo history; the older `translationEditorCore.js` was removed.
 
 The compatibility view distinguishes known issues, available integration, and remaining work. Never replace partial support with a global PASS label without evidence for the specific game/version.
 
@@ -80,6 +80,6 @@ Source ZIPs are development downloads. Workflow artifacts are portable packages.
 
 `npm run verify` executes lint, success-contract checks, and registered test suites. Test file count, suite count, assertions, and real-game samples are different measurements. Earlier results are dated observations, not permanent counters.
 
-Generate the static inventory with `python tools/document_project.py`. It reads eligible text and hashes files without importing application modules. Local-state content is excluded from descriptions. Symbols/imports are approximate and may miss dynamic paths. Generated output belongs outside the source tree; public catalogues do not list private game state.
+The script that generated the static catalogue is no longer in the repository, so the catalogue cannot be refreshed.
 
 For a compatibility claim, record the commit, engine version, architecture, fixture, command, expected behavior, actual output, file hashes, restore result, and whether the translated game was observed. Detection, format parsing, file application, runtime execution, visual display, and gameplay are separate evidence levels.

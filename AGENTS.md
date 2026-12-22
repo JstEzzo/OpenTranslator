@@ -8,7 +8,7 @@ OpenTranslator is a Windows desktop application with a native C# launcher, a loc
 - Install a clean dependency tree with `npm ci`; this replaces `node_modules` and can build native dependencies.
 - Run the complete registered verification gate with `npm run verify`.
 - Run lint alone with `npm run lint` and the success-claim gate with `npm run audit:success`.
-- `npm test` runs several suites at once (about 2 min 30 s); `--serial` runs one by one with all the output.
+- `npm test` runs several suites at once (about 1 min 10 s); `--serial` runs one by one with all the output.
 - Run registered suites with `npm test`, `npm run test:unit` or `npm run test:security`.
 - Run one standalone suite with `node tests/unit/auditTranslationContracts.test.js`; substitute the required test path.
 - Read `tests/index.js` for supported group flags and suite registration; it does not automatically execute every test file on disk.

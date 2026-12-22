@@ -14,6 +14,6 @@ Detection, format parsing, file application, runtime execution, visual display, 
 
 ## Preserved original
 
-The complete original report remains in [the pre-migration Git revision](https://github.com/JstEzzo/OpenTranslator/blob/c1a30f2e05fb37b7524945114b66a212e9ff984b/docs/history/PHASE5C_REALITY_AUDIT.md). Its SHA-256 before this migration was `058dc92e184ae7fb71e486a35184bb49eb0559bfffc2d04fa200f84b0feb0168`. A verified local backup also preserves the original Markdown. The English summary does not re-run the historical experiment or silently endorse unsupported claims.
+The complete original report remains in [the pre-migration Git revision](https://github.com/JstEzzo/OpenTranslator/blob/c1a30f2e05fb37b7524945114b66a212e9ff984b/docs/history/PHASE5C_REALITY_AUDIT.md). Its SHA-256 before this migration was `058dc92e184ae7fb71e486a35184bb49eb0559bfffc2d04fa200f84b0feb0168`. The English summary does not re-run the historical experiment or silently endorse unsupported claims.
 
 See [the current engine matrix](../engines/ENGINE_SUPPORT_MATRIX.md) and [the documentation index](../INDEX.md).

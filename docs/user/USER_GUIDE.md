@@ -2,7 +2,7 @@
 
 ## Start the application
 
-Extract the entire Windows x64 portable ZIP and open `OpenTranslator.exe`. The interface and launcher use English on every startup, including with an older Portuguese application-language setting. This does not change the target language selected for game translation.
+Extract the entire Windows x64 portable ZIP and open `OpenTranslator.exe`. The interface opens in Portuguese when the browser language is Portuguese and in English otherwise; Settings can fix either one. The native launcher is in English. This does not change the target language selected for game translation.
 
 The launcher checks files, runtime dependencies, permissions, local ports, HTTP, frontend assets, and RPC. It opens the application once and normally moves its diagnostic panel to the Windows tray. Use **Exit OpenTranslator** from the launcher/tray for a clean shutdown.
 
@@ -18,7 +18,7 @@ An extraction preview skips the main application stage, but extractors can creat
 
 ## Reading and library settings
 
-Text size, reduced animations, accent color, title/recency sorting, and optional path display affect this application. They do not repair every game's fonts or layout. Application language is shown as English and is independent of source/target language selectors.
+Text size, reduced animations, accent color, title/recency sorting, and optional path display affect this application. They do not repair every game's fonts or layout. Application language can be English or Portuguese and is independent of source/target language selectors.
 
 ## Cheats and restoration
 

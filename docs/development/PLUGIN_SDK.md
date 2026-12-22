@@ -1,7 +1,5 @@
-# Plugin SDK and conformance
+# Adapter isolation limits
 
-`src/core/pluginSDK.js` checks required methods and provides `safeExecute(plugin, methodName, args, fallback)`.
+There is no plugin SDK. The former helper `src/core/pluginSDK.js` was removed; adapters follow the [engine adapter API](PLUGIN_API.md) and `src/core/baseEngineAdapter.js`.
 
-The current helper awaits the method inside try/catch. It handles thrown/rejected JavaScript calls and returns a fallback value. It does **not** implement a timeout, separate process, memory sandbox, native-crash containment, or protection from an infinite loop. It does not itself select the next translation provider.
-
-Interface conformance is structural; it does not prove correct extraction, safe writes, hook compatibility, or cleanup. Blocking/native integrations need explicit lifecycle and failure handling. Test shutdown and recovery rather than claiming the server and UI always remain available.
+Adapters run inside the server process: there is no memory sandbox, native-crash containment or protection from an infinite loop. Interface conformance is structural; it does not prove correct extraction, safe writes, hook compatibility, or cleanup. Blocking or native integrations need explicit timeouts, lifecycle and failure handling, with shutdown and recovery tests.

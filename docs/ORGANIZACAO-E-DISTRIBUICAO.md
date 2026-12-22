@@ -16,8 +16,10 @@ The portable builder is `tools/package_release.js`. Its default `standard` profi
 
 Every package has a manifest with hashes and optional-tool availability. Do not publish local state as required product data. Keep third-party notices and runtime resources needed by their actual consumers.
 
-## English documentation migration
+## English documentation migration (2026-11-01)
 
-The application interface, launcher, compatibility profiles, and current documentation were updated to English. Historical Portuguese reports have English status summaries and immutable links to their earlier Git revision. Their original texts are also preserved in a verified local backup. These summaries do not re-run historical experiments or endorse their old compatibility claims.
+Historical note: since then the interface has gained Portuguese and several newer guides were written in Portuguese.
+
+The application interface, launcher, compatibility profiles, and current documentation were updated to English. Historical Portuguese reports have English status summaries and immutable links to their earlier Git revision. These summaries do not re-run historical experiments or endorse their old compatibility claims.
 
 Old Portuguese filenames remain valid documentation links. Their names do not determine the interface language. Generated documentation now uses English descriptions and explicitly labels location-based inferences.

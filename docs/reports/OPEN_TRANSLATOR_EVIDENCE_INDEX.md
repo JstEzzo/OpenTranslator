@@ -14,6 +14,6 @@ Detection, format parsing, file application, runtime execution, visual display, 
 
 ## Preserved original
 
-The complete original report remains in [the pre-migration Git revision](https://github.com/JstEzzo/OpenTranslator/blob/c1a30f2e05fb37b7524945114b66a212e9ff984b/docs/reports/OPEN_TRANSLATOR_EVIDENCE_INDEX.md). Its SHA-256 before this migration was `0cb8b6c49971b4fd4f228bb7c646dc0108f457ad37e8788d8a69af52cfd4f436`. A verified local backup also preserves the original Markdown. The English summary does not re-run the historical experiment or silently endorse unsupported claims.
+The complete original report remains in [the pre-migration Git revision](https://github.com/JstEzzo/OpenTranslator/blob/c1a30f2e05fb37b7524945114b66a212e9ff984b/docs/reports/OPEN_TRANSLATOR_EVIDENCE_INDEX.md). Its SHA-256 before this migration was `0cb8b6c49971b4fd4f228bb7c646dc0108f457ad37e8788d8a69af52cfd4f436`. The English summary does not re-run the historical experiment or silently endorse unsupported claims.
 
 See [the current engine matrix](../engines/ENGINE_SUPPORT_MATRIX.md) and [the documentation index](../INDEX.md).

@@ -64,15 +64,15 @@ Branch `audit/full-review`, iniciada em 2026-12-05. Este arquivo é gerado por `
 |---|---|---|
 | binario | registrado (grupo) | 7 |
 | binario-terceiro | registrado (grupo) | 51 |
-| documentacao | pendente | 58 |
+| documentacao | pendente | 62 |
 | documentacao | revisado | 13 |
 | gerado | registrado (grupo) | 116 |
 | proprio | em análise | 7 |
-| proprio | pendente | 279 |
-| proprio | revisado | 44 |
+| proprio | pendente | 213 |
+| proprio | revisado | 43 |
 | proprio | trecho corrigido | 10 |
-| terceiro | registrado (grupo) | 908 |
-| teste | pendente | 220 |
+| terceiro | registrado (grupo) | 859 |
+| teste | pendente | 273 |
 | teste | revisado | 5 |
 
 ## Índice por caminho
@@ -133,7 +133,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `config/restore_config.json` | proprio | pendente |  |  |
 | `config/syntax_rules.json` | proprio | pendente |  |  |
 
-### docs (12)
+### docs (15)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
@@ -149,6 +149,9 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `docs/PROJECT_STRUCTURE.md` | documentacao | pendente |  |  |
 | `docs/REFERENCIA-RPC.md` | documentacao | pendente |  |  |
 | `docs/RELATORIO_FINAL.md` | documentacao | pendente |  |  |
+| `docs/analise-mtool.md` | documentacao | pendente |  |  |
+| `docs/ideias-traducao-rapida.md` | documentacao | pendente |  |  |
+| `docs/pesquisa-tradutores-online.md` | documentacao | pendente |  |  |
 
 ### docs/architecture (7)
 
@@ -200,7 +203,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `docs/development/PLUGIN_SDK.md` | documentacao | pendente |  |  |
 | `docs/development/RECOVERY.md` | documentacao | pendente |  |  |
 
-### docs/engines (17)
+### docs/engines (18)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
@@ -209,6 +212,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `docs/engines/ENGINE_PROVIDER_MATRIX.md` | documentacao | pendente |  |  |
 | `docs/engines/ENGINE_SUPPORT_MATRIX.md` | documentacao | pendente |  |  |
 | `docs/engines/GODOT_SUPPORT_MATRIX.json` | documentacao | pendente |  |  |
+| `docs/engines/GODOT_VERSOES.md` | documentacao | pendente |  |  |
 | `docs/engines/OPENTRANSLATOR_AUTOMATION_AUDIT.md` | documentacao | pendente |  |  |
 | `docs/engines/OPENTRANSLATOR_CLI.md` | documentacao | pendente |  |  |
 | `docs/engines/OPENTRANSLATOR_COVERAGE_EXCLUSIONS.md` | documentacao | pendente |  |  |
@@ -274,7 +278,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `loaders/loaderDLL/ver` | binario-terceiro | registrado (grupo) |  |  |
 | `loaders/loaderDLL/wm` | binario-terceiro | registrado (grupo) |  |  |
 
-### resources (11)
+### resources (12)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
@@ -283,11 +287,12 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `resources/UberWolfCli.exe` | terceiro | registrado (grupo) |  |  |
 | `resources/captureGameWindow.ps1` | proprio | pendente |  |  |
 | `resources/rpgMakerObservationProbe.js` | proprio | pendente |  |  |
-| `resources/sidecar-manifest.json` | proprio | pendente |  |  |
 | `resources/stop-owned-process.ps1` | proprio | pendente |  |  |
+| `resources/visual_check.py` | proprio | pendente |  |  |
 | `resources/visual_geometry.py` | proprio | pendente |  |  |
 | `resources/visual_localization.py` | proprio | pendente |  |  |
 | `resources/visual_ocr.py` | proprio | pendente |  |  |
+| `resources/visual_pages.py` | proprio | pendente |  |  |
 | `resources/visual_title_card.py` | proprio | pendente |  |  |
 
 ### resources/bakin (2)
@@ -296,24 +301,6 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 |---|---|---|---|---|
 | `resources/bakin/bakin-strings.exe` | terceiro | registrado (grupo) |  |  |
 | `resources/bakin/bakin-strings.exe.config` | terceiro | registrado (grupo) |  |  |
-
-### resources/cheats (13)
-
-| Arquivo | Categoria | Estado | Ficha | Nota |
-|---|---|---|---|---|
-| `resources/cheats/rpgmaker/_footer.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/_header.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.addGold.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.giveAllItems.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.godmode.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.instantWin.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.maxHpMp.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.maxParams.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.noEncounters.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.oneHitKill.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.switches.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.variables.js` | proprio | pendente |  |  |
-| `resources/cheats/rpgmaker/rm.walkThroughWalls.js` | proprio | pendente |  |  |
 
 ### resources/evb (11)
 
@@ -625,27 +612,23 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `resources/rpgmaker/marshal_bridge.py` | proprio | pendente |  |  |
 | `resources/rpgmaker/ruby_marshal_codec.py` | proprio | pendente |  |  |
 
-### resources/srpgstudio (2)
-
-| Arquivo | Categoria | Estado | Ficha | Nota |
-|---|---|---|---|---|
-| `resources/srpgstudio/LICENSE` | terceiro | registrado (grupo) |  |  |
-| `resources/srpgstudio/srpg-unpacker.exe` | terceiro | registrado (grupo) |  |  |
-
-### resources/templates (3)
+### resources/templates (5)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
 | `resources/templates/000_anti_crash.rpy` | proprio | pendente |  |  |
-| `resources/templates/CheatOverlayTemplate.js` | proprio | pendente |  |  |
+| `resources/templates/OpenTranslatorCheats.js` | proprio | pendente |  |  |
+| `resources/templates/OpenTranslatorRuntime.js` | proprio | pendente |  |  |
+| `resources/templates/OpenTranslatorSmoke.js` | proprio | pendente |  |  |
 | `resources/templates/OpenTranslatorTextWrap.js` | proprio | pendente |  |  |
 
-### resources/unity (561)
+### resources/unity (562)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
 | `resources/unity/Mono.Cecil.Rocks.dll` | terceiro | registrado (grupo) |  |  |
 | `resources/unity/Mono.Cecil.dll` | terceiro | registrado (grupo) |  |  |
+| `resources/unity/OpenTranslatorSpeed.cs` | proprio | pendente |  |  |
 | `resources/unity/native_localization_worker.py` | proprio | pendente |  |  |
 | `resources/unity/site-packages/PIL/AvifImagePlugin.py` | terceiro | registrado (grupo) |  |  |
 | `resources/unity/site-packages/PIL/BdfFontFile.py` | terceiro | registrado (grupo) |  |  |
@@ -1213,30 +1196,28 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `resources/unreal/oo2core_9_win64.dll` | terceiro | registrado (grupo) |  |  |
 | `resources/unreal/retoc.exe` | terceiro | registrado (grupo) |  |  |
 
-### src/cli (2)
+### src/cli (4)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
+| `src/cli/afterTranslate.js` | proprio | pendente |  |  |
+| `src/cli/appClient.js` | proprio | pendente |  |  |
 | `src/cli/inspection.js` | proprio | revisado | [ficha](docs/auditoria/01-entrada-cli.md) |  |
 | `src/cli/main.js` | proprio | revisado | [ficha](docs/auditoria/01-entrada-cli.md) |  |
 
-### src/core (115)
+### src/core (77)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
 | `src/core/adaptiveConcurrency.js` | proprio | pendente |  |  |
 | `src/core/applyContract.js` | proprio | revisado | [ficha](docs/auditoria/03-nucleo-qualidade.md) |  |
-| `src/core/applyGate.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
 | `src/core/applyTransaction.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
 | `src/core/applyVerifier.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
 | `src/core/backupManager.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
 | `src/core/baseEngineAdapter.js` | proprio | revisado | [ficha](docs/auditoria/04-deteccao-registro-cache.md) |  |
 | `src/core/batchOptimizer.js` | proprio | pendente |  |  |
-| `src/core/cachePolicy.js` | proprio | pendente |  |  |
 | `src/core/capabilityEvidenceAggregator.js` | proprio | pendente |  |  |
-| `src/core/claimAudit.js` | proprio | pendente |  |  |
 | `src/core/codeProtector.js` | proprio | revisado | [ficha](docs/auditoria/03-nucleo-qualidade.md) |  |
-| `src/core/contentLayerManager.js` | proprio | pendente |  |  |
 | `src/core/coverageGuarantor.js` | proprio | revisado | [ficha](docs/auditoria/03-nucleo-qualidade.md) |  |
 | `src/core/diagnosticBundle.js` | proprio | pendente |  |  |
 | `src/core/displayTextClassifier.js` | proprio | pendente |  |  |
@@ -1245,60 +1226,43 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/core/engineRegistry.js` | proprio | revisado | [ficha](docs/auditoria/04-deteccao-registro-cache.md) |  |
 | `src/core/engineRoutingGuard.js` | proprio | pendente |  |  |
 | `src/core/engineRuntimeTriad.js` | proprio | pendente |  |  |
-| `src/core/evidenceModel.js` | proprio | pendente |  |  |
 | `src/core/executableInfo.js` | proprio | pendente |  |  |
-| `src/core/fastTextPipeline.js` | proprio | pendente |  |  |
-| `src/core/fontCompatibilityEngine.js` | proprio | pendente |  |  |
-| `src/core/formatAdapterRegistry.js` | proprio | pendente |  |  |
-| `src/core/formatAwareOutput.js` | proprio | pendente |  |  |
 | `src/core/gameEngine.js` | proprio | pendente |  |  |
 | `src/core/gameMutationLock.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
 | `src/core/gameObservation.js` | proprio | pendente |  |  |
-| `src/core/gameRules.js` | proprio | pendente |  |  |
 | `src/core/gameService.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
 | `src/core/globalCircuitBreaker.js` | proprio | revisado | [ficha](docs/auditoria/04-deteccao-registro-cache.md) |  |
-| `src/core/glossaryEngine.js` | proprio | pendente |  |  |
-| `src/core/healthMonitor.js` | proprio | pendente |  |  |
 | `src/core/hierarchicalGlossary.js` | proprio | pendente |  |  |
-| `src/core/imageTextLayer.js` | proprio | pendente |  |  |
+| `src/core/imageFolderTranslation.js` | proprio | pendente |  |  |
 | `src/core/imageTranslationService.js` | proprio | pendente |  |  |
 | `src/core/jobPersistence.js` | proprio | pendente |  |  |
 | `src/core/jobSystem.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
-| `src/core/layoutAnalyzer.js` | proprio | pendente |  |  |
+| `src/core/leftovers.js` | proprio | pendente |  |  |
 | `src/core/legacyGameRestore.js` | proprio | pendente |  |  |
-| `src/core/libraryDiscovery.js` | proprio | pendente |  |  |
-| `src/core/localDictionaryProvider.js` | proprio | pendente |  |  |
+| `src/core/lineReview.js` | proprio | pendente |  |  |
 | `src/core/logDeduplicator.js` | proprio | pendente |  |  |
-| `src/core/multiLevelCache.js` | proprio | pendente |  |  |
 | `src/core/nonGameDocuments.js` | proprio | pendente |  |  |
-| `src/core/outputProvider.js` | proprio | pendente |  |  |
+| `src/core/numberTemplate.js` | proprio | pendente |  |  |
 | `src/core/ownedProcess.js` | proprio | pendente |  |  |
 | `src/core/ownedProcessRegistry.js` | proprio | trecho corrigido | [ficha](docs/auditoria/achados.md) | leitura do início do processo usada pela trava e pelo teste de processos (A-03, A-29) |
 | `src/core/partialApply.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
-| `src/core/patchInstaller.js` | proprio | pendente |  |  |
-| `src/core/performanceMonitor.js` | proprio | pendente |  |  |
-| `src/core/performanceProfiler.js` | proprio | pendente |  |  |
 | `src/core/placeholderIntegrityValidator.js` | proprio | pendente |  |  |
 | `src/core/pluginSafePatcher.js` | proprio | pendente |  |  |
-| `src/core/pluginSdk.js` | proprio | pendente |  |  |
-| `src/core/priorityQueue.js` | proprio | pendente |  |  |
 | `src/core/providerErrorClassifier.js` | proprio | revisado | [ficha](docs/auditoria/04-deteccao-registro-cache.md) | A-20 |
 | `src/core/providerGateway.js` | proprio | revisado | [ficha](docs/auditoria/04-deteccao-registro-cache.md) |  |
 | `src/core/providerHttp.js` | proprio | revisado | [ficha](docs/auditoria/04-deteccao-registro-cache.md) | A-19 corrigido |
 | `src/core/providerProfiles.js` | proprio | pendente |  |  |
 | `src/core/providerRateLimiter.js` | proprio | pendente |  |  |
 | `src/core/qaEngine.js` | proprio | revisado | [ficha](docs/auditoria/03-nucleo-qualidade.md) |  |
-| `src/core/queueStarvationManager.js` | proprio | pendente |  |  |
-| `src/core/realGameWorkflow.js` | proprio | pendente |  |  |
 | `src/core/realProviderBenchmark.js` | proprio | pendente |  |  |
-| `src/core/realTranslationWorkflow.js` | proprio | pendente |  |  |
 | `src/core/runtimeLogCollector.js` | proprio | pendente |  |  |
+| `src/core/runtimePlugins.js` | proprio | pendente |  |  |
 | `src/core/runtimeProbe.js` | proprio | pendente |  |  |
 | `src/core/runtimeSessionManager.js` | proprio | pendente |  |  |
 | `src/core/runtimeTextManager.js` | proprio | pendente |  |  |
 | `src/core/runtimeWatchdog.js` | proprio | pendente |  |  |
+| `src/core/saveBackup.js` | proprio | pendente |  |  |
 | `src/core/screenCapture.js` | proprio | pendente |  |  |
-| `src/core/screenDiff.js` | proprio | pendente |  |  |
 | `src/core/scriptDetector.js` | proprio | pendente |  |  |
 | `src/core/selfTest.js` | proprio | pendente |  |  |
 | `src/core/shutdownCoordinator.js` | proprio | pendente |  |  |
@@ -1307,63 +1271,35 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/core/strategyPlanner.js` | proprio | pendente |  |  |
 | `src/core/structuredJsonTranslation.js` | proprio | pendente |  |  |
 | `src/core/structuredLogger.js` | proprio | pendente |  |  |
-| `src/core/subtitleSystem.js` | proprio | pendente |  |  |
 | `src/core/syntheticBenchmark.js` | proprio | pendente |  |  |
-| `src/core/textCaptureQuality.js` | proprio | pendente |  |  |
 | `src/core/textChunker.js` | proprio | trecho corrigido | [ficha](docs/auditoria/achados.md) | gramática única de marcador (A-27) |
 | `src/core/textClassifier.js` | proprio | pendente |  |  |
-| `src/core/textObjectIdentity.js` | proprio | pendente |  |  |
-| `src/core/textProvenance2.js` | proprio | pendente |  |  |
-| `src/core/textStabilizer.js` | proprio | pendente |  |  |
 | `src/core/transactionJournal.js` | proprio | trecho corrigido | [ficha](docs/auditoria/achados.md) | journal grava a pasta da cópia pré-gravação (A-30) |
 | `src/core/translationAccounting.js` | proprio | revisado | [ficha](docs/auditoria/03-nucleo-qualidade.md) |  |
 | `src/core/translationCertificate.js` | proprio | revisado | [ficha](docs/auditoria/03-nucleo-qualidade.md) |  |
-| `src/core/translationContext.js` | proprio | pendente |  |  |
-| `src/core/translationEditorCore.js` | proprio | pendente |  |  |
-| `src/core/translationLayoutValidator.js` | proprio | pendente |  |  |
 | `src/core/translationMemory.js` | proprio | revisado | [ficha](docs/auditoria/04-deteccao-registro-cache.md) |  |
-| `src/core/translationMemory3.js` | proprio | pendente |  |  |
-| `src/core/translationPatchFormat.js` | proprio | pendente |  |  |
-| `src/core/translationPatchSchema.js` | proprio | pendente |  |  |
 | `src/core/translationPipeline.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
-| `src/core/translationProvider.js` | proprio | pendente |  |  |
 | `src/core/translationQuality.js` | proprio | revisado | [ficha](docs/auditoria/03-nucleo-qualidade.md) |  |
 | `src/core/translationQueue.js` | proprio | pendente |  |  |
-| `src/core/translationResult.js` | proprio | pendente |  |  |
-| `src/core/translationRouter.js` | proprio | pendente |  |  |
 | `src/core/translationRuntimeRouter.js` | proprio | pendente |  |  |
-| `src/core/translationSession.js` | proprio | pendente |  |  |
-| `src/core/translationStateMachine.js` | proprio | pendente |  |  |
-| `src/core/translationUnit.js` | proprio | pendente |  |  |
 | `src/core/universalTokenEngine.js` | proprio | pendente |  |  |
 | `src/core/untranslatedDetector.js` | proprio | pendente |  |  |
-| `src/core/visibleTextVerifier.js` | proprio | pendente |  |  |
+| `src/core/verificationReceipt.js` | proprio | pendente |  |  |
 | `src/core/visualQAEngine.js` | proprio | pendente |  |  |
 
-### src/diagnostics (7)
+### src/diagnostics (1)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
-| `src/diagnostics/errorAnalyzer.js` | proprio | pendente |  |  |
 | `src/diagnostics/errorRegistry.json` | proprio | pendente |  |  |
-| `src/diagnostics/executableAnalyzer.js` | proprio | pendente |  |  |
-| `src/diagnostics/logIntelligence.js` | proprio | pendente |  |  |
-| `src/diagnostics/logParsers.js` | proprio | pendente |  |  |
-| `src/diagnostics/processInspector.js` | proprio | pendente |  |  |
-| `src/diagnostics/universalGameIntelligence.js` | proprio | pendente |  |  |
 
-### src/discovery (6)
+### src/discovery (1)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
-| `src/discovery/discoveryExperimentEngine.js` | proprio | pendente |  |  |
-| `src/discovery/gameCompatibilityPassport.js` | proprio | pendente |  |  |
 | `src/discovery/renpyAppDataResolver.js` | proprio | pendente |  |  |
-| `src/discovery/textProvenanceGraph.js` | proprio | pendente |  |  |
-| `src/discovery/universalDiscoveryEngine.js` | proprio | pendente |  |  |
-| `src/discovery/unknownGameTriage.js` | proprio | pendente |  |  |
 
-### src/engines (75)
+### src/engines (78)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
@@ -1379,56 +1315,62 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/engines/electron/asarRepacker.js` | proprio | pendente |  |  |
 | `src/engines/electron/asarUtil.js` | proprio | pendente |  |  |
 | `src/engines/electron/electronAdapter.js` | proprio | em análise | [ficha](docs/auditoria/achados.md) | apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente |
-| `src/engines/electron/electronArchiveProvider.js` | proprio | pendente |  |  |
-| `src/engines/electron/electronBridge.js` | proprio | pendente |  |  |
-| `src/engines/electron/electronDOMProvider.js` | proprio | pendente |  |  |
-| `src/engines/electron/electronRuntimeBridge.js` | proprio | pendente |  |  |
+| `src/engines/electron/webBundleStrings.js` | proprio | pendente |  |  |
 | `src/engines/gamemaker/gameMakerAdapter.js` | proprio | em análise | [ficha](docs/auditoria/achados.md) | apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente |
 | `src/engines/gdevelop/gdevelopAdapter.js` | proprio | pendente |  |  |
 | `src/engines/generic/genericAdapter.js` | proprio | em análise | [ficha](docs/auditoria/achados.md) | apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente |
-| `src/engines/generic/universalScanner.js` | proprio | pendente |  |  |
+| `src/engines/godot/dialogicLine.js` | proprio | pendente |  |  |
 | `src/engines/godot/embeddedPck.js` | proprio | pendente |  |  |
 | `src/engines/godot/godotAdapter.js` | proprio | pendente |  |  |
-| `src/engines/godot/godotControlTextProvider.js` | proprio | pendente |  |  |
+| `src/engines/godot/godotInflate.js` | proprio | pendente |  |  |
 | `src/engines/godot/godotLocalizationProvider.js` | proprio | pendente |  |  |
+| `src/engines/godot/godotRuntimeLayer.js` | proprio | pendente |  |  |
+| `src/engines/godot/godotScriptStrings.js` | proprio | pendente |  |  |
 | `src/engines/godot/godot_binary_scene.py` | proprio | pendente |  |  |
 | `src/engines/godot/godot_bridge.py` | proprio | pendente |  |  |
+| `src/engines/godot/godot_dialogue_json.py` | proprio | pendente |  |  |
 | `src/engines/godot/godot_pck_parser.py` | proprio | pendente |  |  |
+| `src/engines/godot/godot_text_scene.py` | proprio | pendente |  |  |
+| `src/engines/godot/godot_translation.py` | proprio | pendente |  |  |
+| `src/engines/godot/installCheats.js` | proprio | pendente |  |  |
+| `src/engines/godot/runtime/ot_cheats.gd` | proprio | pendente |  |  |
+| `src/engines/godot/runtime/ot_runtime.gd` | proprio | pendente |  |  |
+| `src/engines/godot/runtime/ot_runtime2.gd` | proprio | pendente |  |  |
+| `src/engines/godot/runtime/ot_runtime3.gd` | proprio | pendente |  |  |
 | `src/engines/renpy/adapter/renpyAdapter.js` | proprio | pendente |  |  |
+| `src/engines/renpy/engineCheck.js` | proprio | pendente |  |  |
 | `src/engines/renpy/extractor/renpyExtractor.js` | proprio | pendente |  |  |
 | `src/engines/renpy/injector/renpyInjector.js` | proprio | pendente |  |  |
 | `src/engines/renpy/renpyAdapter.js` | proprio | pendente |  |  |
 | `src/engines/renpy/renpyCommon.js` | proprio | pendente |  |  |
-| `src/engines/renpy/renpyParser.js` | proprio | pendente |  |  |
-| `src/engines/renpy/renpyProductionProvider.js` | proprio | pendente |  |  |
-| `src/engines/renpy/renpyRuntimeBridge.js` | proprio | pendente |  |  |
-| `src/engines/renpy/renpyV7Handler.js` | proprio | pendente |  |  |
-| `src/engines/renpy/renpyV8Handler.js` | proprio | pendente |  |  |
-| `src/engines/renpy/renpyWorkflow.js` | proprio | pendente |  |  |
 | `src/engines/renpy/runtime/renpyRuntime.js` | proprio | pendente |  |  |
 | `src/engines/renpy/translator/renpyTranslator.js` | proprio | pendente |  |  |
 | `src/engines/renpy/validator/renpyValidator.js` | proprio | pendente |  |  |
 | `src/engines/rollbackResult.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
+| `src/engines/rpgmaker/gameKeys.js` | proprio | pendente |  |  |
+| `src/engines/rpgmaker/installCheats.js` | proprio | pendente |  |  |
 | `src/engines/rpgmaker/installTextWrap.js` | proprio | pendente |  |  |
+| `src/engines/rpgmaker/languageFiles.js` | proprio | pendente |  |  |
 | `src/engines/rpgmaker/nativeTextData.js` | proprio | trecho corrigido | [ficha](docs/auditoria/achados.md) | temporário removido em falha (A-24) |
+| `src/engines/rpgmaker/pageTitle.js` | proprio | pendente |  |  |
+| `src/engines/rpgmaker/pluginAnnotations.js` | proprio | pendente |  |  |
+| `src/engines/rpgmaker/pluginScriptText.js` | proprio | pendente |  |  |
 | `src/engines/rpgmaker/pluginTextData.js` | proprio | trecho corrigido | [ficha](docs/auditoria/achados.md) | temporário removido em falha (A-24) |
 | `src/engines/rpgmaker/rgss3a_bridge.py` | proprio | pendente |  |  |
 | `src/engines/rpgmaker/rgssAdapter.js` | proprio | pendente |  |  |
 | `src/engines/rpgmaker/rpgMakerAdapter.js` | proprio | pendente |  |  |
-| `src/engines/rpgmaker/rpgMakerMvMzHandler.js` | proprio | pendente |  |  |
 | `src/engines/rpgmaker/rpgMakerPluginsFile.js` | proprio | pendente |  |  |
 | `src/engines/rpgmaker/rpgMakerRubyHandler.js` | proprio | pendente |  |  |
-| `src/engines/rpgmaker/rpgMakerRuntimeBridge.js` | proprio | pendente |  |  |
+| `src/engines/rpgmaker/runtimeLayer.js` | proprio | pendente |  |  |
+| `src/engines/rpgmaker/smokeTest.js` | proprio | pendente |  |  |
 | `src/engines/unity/ManagedTextFlow.cs` | proprio | pendente |  |  |
 | `src/engines/unity/cecil_bridge.ps1` | proprio | pendente |  |  |
+| `src/engines/unity/installSpeed.js` | proprio | pendente |  |  |
+| `src/engines/unity/speed_patch.ps1` | proprio | pendente |  |  |
 | `src/engines/unity/test_asset_extract.py` | proprio | pendente |  |  |
 | `src/engines/unity/unityAdapter.js` | proprio | pendente |  |  |
-| `src/engines/unity/unityFrameworkMatrix.js` | proprio | pendente |  |  |
-| `src/engines/unity/unityLocalizationPackageProvider.js` | proprio | pendente |  |  |
-| `src/engines/unity/unityRuntimeCapabilityProbe.js` | proprio | pendente |  |  |
-| `src/engines/unity/unityTextMeshProProvider.js` | proprio | pendente |  |  |
-| `src/engines/unity/unityUGUIProvider.js` | proprio | pendente |  |  |
 | `src/engines/unity/unity_asset_bridge.py` | proprio | pendente |  |  |
+| `src/engines/unity/unity_bundle_text.py` | proprio | pendente |  |  |
 | `src/engines/unity/unity_i2.py` | proprio | pendente |  |  |
 | `src/engines/unity/unity_inspector.py` | proprio | pendente |  |  |
 | `src/engines/unity/unity_text_asset.py` | proprio | pendente |  |  |
@@ -1437,9 +1379,6 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/engines/unreal/unrealAdapter.js` | proprio | em análise | [ficha](docs/auditoria/achados.md) | apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente |
 | `src/engines/unreal/unrealHandler.js` | proprio | pendente |  |  |
 | `src/engines/unreal/unrealLocResProvider.js` | proprio | pendente |  |  |
-| `src/engines/unreal/unrealLocalizationProvider.js` | proprio | pendente |  |  |
-| `src/engines/unreal/unrealLocalizationWorkflow.js` | proprio | pendente |  |  |
-| `src/engines/unreal/unrealStringTableProvider.js` | proprio | pendente |  |  |
 | `src/engines/wolf/wolfAdapter.js` | proprio | pendente |  |  |
 | `src/engines/wolf/wolf_data_bridge.py` | proprio | pendente |  |  |
 
@@ -1464,29 +1403,6 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/mediaExtractor/extract_unity_helper.py` | proprio | pendente |  |  |
 | `src/mediaExtractor/index.js` | proprio | pendente |  |  |
 
-### src/ocr (1)
-
-| Arquivo | Categoria | Estado | Ficha | Nota |
-|---|---|---|---|---|
-| `src/ocr/ocrProvider.js` | proprio | pendente |  |  |
-
-### src/providers (1)
-
-| Arquivo | Categoria | Estado | Ficha | Nota |
-|---|---|---|---|---|
-| `src/providers/translationProviderRegistry.js` | proprio | pendente |  |  |
-
-### src/runtime (6)
-
-| Arquivo | Categoria | Estado | Ficha | Nota |
-|---|---|---|---|---|
-| `src/runtime/hookProvider.js` | proprio | pendente |  |  |
-| `src/runtime/providers/runtimeProviders.js` | proprio | pendente |  |  |
-| `src/runtime/runtimeEventBus.js` | proprio | pendente |  |  |
-| `src/runtime/textFrameworkProvider.js` | proprio | pendente |  |  |
-| `src/runtime/universalOverlay.js` | proprio | pendente |  |  |
-| `src/runtime/universalRuntimeHost.js` | proprio | pendente |  |  |
-
 ### src/security (2)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
@@ -1494,15 +1410,17 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/security/sessionGuard.js` | proprio | pendente |  |  |
 | `src/security/staticAssetPolicy.js` | proprio | pendente |  |  |
 
-### src/services (5)
+### src/services (7)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
 | `src/services/cache.js` | proprio | revisado | [ficha](docs/auditoria/04-deteccao-registro-cache.md) |  |
+| `src/services/cheatPanel.js` | proprio | pendente |  |  |
 | `src/services/cheatServer.js` | proprio | pendente |  |  |
 | `src/services/httpServer.js` | proprio | revisado | [ficha](docs/auditoria/07-servicos.md) |  |
 | `src/services/rpcHandlers.js` | proprio | revisado | [ficha](docs/auditoria/08-rpc.md) | 70 handlers mapeados; escritas, remoções e processos lidos no contexto (A-15, A-22, A-23) |
 | `src/services/rpcResponse.js` | proprio | pendente |  |  |
+| `src/services/updateCheck.js` | proprio | pendente |  |  |
 
 ### src/signatures (6)
 
@@ -1515,22 +1433,26 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/signatures/textSystems/signatures.json` | proprio | pendente |  |  |
 | `src/signatures/uiFrameworks/signatures.json` | proprio | pendente |  |  |
 
-### src/translation (10)
+### src/translation (14)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
 | `src/translation/extraction/buildUniverse.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
 | `src/translation/extraction/reviewExtraction.js` | proprio | revisado | [ficha](docs/auditoria/02-nucleo-fluxo.md) |  |
+| `src/translation/fixRules.js` | proprio | pendente |  |  |
 | `src/translation/glossaryTerms.js` | proprio | revisado | [ficha](docs/auditoria/achados.md) | novo: regras do glossário (A-18) |
 | `src/translation/googleAdaptiveBatch.js` | proprio | revisado | [ficha](docs/auditoria/05-traducao-lotes.md) |  |
 | `src/translation/googleBatchPlanner.js` | proprio | revisado | [ficha](docs/auditoria/05-traducao-lotes.md) |  |
+| `src/translation/nameBoxNames.js` | proprio | pendente |  |  |
+| `src/translation/nameGlossary.js` | proprio | pendente |  |  |
 | `src/translation/offlineDisabled.js` | proprio | revisado | [ficha](docs/auditoria/01-entrada-cli.md) |  |
 | `src/translation/papagoBatchPlan.js` | proprio | revisado | [ficha](docs/auditoria/05-traducao-lotes.md) |  |
 | `src/translation/protectedTextRetry.js` | proprio | revisado | [ficha](docs/auditoria/05-traducao-lotes.md) |  |
 | `src/translation/providerRotation.js` | proprio | revisado | [ficha](docs/auditoria/05-traducao-lotes.md) |  |
 | `src/translation/translator.js` | proprio | revisado | [ficha](docs/auditoria/06-tradutor.md) | A-11, A-12, A-18 |
+| `src/translation/uiTerms.js` | proprio | pendente |  |  |
 
-### src/utils (6)
+### src/utils (5)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
@@ -1538,18 +1460,17 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/utils/loggerManager.js` | proprio | pendente |  |  |
 | `src/utils/pythonResolver.js` | proprio | pendente |  |  |
 | `src/utils/replaceFile.js` | proprio | revisado | [ficha](docs/auditoria/achados.md) | novo: gravação temporária + rename (A-24) |
-| `src/utils/resourceResolver.js` | proprio | pendente |  |  |
 | `src/utils/utils.js` | proprio | pendente |  |  |
 
-### tests (25)
+### tests (24)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
 | `tests/check_damage.js` | teste | pendente |  |  |
 | `tests/check_e07.js` | teste | pendente |  |  |
+| `tests/fastClock.js` | teste | pendente |  |  |
 | `tests/index.js` | teste | revisado |  | registro de suítes; 31 arquivos de teste existem fora do runner (A-17) |
 | `tests/mv_full_regression.test.js` | teste | pendente |  |  |
-| `tests/real_ui_certification_runner.js` | teste | pendente |  |  |
 | `tests/renpy_variable_healing.test.js` | teste | pendente |  |  |
 | `tests/run-lab-tests.js` | teste | pendente |  |  |
 | `tests/stateBootstrap.js` | teste | pendente |  |  |
@@ -1557,7 +1478,6 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/test_core_detector.js` | teste | pendente |  |  |
 | `tests/test_coverage_guarantor_and_cache_integrity.test.js` | teste | pendente |  |  |
 | `tests/test_engine_detection.js` | teste | pendente |  |  |
-| `tests/test_game_compatibility.js` | teste | pendente |  |  |
 | `tests/test_kimochi_decrypt.js` | teste | pendente |  |  |
 | `tests/test_multi_game_pipeline.js` | teste | pendente |  |  |
 | `tests/test_one_game_gameplay.js` | teste | pendente |  |  |
@@ -1571,10 +1491,11 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/validate_real_ui_certification.js` | teste | pendente |  |  |
 | `tests/validate_renpy_certification.js` | teste | pendente |  |  |
 
-### tests/fixtures (1)
+### tests/fixtures (2)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
+| `tests/fixtures/godot/versions.json` | teste | pendente |  |  |
 | `tests/fixtures/runtime-fixture/fixture.js` | teste | pendente |  |  |
 
 ### tests/integration (1)
@@ -1598,7 +1519,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/manual/visualOrientationUi.py` | teste | pendente |  |  |
 | `tests/manual/visualRpgUi.py` | teste | pendente |  |  |
 
-### tests/regression (62)
+### tests/regression (47)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
@@ -1616,7 +1537,6 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/regression/generalization.test.js` | teste | pendente |  |  |
 | `tests/regression/godot_real_pipeline.test.js` | teste | pendente |  |  |
 | `tests/regression/job_persistence_117k_realistic.test.js` | teste | pendente |  |  |
-| `tests/regression/lab_phase3_real_apply.js` | teste | pendente |  |  |
 | `tests/regression/log_deduplication.test.js` | teste | pendente |  |  |
 | `tests/regression/multi_engine_isolation.test.js` | teste | pendente |  |  |
 | `tests/regression/placeholder_preservation.test.js` | teste | pendente |  |  |
@@ -1638,20 +1558,6 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/regression/real_game_launch_smoke.test.js` | teste | pendente |  |  |
 | `tests/regression/rgss_real_pipeline.test.js` | teste | pendente |  |  |
 | `tests/regression/run-all-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase2-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase3-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase4a-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase5-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase5b-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase5c-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase6-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase7-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase8a-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase8b-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-phase9-tests.js` | teste | pendente |  |  |
-| `tests/regression/run-product-runtime-test.js` | teste | pendente |  |  |
-| `tests/regression/run-real-staged-game-test.js` | teste | pendente |  |  |
-| `tests/regression/run_master_regression.js` | teste | pendente |  |  |
 | `tests/regression/testPaths.js` | teste | pendente |  |  |
 | `tests/regression/test_translation_qa_launch_bug.js` | teste | pendente |  |  |
 | `tests/regression/translation_accounting.test.js` | teste | pendente |  |  |
@@ -1677,7 +1583,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/security/renpyArchiveSafety.test.py` | teste | pendente |  |  |
 | `tests/security/xss_ui.test.js` | teste | pendente |  |  |
 
-### tests/unit (119)
+### tests/unit (187)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
@@ -1694,21 +1600,30 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/unit/auditTranslationContracts.test.js` | teste | pendente |  |  |
 | `tests/unit/automationCli.test.js` | teste | pendente |  |  |
 | `tests/unit/backgroundJobLifecycle.test.js` | teste | pendente |  |  |
+| `tests/unit/backupRefusals.test.js` | teste | pendente |  |  |
 | `tests/unit/backupSessionIntegrity.test.js` | teste | pendente |  |  |
 | `tests/unit/backupSessionOrder.test.js` | teste | pendente |  |  |
 | `tests/unit/cacheDurability.test.js` | teste | pendente |  |  |
 | `tests/unit/certificateCoherence.test.js` | teste | pendente |  |  |
+| `tests/unit/cheatPanelService.test.js` | teste | pendente |  |  |
 | `tests/unit/cheatRoundTrip.test.js` | teste | pendente |  |  |
 | `tests/unit/cheatServerContract.test.js` | teste | pendente |  |  |
+| `tests/unit/cliAppMode.test.js` | teste | pendente |  |  |
 | `tests/unit/cocosCompiledLocalization.test.js` | teste | pendente |  |  |
 | `tests/unit/cocosSerializedLabels.test.js` | teste | pendente |  |  |
+| `tests/unit/codeRestoration.test.js` | teste | pendente |  |  |
 | `tests/unit/compatibilityEvidence.test.js` | teste | pendente |  |  |
 | `tests/unit/compatibilityRepair.test.js` | teste | pendente |  |  |
 | `tests/unit/constructTransaction.test.js` | teste | pendente |  |  |
 | `tests/unit/coverageTruth.test.js` | teste | pendente |  |  |
+| `tests/unit/crashRecoveryRefusals.test.js` | teste | pendente |  |  |
+| `tests/unit/deeplBatch.test.js` | teste | pendente |  |  |
 | `tests/unit/deleteGameCacheScope.test.js` | teste | pendente |  |  |
 | `tests/unit/displayTextClassification.test.js` | teste | pendente |  |  |
+| `tests/unit/docsMatchCode.test.js` | teste | pendente |  |  |
+| `tests/unit/dropGameLookup.test.js` | teste | pendente |  |  |
 | `tests/unit/electronExtractNoWrite.test.js` | teste | pendente |  |  |
+| `tests/unit/electronWebBundle.test.js` | teste | pendente |  |  |
 | `tests/unit/endToEndFlows.test.js` | teste | pendente |  |  |
 | `tests/unit/engineAndRollback.test.js` | teste | pendente |  |  |
 | `tests/unit/engineDetectionEvidence.test.js` | teste | pendente |  |  |
@@ -1717,21 +1632,43 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/unit/explicitProviderChoice.test.js` | teste | pendente |  |  |
 | `tests/unit/gameMutationLockRecovery.test.js` | teste | pendente |  |  |
 | `tests/unit/gameObservation.test.js` | teste | pendente |  |  |
+| `tests/unit/godotCheats.test.js` | teste | pendente |  |  |
+| `tests/unit/godotDialogicLines.test.js` | teste | pendente |  |  |
+| `tests/unit/godotDialogueJson.test.js` | teste | pendente |  |  |
 | `tests/unit/godotPckHeader.test.js` | teste | pendente |  |  |
 | `tests/unit/godotPckHeader.test.py` | teste | pendente |  |  |
+| `tests/unit/godotRuntimeLayer.test.js` | teste | pendente |  |  |
+| `tests/unit/godotVersions.test.js` | teste | pendente |  |  |
 | `tests/unit/googleAdaptiveBatch.test.js` | teste | pendente |  |  |
+| `tests/unit/googlePacing.test.js` | teste | pendente |  |  |
 | `tests/unit/googleProviderFailureModes.test.js` | teste | pendente |  |  |
 | `tests/unit/hookLifecycle.test.js` | teste | pendente |  |  |
 | `tests/unit/identityReprocessCycle.test.js` | teste | pendente |  |  |
+| `tests/unit/imageFolderTranslation.test.js` | teste | pendente |  |  |
 | `tests/unit/imageTranslation.test.js` | teste | pendente |  |  |
+| `tests/unit/imageTranslationEncrypted.test.js` | teste | pendente |  |  |
+| `tests/unit/interjectionRule.test.js` | teste | pendente |  |  |
+| `tests/unit/jobFinishMessage.test.js` | teste | pendente |  |  |
+| `tests/unit/leadingMarkerQuality.test.js` | teste | pendente |  |  |
+| `tests/unit/leftovers.test.js` | teste | pendente |  |  |
 | `tests/unit/legacyGameRestore.test.js` | teste | pendente |  |  |
+| `tests/unit/lineReview.test.js` | teste | pendente |  |  |
+| `tests/unit/loggerRepeats.test.js` | teste | pendente |  |  |
+| `tests/unit/markerHealing.test.js` | teste | pendente |  |  |
 | `tests/unit/missingSentenceQuality.test.js` | teste | pendente |  |  |
+| `tests/unit/nameBoxNames.test.js` | teste | pendente |  |  |
+| `tests/unit/nameGlossaryAndFixRules.test.js` | teste | pendente |  |  |
 | `tests/unit/nativeMessageBlocks.test.js` | teste | pendente |  |  |
 | `tests/unit/nonGameInputs.test.js` | teste | pendente |  |  |
+| `tests/unit/numberTemplate.test.js` | teste | pendente |  |  |
 | `tests/unit/offlineDisabled.test.js` | teste | pendente |  |  |
+| `tests/unit/oneEchoSettles.test.js` | teste | pendente |  |  |
+| `tests/unit/packageExcludesUserKeys.test.js` | teste | pendente |  |  |
 | `tests/unit/packedContentDiagnostics.test.js` | teste | pendente |  |  |
+| `tests/unit/papagoBatchSplit.test.js` | teste | pendente |  |  |
 | `tests/unit/partialApplicationPolicy.test.js` | teste | pendente |  |  |
 | `tests/unit/partialWriteReport.test.js` | teste | pendente |  |  |
+| `tests/unit/pendingReasons.test.js` | teste | pendente |  |  |
 | `tests/unit/persistentProviderPause.test.js` | teste | pendente |  |  |
 | `tests/unit/pipelineLanguageSelection.test.js` | teste | pendente |  |  |
 | `tests/unit/pipelineOutcome.test.js` | teste | pendente |  |  |
@@ -1739,12 +1676,12 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/unit/pixelGameProject.test.js` | teste | pendente |  |  |
 | `tests/unit/placeholderInputTypes.test.js` | teste | pendente |  |  |
 | `tests/unit/placeholderMultiplicity.test.js` | teste | pendente |  |  |
+| `tests/unit/pluginCorpusRules.test.js` | teste | pendente |  |  |
 | `tests/unit/pluginLabelsAndBatching.test.js` | teste | pendente |  |  |
+| `tests/unit/pluginParamDisplayRules.test.js` | teste | pendente |  |  |
 | `tests/unit/portablePackage.test.js` | teste | pendente |  |  |
 | `tests/unit/projectCleanup.test.js` | teste | pendente |  |  |
 | `tests/unit/providerClassifierStatus.test.js` | teste | pendente |  |  |
-| `tests/unit/providerContract.test.js` | teste | pendente |  |  |
-| `tests/unit/providerFalseSuccess.test.js` | teste | pendente |  |  |
 | `tests/unit/providerGatewayEnforcement.test.js` | teste | pendente |  |  |
 | `tests/unit/providerPauseResume.test.js` | teste | pendente |  |  |
 | `tests/unit/providerRateLimitSemantics.test.js` | teste | pendente |  |  |
@@ -1760,25 +1697,52 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/unit/renpy/runtime.test.js` | teste | pendente |  |  |
 | `tests/unit/renpy/translator.test.js` | teste | pendente |  |  |
 | `tests/unit/renpy/validator.test.js` | teste | pendente |  |  |
+| `tests/unit/renpyEngineCheck.test.js` | teste | pendente |  |  |
 | `tests/unit/renpyInterfaceLabels.test.js` | teste | pendente |  |  |
 | `tests/unit/renpyPercentEscaping.test.js` | teste | pendente |  |  |
+| `tests/unit/renpyVerifyTargetLocale.test.js` | teste | pendente |  |  |
+| `tests/unit/restorePreviousTranslations.test.js` | teste | pendente |  |  |
+| `tests/unit/rotationQualityFallback.test.js` | teste | pendente |  |  |
 | `tests/unit/rpcHonesty.test.js` | teste | pendente |  |  |
 | `tests/unit/rpcPartialRestore.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgLanguageFiles.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgMakerAppliedSessions.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgMakerCheats.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgMakerTransaction.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerDisplayNames.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerGameDataText.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerNameBoxCodes.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerPageTitle.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerPluginScriptText.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerPluginSettingKeys.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerPluginText.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerRuntimeLayer.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerSmokeTest.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerSymbolCodes.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerVariableScriptText.test.js` | teste | pendente |  |  |
+| `tests/unit/rpgmakerVisuStellaText.test.js` | teste | pendente |  |  |
 | `tests/unit/rubyMarshalCodec.test.js` | teste | pendente |  |  |
 | `tests/unit/rubyMarshalCodec.test.py` | teste | pendente |  |  |
 | `tests/unit/runnerRegistry.test.js` | teste | pendente |  |  |
 | `tests/unit/runnerStateIsolation.test.js` | teste | pendente |  |  |
 | `tests/unit/runtimeAuditRegression.test.js` | teste | pendente |  |  |
 | `tests/unit/runtimeCapabilityEvidence.test.js` | teste | pendente |  |  |
+| `tests/unit/runtimePlugins.test.js` | teste | pendente |  |  |
+| `tests/unit/saveBackup.test.js` | teste | pendente |  |  |
+| `tests/unit/scriptDetectorPlaceholders.test.js` | teste | pendente |  |  |
 | `tests/unit/shutdownHttp.test.js` | teste | pendente |  |  |
 | `tests/unit/shutdownLifecycle.test.js` | teste | pendente |  |  |
+| `tests/unit/sourceLanguagePerText.test.js` | teste | pendente |  |  |
 | `tests/unit/stagingAuditSafety.test.js` | teste | pendente |  |  |
 | `tests/unit/startupRecovery.test.js` | teste | pendente |  |  |
 | `tests/unit/structuredWebLocalization.test.js` | teste | pendente |  |  |
 | `tests/unit/successInvariant.test.js` | teste | pendente |  |  |
 | `tests/unit/targetLanguageContract.test.js` | teste | pendente |  |  |
+| `tests/unit/targetLanguageScreen.test.js` | teste | pendente |  |  |
+| `tests/unit/textCheckRules.test.js` | teste | pendente |  |  |
 | `tests/unit/textReplacementSafety.test.js` | teste | revisado | [ficha](docs/auditoria/achados.md) | novo (A-07, A-08) |
 | `tests/unit/textToGame.test.js` | teste | pendente |  |  |
+| `tests/unit/textWrapMvFlush.test.js` | teste | pendente |  |  |
 | `tests/unit/translationCancellation.test.js` | teste | pendente |  |  |
 | `tests/unit/translationCertificate.test.js` | teste | pendente |  |  |
 | `tests/unit/translationIdentity.test.js` | teste | pendente |  |  |
@@ -1790,20 +1754,26 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/unit/uiFrontendDefaults.test.js` | teste | pendente |  |  |
 | `tests/unit/uiHealth.test.js` | teste | pendente |  |  |
 | `tests/unit/uiLanguage.test.js` | teste | pendente |  |  |
+| `tests/unit/uiTermsGlossary.test.js` | teste | pendente |  |  |
 | `tests/unit/uiWiring.test.js` | teste | pendente |  |  |
 | `tests/unit/unityAutoTranslatorVerify.test.js` | teste | pendente |  |  |
+| `tests/unit/unityBundleText.test.js` | teste | pendente |  |  |
+| `tests/unit/unityBundleText.test.py` | teste | pendente |  |  |
 | `tests/unit/unityLocalizationEncoding.test.js` | teste | pendente |  |  |
 | `tests/unit/unityLocalizationEncoding.test.py` | teste | pendente |  |  |
 | `tests/unit/unityManagedTextFlow.test.js` | teste | pendente |  |  |
+| `tests/unit/unityNamedPlaceholders.test.js` | teste | pendente |  |  |
+| `tests/unit/unityWalkingSpeed.test.js` | teste | pendente |  |  |
 | `tests/unit/universeCount.test.js` | teste | pendente |  |  |
 | `tests/unit/unrealApplyHonesty.test.js` | teste | revisado | [ficha](docs/auditoria/achados.md) | stub de backup alinhado ao contrato real |
 | `tests/unit/unrealLocResFormat.test.js` | teste | pendente |  |  |
 | `tests/unit/unspacedUnicodeText.test.js` | teste | pendente |  |  |
+| `tests/unit/updateCheck.test.js` | teste | pendente |  |  |
+| `tests/unit/verificationReceipt.test.js` | teste | pendente |  |  |
+| `tests/unit/verifyUnityUiPlace.test.js` | teste | pendente |  |  |
+| `tests/unit/visualLocalization.test.js` | teste | pendente |  |  |
+| `tests/unit/voicedMarkSend.test.js` | teste | pendente |  |  |
 | `tests/unit/wolfRecoveryIntegrity.test.js` | teste | pendente |  |  |
-
-### third-party/RPG-Maker-MV-MZ-Cheat-UI-Plugin-1.0.3 (47)
-
-47 arquivos (terceiro), registrados em grupo.
 
 ### third-party/licenses (1)
 
@@ -1815,33 +1785,27 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 
 11 arquivos (terceiro), registrados em grupo.
 
-### tools (23)
+### tools (9)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
 | `tools/audit-rpgmaker-pending.js` | proprio | pendente |  |  |
-| `tools/audit_pixel_project.js` | proprio | pendente |  |  |
-| `tools/capture_game.js` | proprio | pendente |  |  |
-| `tools/check_loading.js` | proprio | pendente |  |  |
-| `tools/check_map.js` | proprio | pendente |  |  |
-| `tools/cleanup_project.js` | proprio | pendente |  |  |
-| `tools/cli-compat.js` | proprio | pendente |  |  |
-| `tools/document_project.py` | proprio | pendente |  |  |
-| `tools/interact_game.js` | proprio | pendente |  |  |
 | `tools/inventory.js` | proprio | pendente |  |  |
 | `tools/package_release.js` | proprio | pendente |  |  |
-| `tools/patchRollout.js` | proprio | pendente |  |  |
-| `tools/patchStaging.js` | proprio | pendente |  |  |
-| `tools/qa_browser_runner.js` | proprio | pendente |  |  |
+| `tools/pluginCorpusAudit.js` | proprio | pendente |  |  |
 | `tools/repoLint.js` | proprio | pendente |  |  |
 | `tools/reprocessIdentity.js` | proprio | pendente |  |  |
 | `tools/restore_rpgmaker.py` | proprio | pendente |  |  |
-| `tools/run-phase7-real-lab.js` | proprio | pendente |  |  |
-| `tools/run-pipeline-cli.js` | proprio | pendente |  |  |
 | `tools/successAudit.js` | proprio | pendente |  |  |
 | `tools/test_coverage.js` | proprio | pendente |  |  |
-| `tools/translate-locres.js` | proprio | pendente |  |  |
-| `tools/universal_rpgmaker_gameplay_runner.js` | proprio | pendente |  |  |
+
+### tools/clean-windows (3)
+
+| Arquivo | Categoria | Estado | Ficha | Nota |
+|---|---|---|---|---|
+| `tools/clean-windows/inside.ps1` | proprio | pendente |  |  |
+| `tools/clean-windows/probe.js` | proprio | pendente |  |  |
+| `tools/clean-windows/run.ps1` | proprio | pendente |  |  |
 
 ### tools/maintenance (2)
 
@@ -1882,3 +1846,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `ui/styles/base.css` | proprio | pendente |  |  |
 | `ui/styles/image-translation.css` | proprio | pendente |  |  |
 | `ui/styles/layout.css` | proprio | pendente |  |  |
+
+## Entradas de estado.tsv sem arquivo
+
+- `src/core/applyGate.js`

@@ -1,5 +1,7 @@
 # Qualidade da tradução e validação gráfica
 
+> **Registro histórico.** A tradução offline (Marian) citada aqui foi removida em 2026-12-05; esses testes não podem ser repetidos com a versão atual.
+
 | Escopo | Resultado | Evidência local |
 | --- | --- | --- |
 | 46 pendências históricas no RPG Maker MZ | O mesmo conjunto gerou 0 candidatos aprovados com o perfil padrão e 18 com a segunda decodificação. Restaram 17 rejeições por repetição, oito saídas idênticas à origem e três saídas que exigem revisão. Nenhuma das 46 foi instalada nesta etapa. | `.audit/translation-quality/mz-recovery46.json`, com uma linha de resultado por ocorrência |

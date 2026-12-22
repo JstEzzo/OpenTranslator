@@ -1,5 +1,7 @@
 # Ideias para traduzir mais rápido (para implementar)
 
+> **Atualização (2026-12-22):** os tempos abaixo são de 2026-12-15. Hoje o Bing sem chave responde `REQUEST_REJECTED` e sai do revezamento, e a espera pelo Papago no fim tem limite. A ideia 3 continua sem implementação.
+
 Escrito em 2026-12-15, depois da tradução do Summertime Saga (Ren'Py, 48.860 textos).
 Situação em 2026-12-15:
 - **Feito:** pontuação final no modelo (ver "Feito" abaixo).

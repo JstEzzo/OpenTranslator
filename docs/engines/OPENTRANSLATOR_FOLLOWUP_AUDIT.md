@@ -1,5 +1,7 @@
 # Continuação da auditoria do OpenTranslator
 
+> **Registro histórico.** A tradução offline (Marian) citada aqui foi removida em 2026-12-05; esses testes não podem ser repetidos com a versão atual.
+
 ## Encerramento de processos
 
 No Windows deste ambiente, `taskkill` retornou código 1 e “Acesso negado” contra um filho Node criado no próprio teste, com e sem `/T`. O handle que o criador já possuía continuava válido. Além da falha do utilitário, havia uma janela de reuso entre a verificação do PID e o encerramento pelo comando posterior. O caminho antigo também incluía descendentes que não tinham sido verificados individualmente.

@@ -1,5 +1,7 @@
 # Diagnóstico da automação de traduções
 
+> **Registro histórico.** A tradução offline (Marian) citada aqui foi removida em 2026-12-05; esses testes não podem ser repetidos com a versão atual.
+
 A instalação local tem a origem JstEzzo/OpenTranslator. A árvore já contém mudanças preparadas, mudanças locais e arquivos novos. As correções deste trabalho são incrementais.
 
 | Componente | Comportamento observado |

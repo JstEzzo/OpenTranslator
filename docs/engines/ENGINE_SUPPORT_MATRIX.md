@@ -7,16 +7,16 @@ Current profile descriptions are maintained in [config/engineCompatibility.json]
 | Generic files | Coverage depends on the file format | PARTIAL | Recognized structured text |
 | ChoiceScript | No dedicated parser implemented | INCOMPLETE | Scene text must preserve commands |
 | Cocos Creator / Cocos2d-x | Separate Creator 2/3 and Cocos2d-x profiles | PARTIAL | Readable JSON/JS/Lua resources |
-| Construct | Versions 2 and 3; projects and exports differ | PARTIAL | Extracts readable data; writes an additional translation file |
+| Construct | Versions 2 and 3; projects and exports differ | PARTIAL | Updates recognized loaded localization JSON tables in place |
 | Defold | Loose files and compiled exports differ | PARTIAL | Accessible localization JSON/Lua |
 | Electron / HTML5 | Application version and configuration matter | PARTIAL | Accessible files and runtime bridge |
 | GameMaker | Studio and recent versions need compatible tools | PARTIAL | External text; data.win needs specific integration |
-| GDevelop | Project and export structures vary | PARTIAL | TextObject entries in JSON |
+| GDevelop | Project and export structures vary | PARTIAL | Global and scene TextObject fields in game.json and data.json |
 | Godot | Versions 2, 3 and 4 ([per version](GODOT_VERSOES.md)); import formats vary | PARTIAL | Resource bridge, CSV/PO, and compatible packages |
 | Kirikiri 2 / Z | Separate Kirikiri 2, Z, x86, and x64 profiles | INCOMPLETE | Native hook selection; dedicated parser incomplete |
-| Pixel Game Maker MV | No verified version matrix | INCOMPLETE | Specific hook; incomplete integration |
+| Pixel Game Maker MV | Native projects with `Resources/data/project.json` | PARTIAL | Text tables and menu fields, through the Cocos2d-x adapter ([details](../PIXEL-GAME-MAKER.md)) |
 | Ren’Py | 6/7 use Python 2; 8 uses Python 3 | PARTIAL | Scripts and translation layer |
-| RPG Developer Bakin | No dedicated adapter implemented | INCOMPLETE | MTool reference; no verified dedicated coverage |
+| RPG Developer Bakin | No dedicated adapter implemented | INCOMPLETE | Detection only: game data is inside the signed data.rbpack package |
 | RPG Maker MV / MZ | MV and MZ; runtime and plugin versions differ | PARTIAL | JSON data and JavaScript runtime bridge |
 | RPG Maker XP / VX / VX Ace | Separate RGSS1, RGSS2, and RGSS3 | PARTIAL | Ruby Marshal bridge and RGSS archives |
 | SMILE GAME BUILDER | No dedicated adapter implemented | INCOMPLETE | No verified dedicated coverage |
@@ -62,12 +62,12 @@ Sources: [Reference 1](https://docs.cocos.com/creator/3.8/manual/en/editor/publi
 
 ### Construct
 
-Creating a JSON file does not ensure the game loads it.
+Compiled exports and game loading logic outside recognized localization tables remain format-specific.
 
 **Cheats:** Not implemented.
 
-- Integrate loading of the generated translation file.
-- Validate exports and the internationalization plugin.
+- Validate real Construct 2/3 exports and runtime locale/plural loading.
+- Cover text stored in proprietary exported event data.
 
 Sources: [Reference 1](https://www.construct.net/en/make-games/manuals/construct-3/plugin-reference/internationalization).
 
@@ -112,8 +112,8 @@ Texts in events and extensions may be outside scene objects.
 
 **Cheats:** Not implemented.
 
-- Cover events, global objects, and external resources.
-- Test exports without game.json.
+- Cover text expressions in events and extensions.
+- Support JavaScript exports without project JSON.
 
 Sources: [Reference 1](https://forum.gdevelop.io/t/translate-extension/72249).
 
@@ -129,9 +129,9 @@ Translations must be loaded or registered; fonts and locale affect display.
 
 Loose localization CSVs preserve the source and neighboring languages and verify the selected destination column. A Godot 4.7.2 fixture displayed the Brazilian Portuguese column by reading the CSV directly and restored the original hash. Projects that load imported `.translation` resources need a separate runtime check. [Quality and runtime audit](OPENTRANSLATOR_QUALITY_AUDIT.md).
 
-**Cheats:** No generic cheats implemented.
+**Cheats:** Optional F8 panel on Godot 4 only.
 
-- Compiled resources, encrypted packs and games that use custom text formats still require separate support. The packed-table workflow applies to one package per operation.
+- Encrypted packs are not read; a runtime layer translates what the game shows ([per version](GODOT_VERSOES.md)). Custom text formats still require separate support.
 - Verify PO/plural loading and font fallback.
 
 Sources: [Reference 1](https://docs.godotengine.org/en/stable/tutorials/i18n/internationalizing_games.html).
@@ -151,10 +151,10 @@ Sources: [Reference 1](https://wamsoft.github.io/krkrz_dev/en/guide/CommandLine/
 
 The name MV does not mean the RPG Maker MV pipeline is compatible.
 
-**Cheats:** Not verified.
+**Cheats:** Not implemented.
 
-- Implement a dedicated data and runtime adapter.
-- Validate component version and architecture.
+- Validate other package variants, fonts and plugins.
+- Validate a translated game in runtime.
 
 ### Ren’Py
 
@@ -169,7 +169,7 @@ Sources: [Reference 1](https://www.renpy.org/doc/html/translation.html), [Refere
 
 ### RPG Developer Bakin
 
-A feature listed by MTool is not evidence of OpenTranslator support.
+The game data is signed and is not read.
 
 **Cheats:** Not implemented.
 
@@ -238,7 +238,7 @@ Sources: [Reference 1](https://tyranobuilder.com/faq/).
 
 IL2CPP, TMP, and fonts require a compatible loader/plugin combination.
 
-**Cheats:** No verified universal attribute editor.
+**Cheats:** Adjustable walking speed on Unity Mono; no attribute editor.
 
 - Check BepInEx/IL2CPP and architecture before installation.
 - Test TMP, rich text, and text created after scene loading.

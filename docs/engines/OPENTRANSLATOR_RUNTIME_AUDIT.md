@@ -1,5 +1,7 @@
 # Tradução executável e verificação visual
 
+> **Registro histórico.** A tradução offline (Marian) citada aqui foi removida em 2026-12-05; esses testes não podem ser repetidos com a versão atual.
+
 ## Ciclo observado
 
 A fixture usa NW.js 0.48.4 x64, Chromium 85.0.4183.121, Node 14.12.0 e o núcleo RPG Maker MZ 1.8.1 de um runtime local. O runner copia somente os componentes necessários para uma pasta temporária nova. Os dados desenhados são sintéticos. A janela executa o Bitmap do MZ e lê os três JSON da fixture com o diretório de trabalho isolado.

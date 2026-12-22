@@ -1,6 +1,8 @@
 # Project structure
 
-Alphabetical index of current code, configuration, documentation, tests, and tools. Local state and installed dependencies are excluded.
+> **Outdated snapshot (2026-11-01).** Many files listed here were moved or removed and newer ones are missing. For the current list run `git ls-files`.
+
+Alphabetical index of the code, configuration, documentation, tests, and tools. Local state and installed dependencies are excluded.
 
 - `.github/workflows/release.yml`
 - `.github/workflows/verify.yml`

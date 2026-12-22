@@ -1,5 +1,7 @@
 # File-by-file code catalogue
 
+> **Outdated snapshot (2026-11-01).** Many files listed here were moved or removed and newer ones are missing. For the current list run `git ls-files`.
+
 Editorial descriptions are distinguished from location-based inferences. Symbols and imports are static approximations, not proof of functional completeness.
 
 ## `.github/workflows/release.yml`

@@ -1,6 +1,6 @@
 # Documentation index
 
-Current guides are written in English. Earlier phase/laboratory reports are historical records with English summaries and links to their complete originals in Git history.
+Current guides are written in English or Portuguese. Earlier phase/laboratory reports are historical records with English summaries and links to their complete originals in Git history.
 
 ## Start here
 
@@ -8,8 +8,7 @@ Current guides are written in English. Earlier phase/laboratory reports are hist
 - [User guide](user/USER_GUIDE.md)
 - [Troubleshooting](user/TROUBLESHOOTING.md)
 - [Detailed project guide](GUIA-DETALHADO.md)
-- [Current alphabetical file index](PROJECT-STRUCTURE.md)
-- [File-by-file code catalogue](CATALOGO-DO-CODIGO.md)
+- [Command line guide](engines/OPENTRANSLATOR_CLI.md)
 - [Static RPC reference](REFERENCIA-RPC.md)
 - [Portable manifest specification](PRODUCTION_MANIFEST.md)
 - [Organization and distribution](ORGANIZACAO-E-DISTRIBUICAO.md)
@@ -19,12 +18,12 @@ Current guides are written in English. Earlier phase/laboratory reports are hist
 - [Application architecture](architecture/ARCHITECTURE.md)
 - [Translation flow](architecture/TRANSLATION_ARCHITECTURE.md)
 - [Memory](architecture/TRANSLATION_MEMORY.md)
-- [Editor implementation and UI limits](architecture/TRANSLATION_EDITOR.md)
+- [Line review and editor limits](architecture/TRANSLATION_EDITOR.md)
 - [Patch system](architecture/PATCH_SYSTEM.md)
 - [Fonts](architecture/FONT_COMPATIBILITY.md)
 - [Layout validation](architecture/LAYOUT_VALIDATION.md)
 - [Adapter API](development/PLUGIN_API.md)
-- [SDK and isolation limits](development/PLUGIN_SDK.md)
+- [Adapter isolation limits](development/PLUGIN_SDK.md)
 - [Recovery](development/RECOVERY.md)
 
 ## Engines and runtime
@@ -39,6 +38,9 @@ Current guides are written in English. Earlier phase/laboratory reports are hist
 - [Overlay requirements](runtime/OVERLAY_TRANSLATION.md)
 
 ## Historical material
+
+- [File index of 2026-11-01, outdated](PROJECT-STRUCTURE.md)
+- [File-by-file code catalogue of 2026-11-01, outdated](CATALOGO-DO-CODIGO.md)
 
 `audit/`, `audits/`, `history/`, and `reports/` contain dated review/laboratory records. Their English status summaries explain scope and preserve access to the original reports. They do not supersede current guides, certify all engine versions, or establish that every old benchmark was repeated. See [the English migration record](audit/ENGLISH-INTERFACE-2026-11-01.md).
 

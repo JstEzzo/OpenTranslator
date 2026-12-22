@@ -14,6 +14,6 @@ Detection, format parsing, file application, runtime execution, visual display, 
 
 ## Preserved original
 
-The complete original report remains in [the pre-migration Git revision](https://github.com/JstEzzo/OpenTranslator/blob/c1a30f2e05fb37b7524945114b66a212e9ff984b/docs/reports/REAL_TRANSLATION_LATENCY.md). Its SHA-256 before this migration was `ea2c1f19811ba46bd7f16456636bb7ec01a35f9f927a2b9f570c43c955f1e2a3`. A verified local backup also preserves the original Markdown. The English summary does not re-run the historical experiment or silently endorse unsupported claims.
+The complete original report remains in [the pre-migration Git revision](https://github.com/JstEzzo/OpenTranslator/blob/c1a30f2e05fb37b7524945114b66a212e9ff984b/docs/reports/REAL_TRANSLATION_LATENCY.md). Its SHA-256 before this migration was `ea2c1f19811ba46bd7f16456636bb7ec01a35f9f927a2b9f570c43c955f1e2a3`. The English summary does not re-run the historical experiment or silently endorse unsupported claims.
 
 See [the current engine matrix](../engines/ENGINE_SUPPORT_MATRIX.md) and [the documentation index](../INDEX.md).

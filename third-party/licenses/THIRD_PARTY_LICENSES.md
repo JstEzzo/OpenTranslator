@@ -13,7 +13,7 @@ Este documento audita a conformidade de licenciamento de todas as ferramentas e 
 * **Redistribuição permitida?**: SIM
 * **Uso comercial permitido?**: SIM
 * **Modificação permitida?**: SIM
-* **Status no OpenTranslator**: Embarcado em `Tool/resources/unity/site-packages/` com dependências `pycryptodome`, `texture2ddecoder`, `pillow`.
+* **Status no OpenTranslator**: Embarcado em `resources/unity/site-packages/` com dependências `pycryptodome`, `texture2ddecoder`, `pillow`.
 
 ### Python Embedded Runtime
 * **Versão**: 3.12.9
@@ -21,7 +21,7 @@ Este documento audita a conformidade de licenciamento de todas as ferramentas e 
 * **Licença**: **Python Software Foundation (PSF) License**
 * **Redistribuição permitida?**: SIM
 * **Uso comercial permitido?**: SIM
-* **Status no OpenTranslator**: Embarcado em `Tool/resources/renpy/python/` para portabilidade autônoma sem exigir `python` global.
+* **Status no OpenTranslator**: Embarcado em `resources/renpy/python/` para portabilidade autônoma sem exigir `python` global.
 
 ### Node.js Portable Runtime
 * **Versão**: 20.18.3 LTS (win-x64)
@@ -36,7 +36,7 @@ Este documento audita a conformidade de licenciamento de todas as ferramentas e 
 * **URL**: https://github.com/progr/UberWolf
 * **Licença**: **MIT License / Freeware**
 * **Redistribuição permitida?**: SIM
-* **Status no OpenTranslator**: Localizado em `Tool/resources/UberWolfCli.exe` para descompactação de arquivos `.wolf` e `.dat`.
+* **Status no OpenTranslator**: Localizado em `resources/UberWolfCli.exe` para descompactação de arquivos `.wolf` e `.dat`.
 
 ---
 

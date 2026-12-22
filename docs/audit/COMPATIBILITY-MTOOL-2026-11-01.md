@@ -14,6 +14,6 @@ Detection, format parsing, file application, runtime execution, visual display, 
 
 ## Preserved original
 
-The complete original report remains in [the pre-migration Git revision](https://github.com/JstEzzo/OpenTranslator/blob/c1a30f2e05fb37b7524945114b66a212e9ff984b/docs/audit/COMPATIBILITY-MTOOL-2026-11-01.md). Its SHA-256 before this migration was `10d91a28991af2dc2a3d3fd223a1c3957d0baf2e13acfd545f3ad2da9fe7b4c8`. A verified local backup also preserves the original Markdown. The English summary does not re-run the historical experiment or silently endorse unsupported claims.
+The complete original report remains in [the pre-migration Git revision](https://github.com/JstEzzo/OpenTranslator/blob/c1a30f2e05fb37b7524945114b66a212e9ff984b/docs/audit/COMPATIBILITY-MTOOL-2026-11-01.md). Its SHA-256 before this migration was `10d91a28991af2dc2a3d3fd223a1c3957d0baf2e13acfd545f3ad2da9fe7b4c8`. The English summary does not re-run the historical experiment or silently endorse unsupported claims.
 
 See [the current engine matrix](../engines/ENGINE_SUPPORT_MATRIX.md) and [the documentation index](../INDEX.md).

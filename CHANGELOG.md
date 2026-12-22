@@ -2,7 +2,7 @@
 
 ## Unreleased — English interface and documentation
 
-- Start the application in English even when an older configuration selects Portuguese.
+- Start the application in English even when an older configuration selects Portuguese. (Superseded: the interface now follows the browser language, English or Portuguese.)
 - Keep game translation source/target languages independent of the interface language.
 - Translate fixed interface text, native launcher controls/diagnostics, and all compatibility profiles into English.
 - Rewrite current documentation in English with corrected build commands and qualified engine support.

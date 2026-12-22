@@ -18,7 +18,7 @@ Download **OpenTranslator-Win64-Portable.zip** from [GitHub Releases](https://gi
 
 **Code → Download ZIP** downloads the development source, including tests and documentation. It is not the portable application. Development builds are also available from successful **Build portable OpenTranslator** runs on the [Actions page](https://github.com/JstEzzo/OpenTranslator/actions/workflows/release.yml); these artifacts have limited retention and may require GitHub sign-in. The automatic `v*` tag workflow creates draft releases. The published preview is not a stable compatibility certification; read its known limitations before testing game modifications.
 
-The application and native launcher use **English**, including when an older configuration contains `lang: "pt"`. The interface language is separate from the source and target languages selected for game translation. Changing the application language does not translate a game or change its target language.
+The interface opens in Portuguese when the browser language is Portuguese and in English otherwise; Settings can fix either one. The native launcher is in English. The interface language is separate from the source and target languages selected for game translation. Changing the application language does not translate a game or change its target language.
 
 The standard portable profile includes Node 24, runtime dependencies, and the resources available during the build. Personal settings, games, caches, saves, and development history are excluded. The native injector `loaders/inject.exe` is optional and excluded from the standard profile. Features that need an absent component remain unavailable. Check `RELEASE_MANIFEST.json` for the actual contents.
 
@@ -40,7 +40,7 @@ See the [current compatibility profiles](config/engineCompatibility.json), [engi
 
 OpenTranslator does not bypass protections. Games shipped in encrypted or protected packages, such as `game.dcp` with `DCP_AssetProtection.bin` or a Bakin `data.rbpack` (`BKNPAK` signature), remain blocked; it reports them instead of trying to unpack them.
 
-New automatic translations generally require the selected online provider or a separately configured local provider. Cached translations can be reused offline; that does not make every translation workflow offline.
+New automatic translations generally require an online provider, chosen in Settings (Google by default); offline translation was removed on 2026-12-05. Cached translations can be reused offline; that does not make every translation workflow offline.
 
 ## Startup and shutdown
 
