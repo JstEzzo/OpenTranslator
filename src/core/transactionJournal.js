@@ -97,7 +97,7 @@ class TransactionJournal {
    * FASE 6 — registra um arquivo na transação.
    * Antes: `if (!tx) return;` — no-op silencioso que o chamador não detectava.
    */
-  recordFile(txId, relativePath, originalHash, stagedHash) {
+  recordFile(txId, relativePath, originalHash, stagedHash, { absentBefore = false } = {}) {
     const tx = this._mustGet(txId);
     if (typeof relativePath !== 'string' || relativePath === '') {
       throw new TransactionJournalError('relativePath ausente', 'BAD_PATH');
@@ -106,6 +106,8 @@ class TransactionJournal {
       relativePath,
       originalHash: originalHash || null,
       stagedHash: stagedHash || null,
+      // The write creates this file: undoing it means removing it.
+      ...(absentBefore ? { absentBefore: true } : {}),
       status: "staged"
     });
     tx.updatedAt = new Date().toISOString();

@@ -225,12 +225,14 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     return [...new Set(filesToBackup)];
   }
 
-  // Files for the transaction (relative, existing). Files a translation
-  // creates are recorded by the session backup and removed by its rollback.
+  // Files for the transaction (relative). The ones a translation creates are
+  // included: after a crash they are removed, not left beside the game.
   async planApply(gameDir, texts, translations, options = {}) {
     if (!texts.some(text => text.nativeKind)) return [];
-    return this.filesToWrite(gameDir, texts, this.addonPlans(gameDir, options))
-      .filter(file => fs.existsSync(file))
+    const plans = this.addonPlans(gameDir, options), { wrapPlan, cheatPlan, runtimePlan } = plans;
+    const created = [wrapPlan, cheatPlan, runtimePlan].filter(plan => plan?.created).map(plan => plan.file);
+    if (runtimePlan?.tableCreated) created.push(runtimePlan.table);
+    return [...new Set([...this.filesToWrite(gameDir, texts, plans), ...created])]
       .map(file => path.relative(gameDir, file).replace(/\\/g, '/'));
   }
 

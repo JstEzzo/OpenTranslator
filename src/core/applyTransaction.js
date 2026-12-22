@@ -64,8 +64,9 @@ function hashFile(filePath) {
 
 /** Hash de um texto. */
 function hashText(text) {
-  if (typeof text !== 'string') return null;
-  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+  // Binary formats declare the Buffer they wrote.
+  if (typeof text !== 'string' && !Buffer.isBuffer(text)) return null;
+  return crypto.createHash('sha256').update(text).digest('hex');
 }
 
 /**
@@ -242,6 +243,7 @@ async function applyTransaction(args) {
         record.id, rel,
         hashFile(path.join(gameDir, rel)),
         null,
+        { absentBefore: !tx.originalHashes[rel] && !fs.existsSync(path.join(gameDir, rel)) },
       );
     }
   } catch (e) {
@@ -477,6 +479,15 @@ function settleTxBackup(gameDir, tx, journal, proof) {
   return { retained: false, removed: tx.backupDir, reason: evidence.reason };
 }
 
+/** Removes "<file>.opent-<id>.tmp": what a safe replacement leaves beside the file when it is killed. */
+function removeHalfWritten(target) {
+  const folder = path.dirname(target), base = path.basename(target);
+  if (!fs.existsSync(folder)) return;
+  for (const name of fs.readdirSync(folder)) {
+    if (name.startsWith(base) && /^\.opent-[0-9a-f-]+\.tmp$/.test(name.slice(base.length))) fs.rmSync(path.join(folder, name), { force: true });
+  }
+}
+
 /**
  * Audit 2026-12-06: recovery after a crash, in a NEW process. Reads the
  * journal, restores each recorded file from the recorded copy after checking
@@ -510,6 +521,18 @@ function recoverInterrupted({ journal = require('./transactionJournal'), gameDir
       const source = path.join(backupDir, relative);
       if (!resolveInsideRoot(game, relative) || !resolveInsideRoot(backupDir, relative)) {
         outcome.failed.push({ file: relative, error: 'path escapes the game' });
+        continue;
+      }
+      try { removeHalfWritten(target); } catch (error) {
+        outcome.failed.push({ file: relative, error: 'a half-written copy could not be removed: ' + error.message });
+        continue;
+      }
+      if (file.absentBefore === true && !file.originalHash) {
+        try { fs.rmSync(target, { force: true }); } catch (error) {
+          outcome.failed.push({ file: relative, error: error.message });
+          continue;
+        }
+        outcome.restored.push(relative);
         continue;
       }
       if (!file.originalHash) {
