@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-11-06",
+  "reviewedAt": "2026-12-22",
   "notice": "Code review and research; not a certification of every engine version or game.",
   "profiles": [
     {
@@ -134,9 +134,9 @@
     {
       "id": "godot",
       "name": "Godot",
-      "versions": "Versions 3 and 4; import formats vary",
+      "versions": "Versions 2, 3 and 4; import formats vary",
       "coverage": "Resource bridge, CSV/PO, and recognized localization tables and JSON dictionaries in unencrypted PCK v2 through v4",
-      "cheats": "No generic cheats implemented",
+      "cheats": "Optional F8 panel on Godot 4 only",
       "commonIssue": "Translations must be loaded or registered; fonts and locale affect display.",
       "missing": [
         "Test PCK and imported resources by version",
@@ -167,15 +167,15 @@
       "id": "agtk",
       "name": "Pixel Game Maker MV",
       "versions": "No verified version matrix",
-      "coverage": "Specific hook; incomplete integration",
-      "cheats": "Not verified",
+      "coverage": "Text tables and menu fields in Resources/data/project.json, through the Cocos2d-x adapter",
+      "cheats": "Not implemented",
       "commonIssue": "The name MV does not mean the RPG Maker MV pipeline is compatible.",
       "missing": [
-        "Implement a dedicated data and runtime adapter",
-        "Validate component version and architecture"
+        "Validate other package variants, fonts and plugins",
+        "Validate a translated game in runtime"
       ],
       "sources": [],
-      "status": "INCOMPLETE"
+      "status": "PARTIAL"
     },
     {
       "id": "renpy",
@@ -295,7 +295,7 @@
       "name": "Unity",
       "versions": "Mono and IL2CPP are different profiles",
       "coverage": "Resources and loader-dependent XUnity integration",
-      "cheats": "No verified universal attribute editor",
+      "cheats": "Adjustable walking speed on Unity Mono; no attribute editor",
       "commonIssue": "IL2CPP, TMP, and fonts require a compatible loader/plugin combination.",
       "missing": [
         "Check BepInEx/IL2CPP and architecture before installation",
