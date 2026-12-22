@@ -107,6 +107,11 @@ class UnityAdapter extends BaseEngineAdapter {
     };
   }
 
+  // Undoing a translation brings back an assembly without the walking speed.
+  afterRestore(gameDir) {
+    require("./installSpeed").afterRestore(gameDir);
+  }
+
   _findManagedAssembly(root) {
     try {
       const entries = fs.readdirSync(root);

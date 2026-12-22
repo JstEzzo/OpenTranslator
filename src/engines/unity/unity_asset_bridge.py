@@ -140,6 +140,9 @@ def extract_from_game(game_dir, source_language="auto", all_strings=False):
 
                         # Skip technical shader/atlas/physics assets
                         lower_name = name.lower()
+                        # A license or readme packed as a TextAsset has no extension.
+                        if is_non_game_document(lower_name + ".txt"):
+                            continue
                         if any(kw in lower_name for kw in NON_TRANSLATABLE_KEYWORDS) or any(k in lower_name for k in ["performancetest", "unityservices", "buildinfo", "editor"]):
                             continue
 
@@ -366,10 +369,12 @@ def extract_from_game(game_dir, source_language="auto", all_strings=False):
 
     # 5. MonoBehaviour strings inside bundles (data.unity3d, Addressables).
     bundle_failed = []
+    string_tables = {}
     if UNITYPY_AVAILABLE and data_dir:
         import unity_bundle_text
         bundle_texts, bundle_failed = unity_bundle_text.extract(
-            UnityPy, game_dir, data_dir, is_translatable_text, all_strings=all_strings)
+            UnityPy, game_dir, data_dir, is_translatable_text, all_strings=all_strings,
+            source_language=source_language, info=string_tables)
         texts.extend(bundle_texts)
         read = {t["file"] for t in bundle_texts}
         unsupported_bundles = [b for b in unsupported_bundles if b not in read and b not in bundle_failed]
@@ -387,6 +392,7 @@ def extract_from_game(game_dir, source_language="auto", all_strings=False):
             "unreadableUIObjects": ui_reader.failures if ui_reader else [],
             "unhandledScriptTypes": sorted(ui_reader.unsupported_scripts) if ui_reader else [],
             "typeTreeGeneratorError": ui_reader.generator_error if ui_reader else None,
+            **({"stringTables": string_tables} if string_tables else {}),
             "hasStreamingAssets": bool(data_dir and os.path.isdir(os.path.join(data_dir, "StreamingAssets")))
         }
     }

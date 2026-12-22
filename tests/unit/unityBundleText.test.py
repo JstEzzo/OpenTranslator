@@ -130,6 +130,61 @@ def test_changed_file_is_left_alone():
     count, _ = U.inject(FakeUnityPy, game, texts[0]['file'], [dict(texts[0], original='outro', translation='X')])
     assert count == 0
 
+# --- Unity Localization string tables (audit 2026-12-19) ---
+def table(name, code, values, registry=True):
+    raw = b'\0' * 28 + ustr(name + '_' + code) + ustr(code) + struct.pack('<iqii', 2, 5, 0, len(values))
+    for n, value in enumerate(values):
+        raw += struct.pack('<q', -(n + 1) << 40) + ustr(value) + struct.pack('<i', 0)
+    if registry:
+        raw += struct.pack('<iiq', 2, 1, -77 << 40) + ustr('SmartFormatTag') + ustr('UnityEngine.Localization.Metadata') + ustr('Unity.Localization')
+    return raw
+
+EN = ['"Good morning, {Name}!"', 'Yes', 'See <link="k">this</link>']
+JA = ['\u304a\u306f\u3088\u3046\u3001{Name}', '\u306f\u3044', '\u3053\u308c\u3092\u898b\u3066']
+
+def make_tables(**locales):
+    game, data, scene, _ = make_game(DIALOGUE, 'Yes')
+    folder = os.path.dirname(scene)
+    for code, values in locales.items():
+        with open(os.path.join(folder, 'tables-' + code + '.bundle'), 'w', encoding='utf-8') as fp:
+            json.dump([[11, base64.b64encode(table('Story', code, values)).decode()],
+                       [12, base64.b64encode(table('Pics', code, ['0123456789abcdef' * 2], False)).decode()]], fp)
+    return game, data, folder
+
+def test_one_language_table_is_extracted():
+    game, data, _ = make_tables(en=EN, ja=JA)
+    info = {}
+    texts, _ = U.extract(FakeUnityPy, game, data, translatable, info=info)
+    # No type names, GUIDs, table names, other language or scene placeholder;
+    # "Yes" stays although the code has that word: a table is read by key.
+    assert [t['original'] for t in texts] == EN, [t['original'] for t in texts]
+    assert {t['sourceLanguage'] for t in texts} == {'en'}
+    assert info == {'languages': {'en': 3, 'ja': 3}, 'chosen': 'en', 'leftOutsideTables': 1}, info
+
+def test_asked_language_and_incomplete_english():
+    game, data, _ = make_tables(en=EN, ja=JA)
+    texts, _ = U.extract(FakeUnityPy, game, data, translatable, source_language='ja')
+    assert [t['original'] for t in texts] == JA
+    game, data, _ = make_tables(en=EN[:1], ja=JA)
+    texts, _ = U.extract(FakeUnityPy, game, data, translatable)
+    assert [t['original'] for t in texts] == JA
+
+def test_single_table_keeps_the_text_outside():
+    game, data, _ = make_tables(ja=JA)
+    texts, _ = U.extract(FakeUnityPy, game, data, translatable)
+    assert [t['original'] for t in texts] == [DIALOGUE] + JA
+
+def test_table_write_leaves_the_rest_as_it_was():
+    game, data, folder = make_tables(en=EN, ja=JA)
+    other = open(os.path.join(folder, 'tables-ja.bundle'), 'rb').read()
+    texts, _ = U.extract(FakeUnityPy, game, data, translatable)
+    new = ['"Bom dia, {Name}!"', 'Sim', 'Veja <link="k">isto</link>']
+    count, _ = U.inject(FakeUnityPy, game, texts[0]['file'], [dict(t, translation=n) for t, n in zip(texts, new)])
+    assert count == 3
+    after = FakeUnityPy.load(os.path.join(folder, 'tables-en.bundle')).objects[0].get_raw_data()
+    assert after == table('Story', 'en', new)
+    assert open(os.path.join(folder, 'tables-ja.bundle'), 'rb').read() == other
+
 for name, fn in list(globals().items()):
     if name.startswith('test_'):
         check(name[5:].replace('_', ' '), fn)
