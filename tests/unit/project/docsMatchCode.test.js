@@ -51,7 +51,7 @@ pass++;
 
 // 5. docs/ARQUIVOS.md, the owner's main guide, has one entry per project file and none for a file that is gone.
 // Third-party libraries are described there by package, so they are left out here.
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const thirdParty = /^(node_modules|third-party)\/|site-packages\/|^resources\/renpy\/(python|unrpyc_v2)\/|^loaders\//;
 const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64e6 })
   .split('\0').filter(file => file && fs.existsSync(path.join(root, file)));
@@ -68,7 +68,10 @@ for (const line of read('docs/ARQUIVOS.md').split(/\r?\n/)) {
 }
 const wanted = tracked.filter(file => !thirdParty.test(file) || file.startsWith('loaders/'));
 assert.deepStrictEqual(wanted.filter(file => !mapped.has(file)), [], 'Files with no entry in docs/ARQUIVOS.md: add one before creating a file');
-assert.deepStrictEqual([...mapped].filter(file => !fs.existsSync(path.join(root, file)) && file !== 'loaders/inject.exe'), [], 'docs/ARQUIVOS.md describes files that no longer exist');
+// Files git ignores exist only on the owner's computer: a clean clone does not have them.
+const absent = [...mapped].filter(file => !fs.existsSync(path.join(root, file)));
+const ignored = new Set((spawnSync('git', ['check-ignore', '-z', '--stdin'], { cwd: root, input: absent.join('\0'), encoding: 'utf8' }).stdout || '').split('\0'));
+assert.deepStrictEqual(absent.filter(file => !ignored.has(file)), [], 'docs/ARQUIVOS.md describes files that no longer exist');
 pass++;
 
 console.log(`pass=${pass} fail=0`);
