@@ -6,12 +6,23 @@
 
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
+
+const INTEGRITY_BLOCK = 4 * 1024 * 1024;
+/** Per-file integrity in the format Electron checks (SHA256 of the file and of each 4 MiB block). */
+function fileIntegrity(file) {
+  const data = fs.readFileSync(file);
+  const blocks = [];
+  for (let i = 0; i < data.length; i += INTEGRITY_BLOCK) blocks.push(crypto.createHash("sha256").update(data.subarray(i, i + INTEGRITY_BLOCK)).digest("hex"));
+  if (!blocks.length) blocks.push(crypto.createHash("sha256").update(Buffer.alloc(0)).digest("hex"));
+  return { algorithm: "SHA256", hash: crypto.createHash("sha256").update(data).digest("hex"), blockSize: INTEGRITY_BLOCK, blocks };
+}
 
 class AsarRepacker {
   /**
    * Empacota um diretório em um arquivo .asar válido.
    */
-  static pack(sourceDir, outputAsarPath) {
+  static pack(sourceDir, outputAsarPath, options = {}) {
     const header = { files: {} };
     const filesList = [];
     let currentOffset = 0;
@@ -29,6 +40,9 @@ class AsarRepacker {
             size: stat.size,
             offset: String(currentOffset)
           };
+          // Archives built with per-file integrity get it recomputed, so the
+          // header stays truthful for the files that were changed.
+          if (options.integrity) currentObj[e.name].integrity = fileIntegrity(full);
           filesList.push({ fullPath: full, size: stat.size });
           currentOffset += stat.size;
         }
@@ -88,4 +102,5 @@ class AsarRepacker {
   }
 }
 
+AsarRepacker.fileIntegrity = fileIntegrity;
 module.exports = AsarRepacker;

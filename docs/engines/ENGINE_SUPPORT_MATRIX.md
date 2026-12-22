@@ -5,27 +5,58 @@ Current profile descriptions are maintained in [config/engineCompatibility.json]
 | Engine | Versions / scope | Status | Current integration |
 |---|---|---|---|
 | Generic files | Coverage depends on the file format | PARTIAL | Recognized structured text |
-| ChoiceScript | No dedicated parser implemented | INCOMPLETE | Scene text must preserve commands |
+| ChoiceScript | Readable scene files (.txt) | PARTIAL | Scene text, options, page breaks and titles; commands, variables and indentation stay |
 | Cocos Creator / Cocos2d-x | Separate Creator 2/3 and Cocos2d-x profiles | PARTIAL | Readable JSON/JS/Lua resources |
-| Construct | Versions 2 and 3; projects and exports differ | PARTIAL | Extracts readable data; writes an additional translation file |
+| Construct | Versions 2 and 3; projects and exports differ | PARTIAL | Updates recognized loaded localization JSON tables in place |
 | Defold | Loose files and compiled exports differ | PARTIAL | Accessible localization JSON/Lua |
 | Electron / HTML5 | Application version and configuration matter | PARTIAL | Accessible files and runtime bridge |
-| GameMaker | Studio and recent versions need compatible tools | PARTIAL | External text; data.win needs specific integration |
-| GDevelop | Project and export structures vary | PARTIAL | TextObject entries in JSON |
-| Godot | Versions 3 and 4; import formats vary | PARTIAL | Resource bridge, CSV/PO, and compatible packages |
-| Kirikiri 2 / Z | Separate Kirikiri 2, Z, x86, and x64 profiles | INCOMPLETE | Native hook selection; dedicated parser incomplete |
-| Pixel Game Maker MV | No verified version matrix | INCOMPLETE | Specific hook; incomplete integration |
+| GameMaker | Language files, and data.win with bytecode; YYC is separate | PARTIAL | Language files, and the sentences inside data.win / game.unx / game.ios |
+| GDevelop | Project and export structures vary | PARTIAL | Global and scene TextObject fields in game.json and data.json |
+| Godot | Versions 2, 3 and 4 ([per version](GODOT_VERSOES.md)); import formats vary | PARTIAL | Resource bridge, CSV/PO, and compatible packages |
+| Kirikiri 2 / Z | Kirikiri 2 and Z games that use KAG and load patch.xp3 | PARTIAL | KAG scenarios in plain XP3 archives; the translation goes to a new patch archive |
+| Pixel Game Maker MV | Native projects with `Resources/data/project.json` | PARTIAL | Text tables and menu fields, through the Cocos2d-x adapter ([details](../PIXEL-GAME-MAKER.md)) |
 | Ren’Py | 6/7 use Python 2; 8 uses Python 3 | PARTIAL | Scripts and translation layer |
-| RPG Developer Bakin | No dedicated adapter implemented | INCOMPLETE | MTool reference; no verified dedicated coverage |
+| RPG Developer Bakin | No dedicated adapter implemented | INCOMPLETE | Detection only: game data is inside the signed data.rbpack package |
 | RPG Maker MV / MZ | MV and MZ; runtime and plugin versions differ | PARTIAL | JSON data and JavaScript runtime bridge |
 | RPG Maker XP / VX / VX Ace | Separate RGSS1, RGSS2, and RGSS3 | PARTIAL | Ruby Marshal bridge and RGSS archives |
 | SMILE GAME BUILDER | No dedicated adapter implemented | INCOMPLETE | No verified dedicated coverage |
-| SRPG Studio | No verified version matrix | INCOMPLETE | Specific native hook; no complete dedicated pipeline |
-| TyranoBuilder / TyranoScript | Identify the engine version and export type | INCOMPLETE | Detection available; dedicated flow incomplete |
-| Unity | Mono and IL2CPP are different profiles | PARTIAL | Resources and loader-dependent XUnity integration |
-| Unreal Engine | LocRes 0–3; Pak/IoStore are separate formats | PARTIAL | LocRes with preserved hashes; packages need external tooling |
-| Visual Novel Maker | No dedicated adapter implemented | INCOMPLETE | No verified dedicated coverage |
+| SRPG Studio | Editable projects with the exported Localization folder | PARTIAL | JSON files of the official Localization export; event text is not included |
+| TyranoBuilder / TyranoScript | UTF-8 scenarios, in a folder or in app.asar | PARTIAL | Scenario text and the tag fields shown on screen; tags and code stay |
+| Unity | Mono and IL2CPP are different profiles | PARTIAL | Resources, managed code, sentences in unencrypted IL2CPP metadata (versions 24 to 31), and loader-dependent XUnity integration |
+| Unreal Engine | LocRes 0–3; Pak versions 3 to 11; IoStore games when the LocRes is in a .pak | PARTIAL | LocRes with preserved hashes, loose or inside .pak (no compression or Zlib); a new "_P" package is written |
+| Visual Novel Maker | Games with a readable JSON data folder | PARTIAL | Messages, choices and phrases of the data folder; other languages stay |
 | Wolf RPG Editor | Versions 1, 2, and 3 need separate profiles | PARTIAL | Python bridge and archive tools |
+
+## What was proven
+
+"Invented game": an automated test with a synthetic game. "Copy of a real game": structure and hashes checked on a temporary copy, never the wording. Nothing here says that every game of an engine works. The same record is in the Compatibility tab.
+
+| Engine | Detect | Extract | Apply | Appear on screen | Restore |
+|---|---|---|---|---|---|
+| Generic files | not proven | invented game | invented game | not proven | invented game |
+| ChoiceScript | invented game | invented game | invented game | not proven | invented game |
+| Cocos Creator / Cocos2d-x | invented game | invented game | invented game | not proven | invented game |
+| Construct | not proven | invented game | invented game | not proven | invented game |
+| Defold | not proven | invented game | invented game | not proven | invented game |
+| Electron / HTML5 | not proven | invented game | invented game | not proven | invented game |
+| GameMaker | copy of a real game | copy of a real game | copy of a real game | not proven | copy of a real game |
+| GDevelop | invented game | invented game | invented game | not proven | invented game |
+| Godot | invented game | invented game | invented game | invented game | invented game |
+| Kirikiri 2 / Z | invented game | invented game | invented game | not proven | invented game |
+| Pixel Game Maker MV | invented game | invented game | invented game | not proven | invented game |
+| Ren’Py | invented game | invented game | invented game | not proven | invented game |
+| RPG Developer Bakin | invented game | not proven | not proven | not proven | not proven |
+| RPG Maker MV / MZ | copy of a real game | copy of a real game | copy of a real game | not proven | copy of a real game |
+| RPG Maker XP / VX / VX Ace | not proven | not proven | not proven | not proven | not proven |
+| SMILE GAME BUILDER | not proven | not proven | not proven | not proven | not proven |
+| SRPG Studio | invented game | invented game | invented game | not proven | invented game |
+| TyranoBuilder / TyranoScript | invented game | invented game | invented game | not proven | invented game |
+| Unity | invented game | invented game | invented game | not proven | invented game |
+| Unreal Engine | invented game | invented game | invented game | not proven | invented game |
+| Visual Novel Maker | invented game | invented game | invented game | not proven | invented game |
+| Wolf RPG Editor | not proven | not proven | not proven | not proven | invented game |
+
+A write cut short is also tested by killing the application inside each file it writes ([writeCrash](../../tests/unit/backup/writeCrash.test.js)). On 2026-12-22 the same was done on temporary copies of an MV, an MZ and a GameMaker game: every file came back identical.
 
 ## Known issues and remaining work
 
@@ -44,7 +75,7 @@ Commands and indentation control choices and flow.
 
 **Cheats:** Not implemented.
 
-- Implement a scene parser that preserves commands and variables.
+- Games compiled into a single HTML page are not read.
 - Test choices after translation.
 
 Sources: [Reference 1](https://www.choiceofgames.com/make-your-own-games/choicescript-intro/).
@@ -62,12 +93,12 @@ Sources: [Reference 1](https://docs.cocos.com/creator/3.8/manual/en/editor/publi
 
 ### Construct
 
-Creating a JSON file does not ensure the game loads it.
+Compiled exports and game loading logic outside recognized localization tables remain format-specific.
 
 **Cheats:** Not implemented.
 
-- Integrate loading of the generated translation file.
-- Validate exports and the internationalization plugin.
+- Validate real Construct 2/3 exports and runtime locale/plural loading.
+- Cover text stored in proprietary exported event data.
 
 Sources: [Reference 1](https://www.construct.net/en/make-games/manuals/construct-3/plugin-reference/internationalization).
 
@@ -99,8 +130,9 @@ Bytecode and YYC are not interchangeable formats.
 
 **Cheats:** No universal editor implemented.
 
-- Integrate and verify a data.win tool for each supported version.
-- Test format round trips and YYC runtime.
+- YYC games keep their text in the executable and are refused.
+- Single words in data.win are left out: they may be keys of the game code.
+- Validate a translated game in runtime.
 
 Sources: [Reference 1](https://github.com/UnderminersTeam/UndertaleModTool/issues), [Reference 2](https://underminersteam.github.io/usage/getting-started/).
 
@@ -112,8 +144,8 @@ Texts in events and extensions may be outside scene objects.
 
 **Cheats:** Not implemented.
 
-- Cover events, global objects, and external resources.
-- Test exports without game.json.
+- Cover text expressions in events and extensions.
+- Support JavaScript exports without project JSON.
 
 Sources: [Reference 1](https://forum.gdevelop.io/t/translate-extension/72249).
 
@@ -129,9 +161,9 @@ Translations must be loaded or registered; fonts and locale affect display.
 
 Loose localization CSVs preserve the source and neighboring languages and verify the selected destination column. A Godot 4.7.2 fixture displayed the Brazilian Portuguese column by reading the CSV directly and restored the original hash. Projects that load imported `.translation` resources need a separate runtime check. [Quality and runtime audit](OPENTRANSLATOR_QUALITY_AUDIT.md).
 
-**Cheats:** No generic cheats implemented.
+**Cheats:** Optional F8 panel on Godot 4 only.
 
-- Compiled resources, encrypted packs and games that use custom text formats still require separate support. The packed-table workflow applies to one package per operation.
+- Encrypted packs are not read; a runtime layer translates what the game shows ([per version](GODOT_VERSOES.md)). Custom text formats still require separate support.
 - Verify PO/plural loading and font fallback.
 
 Sources: [Reference 1](https://docs.godotengine.org/en/stable/tutorials/i18n/internationalizing_games.html).
@@ -142,7 +174,8 @@ UTF-8/Shift-JIS and script variants need correct decoding.
 
 **Cheats:** Requires a compatible hook; not verified in this review.
 
-- Implement KAG/TJS and XP3 parsing by variant.
+- Encrypted or protected archives are refused; protections are not bypassed.
+- Text written in TJS scripts is not read.
 - Test fonts and variables in a real game.
 
 Sources: [Reference 1](https://wamsoft.github.io/krkrz_dev/en/guide/CommandLine/).
@@ -151,10 +184,10 @@ Sources: [Reference 1](https://wamsoft.github.io/krkrz_dev/en/guide/CommandLine/
 
 The name MV does not mean the RPG Maker MV pipeline is compatible.
 
-**Cheats:** Not verified.
+**Cheats:** Not implemented.
 
-- Implement a dedicated data and runtime adapter.
-- Validate component version and architecture.
+- Validate other package variants, fonts and plugins.
+- Validate a translated game in runtime.
 
 ### Ren’Py
 
@@ -169,7 +202,7 @@ Sources: [Reference 1](https://www.renpy.org/doc/html/translation.html), [Refere
 
 ### RPG Developer Bakin
 
-A feature listed by MTool is not evidence of OpenTranslator support.
+The game data is signed and is not read.
 
 **Cheats:** Not implemented.
 
@@ -209,6 +242,7 @@ A feature listed by MTool is not evidence of OpenTranslator support.
 
 **Cheats:** Not implemented.
 
+- The game format has no public documentation, and there was no game to test.
 - Implement a dedicated detector and parser.
 - Validate resources, translations, and saves.
 
@@ -216,12 +250,12 @@ Sources: [Reference 1](https://mtool.app/).
 
 ### SRPG Studio
 
-Engine detection does not prove translation or attribute editing.
+A published game keeps its data in the encrypted data.dts and is refused.
 
 **Cheats:** Not verified.
 
-- Add a dedicated adapter and authorized fixtures.
-- Validate fonts, save/load, and hooks by architecture.
+- Event text (_EventText) is not translated.
+- Validate the translated project in SRPG Studio.
 
 ### TyranoBuilder / TyranoScript
 
@@ -229,7 +263,7 @@ Scenario tags and fonts must not be treated as plain text.
 
 **Cheats:** Not verified.
 
-- Implement a scenario parser that preserves tags.
+- Games packed inside the .exe or in a package.nw file are not read.
 - Test exports and multilingual display.
 
 Sources: [Reference 1](https://tyranobuilder.com/faq/).
@@ -238,7 +272,7 @@ Sources: [Reference 1](https://tyranobuilder.com/faq/).
 
 IL2CPP, TMP, and fonts require a compatible loader/plugin combination.
 
-**Cheats:** No verified universal attribute editor.
+**Cheats:** Adjustable walking speed on Unity Mono; no attribute editor.
 
 - Check BepInEx/IL2CPP and architecture before installation.
 - Test TMP, rich text, and text created after scene loading.
@@ -251,19 +285,18 @@ Loaded locale, hashes, and package priority affect translations.
 
 **Cheats:** No universal gameplay cheats.
 
-- Test IoStore and newer package versions.
+- Encrypted, signed and Oodle-compressed packages are refused.
 - Validate fonts, text in images, and strings outside LocRes.
 
 Sources: [Reference 1](https://dev.epicgames.com/documentation/en-us/unreal-engine/localization-overview?application_version=4.27).
 
 ### Visual Novel Maker
 
-No dedicated integration; do not confuse with RenPy or Tyrano.
+Encrypted or packed data folders are not read.
 
 **Cheats:** Not implemented.
 
-- Map formats and versions.
-- Create extraction/application fixtures and runtime tests.
+- Validate a translated game in runtime.
 
 Sources: [Reference 1](https://mtool.app/).
 

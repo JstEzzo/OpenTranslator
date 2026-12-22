@@ -1,6 +1,6 @@
 const assert = require("assert");
-const EngineRoutingGuard = require("../../src/core/engineRoutingGuard");
-const RenPyAppDataResolver = require("../../src/discovery/renpyAppDataResolver");
+const EngineRoutingGuard = require("../../src/core/detection/engineRoutingGuard");
+const RenPyAppDataResolver = require("../../src/engines/renpy/renpyAppDataResolver");
 
 console.log("=== TEST SUITE: Engine Diagnostic Routing & Cross-Engine Protection ===");
 

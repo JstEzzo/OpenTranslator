@@ -1,5 +1,7 @@
 # Qualidade e cobertura
 
+Quem julga o texto é o dono: não leia as frases do jogo (regra do CLAUDE.md). As revisões linguísticas abaixo são perguntas a fazer a ele.
+
 Em imagens, confira recortes que separam rótulos vizinhos, confiança do OCR e legibilidade no estado de foco. Compare o alfa integral e os pixels fora das regiões. Dentro das regiões, revise vestígios de glifos, mudanças no fundo, contraste, estilo e centralização. Apresente o resultado como revisão pendente se houver arte danificada ou ação ambígua.
 
 No OCR automático, confira a orientação sugerida por região. Leituras horizontais de baixa confiança podem ser reavaliadas com rotação de 180° ou espelhamento. Para regiões verticais, o OCR pode tentar 90° e 270°, preservando o fluxo próprio do japonês vertical. Símbolos isolados e caracteres únicos pouco confiáveis podem ficar fora da lista automática. Confira o original e use um recorte manual quando houver um rótulo curto legítimo. Para fundos texturizados, compare a prévia em Texto comum com a opção G’MIC e inspecione o Fundo limpo antes de aprovar.
@@ -17,8 +19,6 @@ Associe cada amostra à cena, ao identificador, ao arquivo e à largura disponí
 Revise os textos por arquivo, papel, cena e personagem. Use glossário para nomes e termos recorrentes. Confira escapes, tags, espaços, quebras, truncamento e repetição. Separe problemas estruturais de revisão linguística.
 
 Conte as ocorrências de origem, inclusive quando o provedor reutilizar uma tradução duplicada. Registre entradas dispensadas, pendentes e não avaliadas. Inclua imagens com texto, fontes, recursos criptografados e conteúdo dinâmico nas limitações. Uma conferência por hash mede a integridade dos arquivos.
-
-No Marian local, o fluxo direto tenta uma segunda decodificação para até 48 entradas rejeitadas por repetição, saída idêntica ou saída do modelo que exige revisão. Confira o motivo de cada entrada e separe aprovação automática de aprovação linguística. Examine o diálogo com frases vizinhas antes de instalar resultados duvidosos num jogo real. Mantenha escapes e variáveis sujeitos à mesma validação nas duas passagens.
 
 No RPG Maker MV/MZ, compare as linhas do evento e a caixa renderizada. Uma repartição dos comandos 401 pode manter a quantidade de linhas e preservar expressões como «por favor», enquanto a quebra por pixels depende da fonte e da largura real da janela.
 

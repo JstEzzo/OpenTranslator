@@ -71,6 +71,9 @@ function trackPageShutdown() {
     if (expiry <= now) closedPages.delete(id);
   }
   pageShutdownTimer = setTimeout(() => {
+    // Closing the window by accident (Ctrl+W) must not cancel a translation:
+    // the job goes on, a new window follows it, and the app exits after it.
+    if (require('../core/gameService').activeTranslationJobs.size) return trackPageShutdown();
     terminateAllProcessesAndExit('Last OpenTranslator page closed');
   }, lastExpiry - now + PAGE_RELOAD_GRACE_MS);
   pageShutdownTimer.unref();
@@ -87,10 +90,10 @@ function logInternal(level, msg) {
  * Encerra o processo com motivo, de forma idempotente.
  * Substitui as duas implementacoes divergentes que existiam
  * (server.js:shutdownAll e httpServer:terminateAllProcessesAndExit).
- * A implementacao canonica esta em src/core/shutdownCoordinator.js.
+ * A implementacao canonica esta em src/core/jobs/shutdownCoordinator.js.
  */
 function terminateAllProcessesAndExit(reason) {
-  return require('../core/shutdownCoordinator').requestShutdown(reason);
+  return require('../core/jobs/shutdownCoordinator').requestShutdown(reason);
 }
 
 // SIGINT/SIGTERM sao tratados exclusivamente pelo shutdownCoordinator,
@@ -101,7 +104,7 @@ const server = http.createServer((req, res) => {
   // without restricting the existing inline styles or local game hooks.
   res.setHeader('Content-Security-Policy', "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   res.setHeader('X-Frame-Options', 'DENY');
-  if (require('../core/shutdownCoordinator').isShuttingDown()) {
+  if (require('../core/jobs/shutdownCoordinator').isShuttingDown()) {
     res.writeHead(503, { 'Content-Type': 'application/json', Connection: 'close' });
     res.end(JSON.stringify({ ok: false, error: 'Aplicacao encerrando' }));
     return;
@@ -317,7 +320,7 @@ const server = http.createServer((req, res) => {
           return;
         }
 
-        const lifecycle = require('../core/shutdownCoordinator');
+        const lifecycle = require('../core/jobs/shutdownCoordinator');
         if (lifecycle.isShuttingDown()) {
           res.writeHead(503, { 'Content-Type': 'application/json', Connection: 'close' });
           res.end(JSON.stringify({ ok: false, error: 'Aplicacao encerrando' }));

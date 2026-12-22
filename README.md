@@ -1,99 +1,101 @@
 <div align="center">
 
-<img src="resources/OpenTranslator.ico" width="100" alt="OpenTranslator logo"/>
+<img src="resources/OpenTranslator.png" width="100" alt="OpenTranslator logo"/>
 
 # OpenTranslator
 
-**Desktop tools for game translation, engine integrations, and supported runtime cheats.**
+**Translates PC games on Windows, keeps a backup, and puts the original back when you ask.**
 
-[![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?logo=windows)](https://github.com/JstEzzo/OpenTranslator)
+[![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?logo=windows)](https://github.com/JstEzzo/OpenTranslator/releases)
 [![Node.js](https://img.shields.io/badge/Node.js-24-green?logo=node.js)](package.json)
 [![Status](https://img.shields.io/badge/Status-In%20validation-yellow)](docs/engines/ENGINE_SUPPORT_MATRIX.md)
+[![License](https://img.shields.io/badge/License-Free%2C%20not%20for%20sale-lightgrey)](LICENSE)
 
 </div>
 
-## Download and run
+OpenTranslator finds the text inside a game, sends it to an online translation service, checks the answer, and writes the translation into the game's own files. The interface is available in English and Portuguese.
 
-Download **OpenTranslator-Win64-Portable.zip** from [GitHub Releases](https://github.com/JstEzzo/OpenTranslator/releases). The first public download is [1.0.0 Preview 1](https://github.com/JstEzzo/OpenTranslator/releases/tag/1.0.0-preview.1). Extract the entire archive and open `OpenTranslator.exe`. Keep its subdirectories beside the executable. `SHA256SUMS.txt` is included on the release page to verify the ZIP.
+## Download
 
-**Code → Download ZIP** downloads the development source, including tests and documentation. It is not the portable application. Development builds are also available from successful **Build portable OpenTranslator** runs on the [Actions page](https://github.com/JstEzzo/OpenTranslator/actions/workflows/release.yml); these artifacts have limited retention and may require GitHub sign-in. The automatic `v*` tag workflow creates draft releases. The published preview is not a stable compatibility certification; read its known limitations before testing game modifications.
+1. Download **OpenTranslator-Win64-Portable.zip** from the [Releases page](https://github.com/JstEzzo/OpenTranslator/releases).
+2. Extract the whole archive to a folder.
+3. Open `OpenTranslator.exe` and keep the other folders beside it.
 
-The application and native launcher use **English**, including when an older configuration contains `lang: "pt"`. The interface language is separate from the source and target languages selected for game translation. Changing the application language does not translate a game or change its target language.
+The available download, [1.0.0 Preview 1](https://github.com/JstEzzo/OpenTranslator/releases/tag/1.0.0-preview.1) (November 2026), is a test version and **older than this page**: some of what is described here is only in the source code for now. `SHA256SUMS.txt` on the release page lets you verify the ZIP. **Code → Download ZIP** gives you the source code, not the application.
 
-The standard portable profile includes Node 24, runtime dependencies, and the resources available during the build. Personal settings, games, caches, saves, and development history are excluded. The native injector `loaders/inject.exe` is optional and excluded from the standard profile. Features that need an absent component remain unavailable. Check `RELEASE_MANIFEST.json` for the actual contents.
+## Translate a game
 
-## What is supported?
+1. Close the game. In **Games**, choose **Add game** or drop its main executable into the library.
+2. Select **Translate** and choose the source and target languages.
+3. Use **Preview text** to see what was found, then **Start translation**.
+4. Open the game and check the result.
 
-Support is **partial and dependent on the engine version, game format, architecture, plugins, and installed tools**. Detecting an engine is not proof that translation, runtime hooks, cheats, or restoration work in every game.
+To undo it, close the game, open **Recovery** and restore the session. See the [user guide](docs/user/USER_GUIDE.md) and [troubleshooting](docs/user/TROUBLESHOOTING.md).
 
-| Engine family | Current integration | Important limits |
+**Privacy:** the game's text is sent to the translation service selected in **Settings** (Google by default). Text that was already translated is reused from a local cache. There is no offline translation.
+
+## Supported games
+
+Support is partial. It depends on the engine version, the game's files and its plugins, and recognizing an engine does not mean every game made with it can be translated.
+
+| Engine | What is translated | Main limits |
 |---|---|---|
-| RPG Maker MV / MZ | JSON extraction/application; JavaScript runtime bridge | Plugin combinations and NW.js versions need individual testing |
-| RPG Maker XP / VX / VX Ace | Ruby Marshal / RGSS archive bridge | Validate each RGSS generation, RTP, and encoding |
-| Ren’Py | Scripts and additive translation layer | Python 2/3, RPA/RPYC versions, interpolation, and GUI differences matter |
-| Unity | Asset/resource tools and loader-dependent XUnity integration | Mono and IL2CPP require different validation; no universal runtime guarantee |
-| Unreal Engine | LocRes handling and package-related tooling | Pak/IoStore extraction, locale loading, fonts, and package priority matter |
-| Godot, Wolf RPG, Electron/HTML5 | Dedicated adapters or bridges | Imported/compiled resources, archives, fonts, and runtime configurations vary |
-| GameMaker, Construct, Defold, Cocos, GDevelop | Format-specific partial integrations | External text or generated files may require additional game-side loading |
+| RPG Maker MV / MZ | Game data, and text shown while playing | Plugins may need their own support |
+| RPG Maker XP / VX / VX Ace | Game data and RGSS archives | Not proven by automated tests |
+| Ren'Py | Scripts, through a translation layer | Differs between Ren'Py 6, 7 and 8 |
+| Unity | Resources and text in the code | Fonts and loader vary; encrypted IL2CPP metadata is refused |
+| Unreal Engine | Localization files (`.locres`), loose or in `.pak` | Encrypted, signed and Oodle-compressed packages are refused |
+| Godot | Localization tables and dialogue; a runtime layer for encrypted packs | Differs between Godot 2, 3 and 4 |
+| GameMaker | Language files and sentences in `data.win` | YYC games are refused; single words are left out |
+| Wolf RPG Editor | Game data, through archive tools | Mostly not proven by automated tests |
+| Electron / HTML5, Construct, Defold, Cocos, GDevelop, Pixel Game Maker MV | Readable text and localization files | Text in compiled code may be missed |
+| TyranoScript, Kirikiri (KAG), ChoiceScript, Visual Novel Maker | Scenario and message files | Tested only with invented games |
+| SRPG Studio | Projects with an exported `Localization` folder | Published games are encrypted and refused |
 
-See the [current compatibility profiles](config/engineCompatibility.json), [engine support guide](docs/engines/ENGINE_SUPPORT_MATRIX.md) and [compatibility corrections and outstanding validation](docs/engines/COMPATIBILITY_REVIEW_2026-11-06.md). Construct now updates recognized localization files in place; GDevelop covers global and scene text objects in both `game.json` and `data.json`. A provider's presence or a historical PASS label is not a game compatibility certificate. Cheats require a working game bridge; OpenTranslator is not a universal memory editor.
+The [engine support guide](docs/engines/ENGINE_SUPPORT_MATRIX.md) shows what was proven for each engine: detecting, reading, writing, appearing on screen, and restoring. The same record is in the **Compatibility** tab.
 
-OpenTranslator does not bypass protections. Games shipped in encrypted or protected packages, such as `game.dcp` with `DCP_AssetProtection.bin` or a Bakin `data.rbpack` (`BKNPAK` signature), remain blocked; it reports them instead of trying to unpack them.
+**Protections are not bypassed.** Encrypted or protected games, such as RPG Developer Bakin packages, are reported and left untouched.
 
-New automatic translations generally require the selected online provider or a separately configured local provider. Cached translations can be reused offline; that does not make every translation workflow offline.
+**Cheats** exist for some engines, including RPG Maker MV/MZ and Godot 4 (F8 panel) and Unity Mono (walking speed). OpenTranslator is not a universal memory editor.
 
-## Startup and shutdown
+## Command line
 
-1. Open `OpenTranslator.exe` in the extracted portable directory.
-2. The launcher checks required files, the runtime, native dependencies, writable directories, local ports, HTTP, frontend assets, and RPC.
-3. It opens one application interface and normally moves its diagnostic panel to the Windows tray.
-4. Use **Exit OpenTranslator** in the launcher or tray to shut down through the application's recovery-aware lifecycle.
+The same translation can run from a terminal, in the project or application folder:
 
-Default local ports are **8080** for the application and **16005** for the game bridge. A port conflict is reported; unrelated processes must not be terminated merely because they use a port.
+```powershell
+.\opentranslator.cmd dry-run --game "C:\Games\MyGame"
+.\opentranslator.cmd translate --game "C:\Games\MyGame" --source ja --target pt-BR --allow-partial
+.\opentranslator.cmd rollback --game "C:\Games\MyGame"
+```
 
-## Development and verification
+`dry-run` only shows what would be translated. `rollback` with only `--game` undoes every translation of that game. All commands are in the [CLI reference](docs/engines/OPENTRANSLATOR_CLI.md).
 
-Use **Node 24 on Windows x64** for the portable build and native dependencies.
+## If it does not open
+
+- Close other copies through **Exit OpenTranslator** in the launcher or the Windows tray.
+- The application uses the local ports **8080** and **16005**. If another program holds one of them, the launcher says so.
+- `.\OpenTranslator.exe --safe` turns off graphics acceleration, and `.\OpenTranslator.exe --debug` shows more detail.
+
+## Development
+
+Use Windows x64 with Node 24.
 
 ```powershell
 npm ci
+npm start
 npm run verify
 ```
 
-`verify` runs repository checks, the success-contract audit, and the registered test suites. Passing these checks does not certify every engine version or replace visual tests in real games. Historical lab scripts are available as `npm run legacy:renpy` and `npm run legacy:mz`; their fixture requirements differ from the default suite.
+`verify` runs the code checks and every registered test, using invented games. It does not prove that a translation looks right in a real game.
 
-## Build a portable package
-
-The destination must be a new directory outside the source tree:
+To build the portable application, give a new folder outside the source tree:
 
 ```powershell
 npm run package:portable -- --output ..\OpenTranslator-portable
 ```
 
-To include optional components available in the local source:
+More: [documentation index](docs/INDEX.md), [architecture guide](docs/GUIA-DETALHADO.md), [RPC reference](docs/REFERENCIA-RPC.md), [packaging](docs/PRODUCTION_MANIFEST.md).
 
-```powershell
-npm run package:portable -- --profile complete --output ..\OpenTranslator-complete
-```
+## License
 
-The builder compiles the C# launcher, includes `bin/node.exe`, checks SQLite/WS/ExcelJS using the bundled runtime, and writes a manifest with hashes. It refuses an existing destination. A complete profile cannot supply tools that were absent from the build source.
-
-Launcher diagnostics:
-
-```powershell
-.\OpenTranslator.exe --smoke-test
-.\OpenTranslator.exe --debug
-.\OpenTranslator.exe --safe
-```
-
-## Documentation
-
-- [Documentation index](docs/INDEX.md)
-- [Detailed architecture and file guide](docs/GUIA-DETALHADO.md)
-- [File-by-file code catalogue](docs/CATALOGO-DO-CODIGO.md)
-- [Static RPC reference](docs/REFERENCIA-RPC.md)
-- [Packaging and distribution](docs/PRODUCTION_MANIFEST.md)
-- [Organization and historical records](docs/ORGANIZACAO-E-DISTRIBUICAO.md)
-- [Troubleshooting](docs/user/TROUBLESHOOTING.md)
-
-Documentation describes implementation and evidence separately. Historical records are retained as historical material, not current promises of universal compatibility.
+Free to use, change and share, including at work. It may not be sold. See [LICENSE](LICENSE).

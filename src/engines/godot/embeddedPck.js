@@ -35,7 +35,7 @@ function findEmbeddedPck(file) {
     if (fs.readSync(fd, header, 0, 20, offset) !== 20 ||
         header.toString('ascii', 0, 4) !== 'GDPC') return null;
     const version = header.readUInt32LE(4);
-    if (version < 1 || version > 4) return null;
+    if (version > 4) return null;
     const godotVersion = [8, 12, 16].map(i => header.readUInt32LE(i)).join('.');
     return { offset, version, godotVersion };
   } catch {
@@ -43,6 +43,15 @@ function findEmbeddedPck(file) {
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
+}
+
+// Godot 2, 3 and 4 need different scripts for the same thing: 0 when unknown.
+function engineMajor(root) {
+  for (const name of listPacks(root)) {
+    const info = findStandalonePck(path.join(root, name)) || findEmbeddedPck(path.join(root, name));
+    if (info) return Number(info.godotVersion.split('.')[0]);
+  }
+  return 0;
 }
 
 function listPacks(root) {
@@ -53,4 +62,4 @@ function listPacks(root) {
   ).map(entry => entry.name);
 }
 
-module.exports = { findEmbeddedPck, findStandalonePck, listPacks };
+module.exports = { findEmbeddedPck, findStandalonePck, listPacks, engineMajor };

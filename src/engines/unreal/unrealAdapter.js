@@ -11,16 +11,17 @@
 
 const fs = require('fs');
 const path = require('path');
-const BaseEngineAdapter = require('../../core/baseEngineAdapter');
-const CodeProtector = require('../../core/codeProtector');
-const BackupManager = require('../../core/backupManager');
+const BaseEngineAdapter = require('../../core/detection/baseEngineAdapter');
+const CodeProtector = require('../../core/quality/codeProtector');
+const BackupManager = require('../../core/backup/backupManager');
 const UnrealHandler = require('./unrealHandler');
 
 const UnrealLocResProvider = require('./unrealLocResProvider');
 const { rollbackResult } = require('../rollbackResult.js');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
-const { startApplyContract } = require('../../core/applyContract');
-const { PartialReport } = require('../../core/partialApply');
+const { startApplyContract } = require('../../core/backup/applyContract');
+const { PartialReport } = require('../../core/backup/partialApply');
+const Documents = require('../script/documentAdapter');
 
 class UnrealAdapter extends BaseEngineAdapter {
   constructor() {
@@ -37,6 +38,7 @@ class UnrealAdapter extends BaseEngineAdapter {
     this.codeProtector = new CodeProtector({ engine: "unreal" });
     this.backupManager = new BackupManager({ backupDirName: ".opent_unreal_backup" });
     this.handler = new UnrealHandler();
+    this.pakFormat = require('./pakFormat').makeFormat(gameDir => this.handler._findPakFiles(gameDir));
   }
 
   getDetailedDeclaration() {
@@ -77,11 +79,7 @@ class UnrealAdapter extends BaseEngineAdapter {
     const allTexts = [];
     const acc = new PartialReport();
     const locFiles = this.handler._findLocresFiles(gameDir);
-    if (!locFiles.length) {
-      return { success: false, texts: [], count: 0, universeComplete: false,
-        code: this.handler._findPakFiles(gameDir).length ? 'UNREAL_PAK_REQUIRES_EXTRACTION' : 'UNREAL_LOCALIZATION_NOT_FOUND',
-        error: 'Localizacao Unreal nao extraida. Pacotes .pak nao podem ser tratados como jogo sem texto.' };
-    }
+    if (!locFiles.length) return Documents.extractDocument(this.pakFormat, gameDir, options, this.codeProtector, this.id);
     for (const locFile of locFiles) {
       const relFile = path.relative(gameDir, locFile).replace(/\\/g, '/');
       try {
@@ -105,7 +103,16 @@ class UnrealAdapter extends BaseEngineAdapter {
     return { valid: true, errors: [], warnings: [] };
   }
 
+  // An empty plan keeps the direct apply of loose .locres files.
+  planApply(gameDir, texts, translations, options = {}) {
+    if (texts[0]?.format !== this.pakFormat.id) return [];
+    return Documents.prepare(this.pakFormat, gameDir, texts, translations, options, this.codeProtector, this.id).outputs.map(output => output.relative);
+  }
+
   async apply(gameDir, texts, translations, options = {}) {
+    if (texts[0]?.format === this.pakFormat.id) {
+      return Documents.applyDocument(this.pakFormat, gameDir, texts, translations, options, this.codeProtector, this.id, this.backupManager);
+    }
     // FASE 10 / D1 — o contrato de apply. O plano de arquivos vem dos textos.
     const ac = startApplyContract(gameDir, texts);
     const byFile = new Map();
@@ -155,6 +162,7 @@ class UnrealAdapter extends BaseEngineAdapter {
           const buf = fs.readFileSync(fullPath);
           const parsed = UnrealLocResProvider.parseLocRes(buf);
           const namespaces = parsed.namespaces || {};
+          let fileApplied = 0;
 
           for (const item of fileTexts) {
             const tr = translations.get ? translations.get(item.id) : translations[item.id];
@@ -163,14 +171,16 @@ class UnrealAdapter extends BaseEngineAdapter {
               const restored = this.codeProtector.restore(tr, item.tokens || []);
               const previous = namespaces[item.namespace][item.key];
               namespaces[item.namespace][item.key] = { ...(previous && typeof previous === 'object' ? previous : {}), value: restored.restoredText };
-              appliedCount++;
+              fileApplied++;
             }
           }
+          if (!fileApplied) continue; // nothing to change: leave the file as it is
 
           const compiledLocRes = UnrealLocResProvider.buildLocRes(namespaces);
           fs.writeFileSync(fullPath, compiledLocRes);
           ac.wrote(path.relative(gameDir, fullPath).replace(/\\/g, "/"), compiledLocRes);
           modifiedFiles.add(fullPath);
+          appliedCount += fileApplied;
           anySucceeded = true;
         } catch (e) {
           // FASE 9 / U-001 — a falha deixou de ser silenciosa e deixou de ser
@@ -185,8 +195,12 @@ class UnrealAdapter extends BaseEngineAdapter {
     // Derivado do que aconteceu de fato, nao de uma constante.
     const allFailed = !anySucceeded && forEachFile.length > 0;
     const ok2 = failedFiles.length === 0;
+    // Audit 2026-12-06 (A-13): one failed file makes the apply partial, and
+    // a partial apply is not a success; the pipeline then rolls back.
     return ac.finish({
-      success: !allFailed,
+      success: ok2,
+      failedFiles,
+      ...(ok2 ? {} : { error: 'Write failed for ' + failedFiles.map(f => f.file + ' (' + f.error + ')').join('; ') }),
       modifiedFiles: Array.from(modifiedFiles),
       count: appliedCount,
       // A mensagem nao pode afirmar sucesso quando nenhum arquivo foi gravado.

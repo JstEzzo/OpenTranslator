@@ -17,7 +17,7 @@
  */
 
 const gameService = require("../core/gameService");
-const EngineDetector = require("../core/engineDetector");
+const EngineDetector = require("../core/detection/engineDetector");
 const R = require("./rpcResponse");
 const fs = require("fs");
 const path = require("path");
@@ -29,7 +29,7 @@ function resolveSaveDirectory(game) {
   const dir=path.dirname(exe);
   const candidates=[path.join(dir,'save'),path.join(dir,'www','save'),path.join(dir,'Save')];
   if(['renpy','python'].includes(game.constArgs?.engine)) {
-    const resolved=require('../discovery/renpyAppDataResolver').resolveGameAppDataDir(
+    const resolved=require('../engines/renpy/renpyAppDataResolver').resolveGameAppDataDir(
       dir,game.libConf?.title || path.basename(dir),{engine:'renpy'});
     if(resolved.success&&resolved.appDataDir)candidates.unshift(resolved.appDataDir);
   }
@@ -70,24 +70,9 @@ function resolveGameDir(params = {}) {
   return sanitizePath(raw) || "";
 }
 
-const {
-  ENGINES_DEF,
-  detectEngine,
-  findDataDir,
-  getExeArch,
-  getHookDll,
-  patchGameData,
-  backupGameData,
-  restoreGameData,
-  restoreOldestBackup,
-  checkProcessRunning,
-  findGameOnDisk,
-  runPythonScript,
-  healGameData,
-  executeTranslationPipeline
-} = require("../core/gameEngine");
+const { ENGINES_DEF, detectEngine, findDataDir, getExeArch, getHookDll, backupGameData, restoreGameData, checkProcessRunning, findGameOnDisk, pickGameExecutable, runPythonScript } = require("../core/gameEngine");
 
-const { extractGameTexts } = require("../extractors/extractor");
+const { extractGameTexts } = require("../engines/rpgmaker/extractor");
 
 const {
   loadGlossary,
@@ -397,7 +382,7 @@ const handlers = {
     let gameDir = resolvedExePath;
     if (stat.isDirectory()) {
       gameDir = resolvedExePath;
-      const candidates = require('../core/imageTranslationService').gameCandidates(gameDir);
+      const candidates = require('../core/images/imageTranslationService').gameCandidates(gameDir);
       if (candidates.length > 1) return { status: 'SELECTION_REQUIRED', candidates };
       if (candidates.length === 1) {
         resolvedExe = candidates[0].exePath;
@@ -428,7 +413,7 @@ const handlers = {
     return { ok: true, key, data: gameData, detection };
   },
   imageTranslation({ action, input, gameKey, id, regions, boxes, orientations, previewHash, evidencePath }) {
-    const images = require('../core/imageTranslationService');
+    const images = require('../core/images/imageTranslationService');
     const queueInput = () => {
       const selected = gameKey ? resolveGameDir({ gameKey }) : sanitizePath(input);
       if (!selected) throw new Error('Selecione uma imagem, pasta ou jogo.');
@@ -439,7 +424,7 @@ const handlers = {
         const target = queueInput();
         if (images.queueStatus(target)?.phase === 'RUNNING') return images.queueStatus(target);
         const operation = images.runQueue(target, Boolean(gameKey));
-        require('../core/shutdownCoordinator').trackOperation(operation).catch(error => global.log?.('error', error.message));
+        require('../core/jobs/shutdownCoordinator').trackOperation(operation).catch(error => global.log?.('error', error.message));
         return images.queueStatus(target);
       }
       case 'queueStatus': return images.queueStatus(queueInput());
@@ -505,7 +490,7 @@ const handlers = {
         };
       }
       const targetDir = detection.detectedSubdir || (fs.statSync(targetPath).isDirectory() ? targetPath : path.dirname(targetPath));
-      const RenpyAdapter = require("../engines/renpy/adapter/renpyAdapter");
+      const RenpyAdapter = require("../engines/renpy/renpyAdapter");
       const adapter = new RenpyAdapter();
 
       const startTime = Date.now();
@@ -588,7 +573,7 @@ const handlers = {
 
     global.isLaunchingGame = true;
     try {
-      const lifecycle = require('../core/shutdownCoordinator');
+      const lifecycle = require('../core/jobs/shutdownCoordinator');
       if (lifecycle.isShuttingDown()) return { ok: false, error: 'Aplicacao encerrando' };
       const pendingRestore = await lifecycle.restorePendingGame();
       if (!pendingRestore.ok) return { ok: false, error: pendingRestore.error };
@@ -631,32 +616,14 @@ const handlers = {
       bakDir = backupGameData(gameDir);
       if (!bakDir) return { ok: false, error: 'Backup do overlay nao confirmado; jogo preservado' };
       global.launchedBak = bakDir;
-      // Garante injeção de CheatOverlay.js para suporte ao Dual Hook / Runtime Translation
+      // The in-game cheat panel (F8, own window) replaces the old CheatOverlay.
       try {
-        const dataDir = findDataDir(gameDir);
-        if (dataDir) {
-          const wwwDir = path.dirname(dataDir);
-          const htmlPath = path.join(wwwDir, "index.html");
-          if (fs.existsSync(htmlPath)) {
-            let html = fs.readFileSync(htmlPath, "utf8");
-            if (!html.includes("CheatOverlay.js")) {
-              html = html.replace("</head>", '<script type="text/javascript" src="CheatOverlay.js"></script></head>');
-              fs.writeFileSync(htmlPath, html, "utf8");
-            }
-            const cheatScriptPath = path.join(wwwDir, "CheatOverlay.js");
-            const templateCandidates = [
-              path.join(global.ROOT, "resources", "templates", "CheatOverlayTemplate.js"),
-              path.join(global.ROOT, "templates", "CheatOverlayTemplate.js")
-            ];
-            const templatePath = templateCandidates.find(p => fs.existsSync(p));
-            if (templatePath) {
-              fs.copyFileSync(templatePath, cheatScriptPath);
-              global.log("success", "CheatOverlay injetado com sucesso no jogo.");
-            }
-          }
-        }
+        const CheatPanel = require('./cheatPanel');
+        // Unity: it changes the game's code, so only the user's button or command installs it.
+        const panel = CheatPanel.engineOf(gameDir) === 'unity' ? {} : CheatPanel.run(gameDir, 'install');
+        if (panel.ok) global.log("success", "Painel de cheats F8 pronto no jogo.");
       } catch (e) {
-        global.log("warn", "Aviso ao injetar CheatOverlay: " + e.message);
+        global.log("warn", "Painel de cheats nao instalado: " + e.message);
       }
     }
 
@@ -787,7 +754,7 @@ const handlers = {
     global.unverifiedDetachedGameProcess = Boolean(proc.spawnfile &&
       path.resolve(proc.spawnfile).toLowerCase() === path.resolve(injectExe).toLowerCase());
     if (proc.pid) {
-      const registration = require('../core/ownedProcessRegistry').register(proc, {
+      const registration = require('../core/running/ownedProcessRegistry').register(proc, {
         executable: proc.spawnfile || exe, sessionId: key,
       });
       if (!registration.ok) global.log('warn', 'Processo nao registrado: ' + registration.reason);
@@ -809,7 +776,7 @@ const handlers = {
       );
       if (global.launchedBak) {
         const bakToRestore = global.launchedBak;
-        require('../core/shutdownCoordinator').scheduleGameRestore(bakToRestore);
+        require('../core/jobs/shutdownCoordinator').scheduleGameRestore(bakToRestore);
       }
       global.launchedProc = null;
       global.launchedKey = null;
@@ -820,7 +787,7 @@ const handlers = {
       global.log("error", "Process error: " + err.message);
       if (global.launchedBak) {
         const bakToRestore = global.launchedBak;
-        require('../core/shutdownCoordinator').scheduleGameRestore(bakToRestore);
+        require('../core/jobs/shutdownCoordinator').scheduleGameRestore(bakToRestore);
       }
       global.launchedProc = null;
       global.launchedKey = null;
@@ -957,12 +924,11 @@ const handlers = {
       }
     };
 
+    // Audit 2026-12-06 (A-22): only this game's file. The global JSON and the
+    // SQLite cache are shared by every game (keyed by text and languages, not
+    // by game); removing them here erased the cache of all other games while
+    // the UI said "this game's cache". Clearing them is clearGlobalCache.
     apagar('trans_cache.json (local do jogo)', path.join(gameDir, "trans_cache.json"));
-    // Ambos os locais do cache global: o canônico e o legado.
-    apagar('global_trans_cache.json (DATA_DIR)',
-      path.join(global.DATA_DIR, "global_trans_cache.json"));
-    apagar('global_trans_cache.json (ROOT, legado)',
-      path.join(global.ROOT, "global_trans_cache.json"));
 
     const ok = falhas.length === 0;
     global.log(ok ? "success" : "warn",
@@ -976,10 +942,35 @@ const handlers = {
       status: ok ? 'CLEARED' : 'PARTIALLY_CLEARED',
       removidos,
       falhas,
+      sharedCacheKept: true,
+      note: 'O cache compartilhado entre jogos não foi apagado; textos iguais '
+        + 'aos de outros jogos continuam vindo dele. Para apagá-lo, use "Limpar histórico".',
       warning: ok ? null
         : 'A remoção não foi completa. Parte do cache continua no disco e '
           + 'voltará a ser usada na próxima tradução.',
     };
+  },
+  // Audit 2026-12-06 (A-30): what the startup crash recovery found and did.
+  getStartupRecovery() {
+    const state = global.STARTUP_RECOVERY || { checkedAt: null, results: [] };
+    const results = state.results || [];
+    return {
+      checkedAt: state.checkedAt,
+      error: state.error || null,
+      recovered: results.filter(r => r.status === 'RECOVERED').length,
+      notRecovered: results.filter(r => ['RECOVERY_FAILED', 'NO_USABLE_COPY'].includes(r.status)).length,
+      skipped: results.filter(r => ['SKIPPED_BUSY', 'GAME_MISSING'].includes(r.status)).length,
+      corrupt: (results.corrupt || []).length,
+      results: results.map(r => ({ txId: r.txId || null, gamePath: r.gamePath, status: r.status,
+        restored: r.restored || [], failed: r.failed || [], backupRetained: r.backupRetained || null, reason: r.reason || null })),
+    };
+  },
+  // F8 cheat panel of a library game: status, install or remove.
+  async cheatPanel(params = {}) {
+    const game = resolveGameDir(params);
+    if (!game || !fs.existsSync(game)) return { ok: false, error: 'Game directory is unavailable.' };
+    const { runningProcesses } = require('../cli/inspection');
+    return require('./cheatPanel').run(game, params.action || 'status', { running: dir => runningProcesses(dir).running });
   },
   async listRecoveryBackups(params = {}) {
     return gameService.listRecoveryBackups(resolveGameDir(params));
@@ -990,13 +981,19 @@ const handlers = {
     if (options.backupStore !== undefined || options.sessionId !== undefined) {
       return gameService.rollback(gp, options);
     }
-    if (gp) {
-      try {
-        const res = await gameService.rollback(gp, params.options || params);
-        if (res && (res.ok || res.status === 'GAME_BUSY')) return res;
-      } catch (e) {}
+    // Audit 2026-12-06 (A-15): one modern attempt. Its failure is the answer,
+    // with what was restored and the session to retry. The legacy *_bak_*
+    // folder is a different source and is used only when the game has no
+    // modern backup session at all.
+    if (!gp) return handlers.restoreOriginalData(params);
+    let res;
+    try {
+      res = await gameService.rollback(gp, options);
+    } catch (e) {
+      return { ok: false, status: 'ROLLBACK_FAILED', error: e.message };
     }
-    return handlers.restoreOriginalData(params);
+    if (res && res.status === 'NO_BACKUP_SESSION') return handlers.restoreOriginalData(params);
+    return res;
   },
   async restoreOriginalData({ gameKey }) {
     const games = handlers.loadGames().games;
@@ -1007,15 +1004,9 @@ const handlers = {
       return { ok: false, error: "Executável do jogo não encontrado" };
     const gameDir = path.dirname(exe);
 
-    // Tenta primeiro rollback via GameService / Adapters canônicos
-    try {
-      const rollbackRes = await gameService.rollback(gameDir);
-      if (rollbackRes && rollbackRes.ok && rollbackRes.restoredFiles && rollbackRes.restoredFiles.length > 0) {
-        global.log("success", "[Rollback] Restaurados com sucesso: " + rollbackRes.restoredFiles.join(", "));
-        return { ok: true, restored: rollbackRes.restoredFiles.length };
-      }
-    } catch (e) {}
-
+    // Legacy *_bak_* folders only. Modern session backups are restored by
+    // rollbackGame; calling it again here would retry a failed restore from
+    // another source (audit 2026-12-06, A-15).
     const dataDir = findDataDir(gameDir);
     if (!dataDir)
       return { ok: false, error: "Pasta de dados do jogo não encontrada" };
@@ -1153,6 +1144,7 @@ const handlers = {
       return {
         ok: true,
         status: 'RESTORED',
+        source: 'legacy',
         restaurados,
         verified: true,
         backupsRemoved: backups.length,
@@ -1299,8 +1291,17 @@ const handlers = {
    * lote era exatamente a arquitetura concorrente da auditoria.
    */
 
-   async findGame({ name, size, mtime }) {
+   async findGame({ name, size, mtime, isFolder }) {
     if (!name) return null;
+    if (isFolder === true) {
+      // A dropped game folder: the first match comes from an open Explorer
+      // window when there is one; the executable inside is picked only when
+      // the folder makes it clear, otherwise the UI asks.
+      const folders = await findGameOnDisk(name, { directory: true });
+      if (!folders.length) return null;
+      const gameDir = folders[0].exePath;
+      return { ...folders[0], gameDir, exePath: pickGameExecutable(gameDir), matches: folders.length };
+    }
     const found = await findGameOnDisk(name);
     if (found.length === 0) return null;
     if (size && mtime) {
@@ -1401,7 +1402,6 @@ const handlers = {
     // Candidatos REAIS do fonte do overlay.
     const overlayCandidates = [
       path.join(global.ROOT, 'ui', 'UltraTranslateOverlay.js'),
-      path.join(global.ROOT, 'resources', 'templates', 'CheatOverlayTemplate.js'),
     ];
     const overlayPath = overlayCandidates.find((p) => fs.existsSync(p));
     if (!overlayPath) {
@@ -1583,13 +1583,8 @@ const handlers = {
       return { ok: false, error: "RPA file not found" };
     const safeOutDir = sanitizePath(outputDir) ||
       path.join(path.dirname(safeRpa), path.basename(safeRpa) + "_extracted");
-    const scriptCandidates = [
-      path.join(global.ROOT, "resources", "renpy", "unren_tools", "rpatool.py"),
-      path.join(global.ROOT, "resources", "renpy", "rpatool", "rpatool.py"),
-      path.join(global.ROOT, "unren_tools", "rpatool.py")
-    ];
-    const script = scriptCandidates.find(p => fs.existsSync(p));
-    if (!script)
+    const script = path.join(global.ROOT, "resources", "renpy", "rpatool", "rpatool.py");
+    if (!fs.existsSync(script))
       return { ok: false, error: "rpatool.py not found" };
     return runPythonScript(script, ["-x", safeRpa, "-o", safeOutDir]);
   },
@@ -1598,36 +1593,36 @@ const handlers = {
     if (!safeIn || !fs.existsSync(safeIn))
       return { ok: false, error: "Input directory not found" };
     const safeOut = sanitizePath(outputPath) || (safeIn + ".rpa");
-    const scriptCandidates = [
-      path.join(global.ROOT, "resources", "renpy", "unren_tools", "rpatool.py"),
-      path.join(global.ROOT, "resources", "renpy", "rpatool", "rpatool.py"),
-      path.join(global.ROOT, "unren_tools", "rpatool.py")
-    ];
-    const script = scriptCandidates.find(p => fs.existsSync(p));
-    if (!script)
+    const script = path.join(global.ROOT, "resources", "renpy", "rpatool", "rpatool.py");
+    if (!fs.existsSync(script))
       return { ok: false, error: "rpatool.py not found" };
-    return runPythonScript(script, [
-      "-c",
-      safeOut,
-      safeIn,
-    ]);
+    // NAME=PATH keeps the names relative to the folder; a full path inside
+    // the archive is refused by the reader.
+    const entries = fs.readdirSync(safeIn).map(name => name + "=" + path.join(safeIn, name));
+    if (!entries.length) return { ok: false, error: "The folder is empty" };
+    return runPythonScript(script, ["-c", safeOut, ...entries]);
   },
   async decompileRpyc({ filePath, outputDir }) {
     const safeFile = sanitizePath(filePath);
     if (!safeFile || !fs.existsSync(safeFile))
       return { ok: false, error: "File not found" };
-    const scriptCandidates = [
-      path.join(global.ROOT, "resources", "renpy", "unren_tools", "unrpyc.py"),
-      path.join(global.ROOT, "resources", "renpy", "unrpyc_v2", "unrpyc.py"),
-      path.join(global.ROOT, "unren_tools", "unrpyc.py")
-    ];
-    const script = scriptCandidates.find(p => fs.existsSync(p));
-    if (!script)
+    const script = path.join(global.ROOT, "resources", "renpy", "unrpyc_v2", "unrpyc.py");
+    if (!fs.existsSync(script))
       return { ok: false, error: "unrpyc.py not found" };
-    const args = ["--utf-8", safeFile];
+    // unrpyc writes beside the file it reads, so another folder gets a copy.
+    let source = safeFile;
     const safeOut = sanitizePath(outputDir);
-    if (safeOut) args.push("-o", safeOut);
-    return runPythonScript(script, args);
+    if (safeOut) {
+      fs.mkdirSync(safeOut, { recursive: true });
+      source = path.join(safeOut, path.basename(safeFile));
+      if (path.resolve(source) !== path.resolve(safeFile)) fs.copyFileSync(safeFile, source);
+    }
+    const output = await runPythonScript(script, [source]);
+    // It ends with code 0 even when nothing was decompiled.
+    if (/> [1-9]\d* files? were successfully decompiled/.test(output)) return output;
+    if (/skipped as the output file already existed/.test(output))
+      return { ok: false, error: "The .rpy file already exists; it was not overwritten" };
+    return { ok: false, error: "The file could not be decompiled" };
   },
   async translateRpgMaker({ gameKey, overlay }) {
     const games = handlers.loadGames().games;
@@ -1986,6 +1981,12 @@ const handlers = {
     const gp = resolveGameDir(params);
     return await gameService.startTranslationJob(gp, params.options);
   },
+  async checkUpdate(params = {}) {
+    return await require("./updateCheck").check({ force: params.force === true });
+  },
+  async lineReview(params = {}) {
+    return await gameService.lineReview(resolveGameDir(params), params);
+  },
   getJobStatus({ jobId }) {
     return gameService.getJob(jobId);
   },
@@ -2002,7 +2003,7 @@ const handlers = {
   },
   getTriadInfo(params = {}) {
     const gp = resolveGameDir(params);
-    const EngineRuntimeTriad = require('../core/engineRuntimeTriad');
+    const EngineRuntimeTriad = require('../core/detection/engineRuntimeTriad');
     return EngineRuntimeTriad.resolve({ gameDir: gp });
   },
   // ------------------------------------------------------------------------
@@ -2025,7 +2026,7 @@ const handlers = {
   // ==================== PHASE 9 RUNTIME RPC HANDLERS ====================
 
   async runtimeStartSession(params = {}) {
-    const RuntimeSession = require("../core/runtimeSessionManager");
+    const RuntimeSession = require("../core/running/runtimeSessionManager");
     const session = new RuntimeSession({
       sessionId: params.sessionId,
       gameId: params.gameId || (params.gameDir ? path.basename(params.gameDir) : "game"),
@@ -2044,7 +2045,7 @@ const handlers = {
   },
 
   async runtimeStopSession(params = {}) {
-    const ownedProcessRegistry = require("../core/ownedProcessRegistry");
+    const ownedProcessRegistry = require("../core/running/ownedProcessRegistry");
     if (params.pid) {
       const res = ownedProcessRegistry.stop(params.pid, params.reason || "RPC Stop");
       return { ok: res.success, res };
@@ -2057,43 +2058,43 @@ const handlers = {
   },
 
   async runtimeProbe(params = {}) {
-    const RuntimeProbe = require("../core/runtimeProbe");
+    const RuntimeProbe = require("../core/running/runtimeProbe");
     const res = RuntimeProbe.probeProcess(params.pid);
     return { ok: true, probe: res };
   },
 
   async runtimeCaptureScreen(params = {}) {
-    const screenCapture = require("../core/screenCapture");
+    const screenCapture = require("../core/images/screenCapture");
     const res = screenCapture.capture(params);
     return { ok: res.success, capture: res };
   },
 
   async routerRecommend(params = {}) {
-    const router = require("../core/translationRuntimeRouter");
+    const router = require("../core/detection/translationRuntimeRouter");
     const recommendation = router.selectStrategy(params);
     return { ok: true, recommendation };
   },
 
   async stagingPrepare(params = {}) {
-    const stagingPolicy = require("../core/stagingPolicy");
+    const stagingPolicy = require("../core/backup/stagingPolicy");
     const res = stagingPolicy.createStaging(params.gameDir, params.sessionId);
     return { ok: res.success, res };
   },
 
   async stagingCleanup(params = {}) {
-    const stagingPolicy = require("../core/stagingPolicy");
+    const stagingPolicy = require("../core/backup/stagingPolicy");
     const res = stagingPolicy.cleanupStaging(params.stagingDir);
     return { ok: res.success, res };
   },
 
   async evidenceList() {
-    const aggregator = require("../core/capabilityEvidenceAggregator");
+    const aggregator = require("../core/detection/capabilityEvidenceAggregator");
     const matrix = aggregator.aggregate();
     return { ok: true, matrix };
   },
 
   async getProviderHealth({ provider } = {}) {
-    const GlobalCircuitBreaker = require("../core/globalCircuitBreaker");
+    const GlobalCircuitBreaker = require("../core/providers/globalCircuitBreaker");
     const breaker = GlobalCircuitBreaker.getInstance();
     const providers = ["google:gtx", "google:dict-chrome-ex", "bing", "gemini", "deepl"];
     const health = {};
@@ -2106,11 +2107,11 @@ const handlers = {
   async getRenpyAppDataStatus({ gameDir, gameTitle, engine }) {
     try {
       if (engine && engine.toLowerCase() !== "renpy") {
-        const EngineRoutingGuard = require("../core/engineRoutingGuard");
+        const EngineRoutingGuard = require("../core/detection/engineRoutingGuard");
         const check = EngineRoutingGuard.check("getRenpyAppDataStatus", engine, "renpy");
         return { ok: false, blocked: true, error: check.error, reason: check.message };
       }
-      const resolver = require("../discovery/renpyAppDataResolver");
+      const resolver = require("../engines/renpy/renpyAppDataResolver");
       const res = resolver.resolveGameAppDataDir(gameDir, gameTitle, { engine });
       let saves = [];
       // FASE 9 / PASSO 55 — `catch (e) {}` aqui devolvia `saves: []`, que é
@@ -2295,7 +2296,7 @@ const handlers = {
   },
 
   getCapabilityMatrix() {
-    const EngineCapabilityMatrix = require("../core/engineCapabilityMatrix");
+    const EngineCapabilityMatrix = require("../core/detection/engineCapabilityMatrix");
     return {
       ok: true,
       matrix: EngineCapabilityMatrix.getDeclarations(),
@@ -2305,7 +2306,7 @@ const handlers = {
   },
 
   async runSpeedBenchmark(params = {}) {
-    const SpeedBenchmark = require("../core/speedBenchmark");
+    const SpeedBenchmark = require("../core/providers/speedBenchmark");
     const result = await SpeedBenchmark.run(params.sample || null, params.options || {});
     return { ok: true, result };
   },
@@ -2332,19 +2333,22 @@ const handlers = {
     });
   },
 
+  cancelTranslationJob(params = {}) {
+    return gameService.cancelTranslationJob(params.jobId);
+  },
   resumeTranslationJob(params = {}) {
     return gameService.resumeTranslationJob(params.jobId);
   },
 
   async detectUntranslated(params = {}) {
-    const UntranslatedDetector = require("../core/untranslatedDetector");
+    const UntranslatedDetector = require("../core/quality/untranslatedDetector");
     const resolvedDir = resolveGameDir(params);
 
     if (!resolvedDir || !fs.existsSync(resolvedDir)) {
       return { ok: false, error: "Diretório do jogo não encontrado" };
     }
 
-    const { extractGameTexts } = require("../extractors/extractor");
+    const { extractGameTexts } = require("../engines/rpgmaker/extractor");
     const rawRes = await extractGameTexts(resolvedDir);
     const textsList = Array.isArray(rawRes) ? rawRes : (rawRes.texts || []);
     const translations = new Map();
@@ -2361,7 +2365,7 @@ const handlers = {
   },
 
   async runVisualQA(params = {}) {
-    const VisualQAEngine = require("../core/visualQAEngine");
+    const VisualQAEngine = require("../core/quality/visualQAEngine");
     const qa = new VisualQAEngine();
     const resolvedDir = resolveGameDir(params);
 
@@ -2375,25 +2379,25 @@ const handlers = {
   },
 
   getRuntimeTexts(params = {}) {
-    const RuntimeTextManager = require("../core/runtimeTextManager");
+    const RuntimeTextManager = require("../core/running/runtimeTextManager");
     const texts = RuntimeTextManager.getInstance().getAllRuntimeTexts(params.filter || {});
     return { ok: true, count: texts.length, texts };
   },
 
   promoteRuntimeText(params = {}) {
-    const RuntimeTextManager = require("../core/runtimeTextManager");
+    const RuntimeTextManager = require("../core/running/runtimeTextManager");
     const res = RuntimeTextManager.getInstance().addToTranslationMemory(params.hashOrId, params.translation);
     return { ok: res.success, res };
   },
 
   calculateVersionDiff(params = {}) {
-    const { JobSystem } = require("../core/jobSystem");
+    const { JobSystem } = require("../core/jobs/jobSystem");
     const diff = JobSystem.calculateTranslationDiff(params.oldTexts || [], params.newTexts || [], params.oldTranslations || {});
     return { ok: true, diff };
   },
 
   getHierarchicalGlossary(params = {}) {
-    const HierarchicalGlossary = require("../core/hierarchicalGlossary");
+    const HierarchicalGlossary = require("../core/quality/hierarchicalGlossary");
     const hg = HierarchicalGlossary.getInstance();
     const terms = hg.getActiveTerms({
       projectDir: params.gameDir,

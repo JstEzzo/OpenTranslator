@@ -9,7 +9,7 @@ class UnityMediaExtractor extends BaseMediaExtractor {
   }
 
   getPythonExecutionConfig() {
-    const root = global.ROOT || path.resolve(__dirname, "../../..");
+    const root = global.ROOT || path.resolve(__dirname, "../..");
     const internalSitePackages = [
       path.resolve(__dirname, "../../resources/unity/site-packages"),
       path.resolve(__dirname, "../../../resources/unity/site-packages"),

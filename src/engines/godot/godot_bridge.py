@@ -10,7 +10,11 @@ import csv
 import io
 # The embedded Python (._pth) does not put the script's folder on sys.path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from godot_binary_scene import visible_scene_strings, apply_scene_strings
+import subprocess
+from godot_binary_scene import scene_strings, apply_scene_strings, from_compressed
+from godot_text_scene import text_scene_strings, apply_text_scene
+import godot_translation as translation
+import godot_dialogue_json as dialogue_json
 
 # Force UTF-8 on Windows stdout/stderr
 if sys.platform == "win32":
@@ -48,7 +52,8 @@ def parse_pck(pck_path):
                 return {'error': 'Invalid PCK magic', 'code': 'PCK_INVALID_HEADER'}
         version = u32()
         major, minor, patch = u32(), u32(), u32()
-        if version not in (1, 2, 3, 4):
+        # 0: Godot 1 and 2; 1: Godot 3; 2 to 4: Godot 4 (core/io/file_access_pack.h of each version).
+        if version > 4:
             return {'error': 'Unsupported PCK format version', 'code': 'PCK_UNSUPPORTED_VERSION'}
         flags = u32() if version >= 2 else 0
         file_base = struct.unpack('<Q', take(8))[0] if version >= 2 else 0
@@ -72,6 +77,9 @@ def parse_pck(pck_path):
         if flags & 1:
             return {**info, 'error': 'Encrypted PCK directory requires the game-specific key; no strings were read.',
                     'code': 'PCK_ENCRYPTED_DIRECTORY'}
+        if flags & 4:
+            return {**info, 'error': 'The files of this PCK are stored outside it (sparse bundle); this layout is not supported.',
+                    'code': 'PCK_SPARSE_BUNDLE'}
         if flags & ~3:
             return {**info, 'error': 'Unsupported PCK storage flags', 'code': 'PCK_UNSUPPORTED_FLAGS'}
         if file_count > min(1000000, archive_size // 32):
@@ -93,6 +101,11 @@ def parse_pck(pck_path):
                                   'md5_bytes': digest, 'flags': entry_flags,
                                   'directoryEntryPosition': entry_position})
         return info
+
+
+def checksum_ok(entry, raw):
+    # The pack tool of Godot 2 and 3 leaves the checksum empty.
+    return entry['md5_bytes'] == bytes(16) or hashlib.md5(raw).digest() == entry['md5_bytes']
 
 
 def localization_columns(header):
@@ -158,7 +171,9 @@ def dialogic_text_span(line):
     start = len(line) - len(line.lstrip())
     if not text or re.match(r'^(?:#|(?:join|leave|update|if|elif|else|set|label|jump|return|do|call)(?:\s|:|$))', text):
         return None
-    end = start + len(text)
+    # "#id:1a" at the end names the line in the game's translation tables; it
+    # is never shown, and a changed one would lose the line's translation.
+    end = start + len(re.sub(r'\s*#id:\w+$', '', text))
     if text.startswith('- '):
         start += 2
         suffix = re.search(r'\s+\|\s*|\s+\[if\s', line[start:end])
@@ -198,6 +213,81 @@ def read_scene(fp, pack, entry):
     return fp.read(entry['size'])
 
 
+RESOURCE_LIMIT = 16 * 1024 * 1024
+# A resource of the game itself is a Resource with a script; other classes are meshes, textures...
+RESOURCE_KINDS = ('Resource', 'Translation') + translation.COMPRESSED
+
+
+def node_binary():
+    bundled = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'bin', 'node.exe')
+    return os.environ.get('OT_NODE') or (bundled if os.path.exists(bundled) else 'node')
+
+
+def inflate(pck_path, pack, items):
+    """items: [(entry, wanted classes or None)] saved as RSCC. {path: plain file}; absent when not readable."""
+    if not items:
+        return {}
+    request = {'file': os.path.abspath(pck_path), 'items': [
+        {'offset': pack['fileBase'] + entry['offset'], 'size': entry['size'], 'kinds': kinds} for entry, kinds in items]}
+    # Without it only the compressed files stay unread, never the rest of the pack.
+    try:
+        done = subprocess.run([node_binary(), os.path.join(os.path.dirname(os.path.abspath(__file__)), 'godotInflate.js')],
+                              input=json.dumps(request).encode(), capture_output=True, timeout=120,
+                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if done.returncode:
+        return {}
+    found, at = {}, 0
+    for entry, _ in items:
+        size = struct.unpack_from('<I', done.stdout, at)[0]
+        at += 4
+        if size:
+            try:
+                found[entry['path']] = from_compressed(done.stdout[at:at + size])
+            except ValueError:
+                pass
+            at += size
+    return found
+
+
+def read_resources_of(pck_path, fp, pack, entries):
+    """Yields (entry, plain file) of the binary scenes, resources and translations; None when a scene is unreadable."""
+    plain, packed = [], []
+    for entry in entries:
+        if entry['flags'] or not 32 <= entry['size'] <= RESOURCE_LIMIT:
+            continue
+        scene = entry['path'].lower().endswith('.scn')
+        fp.seek(pack['fileBase'] + entry['offset'])
+        head = fp.read(64)
+        if head[:4] == b'RSCC':
+            packed.append((entry, ['PackedScene'] if scene else list(RESOURCE_KINDS)))
+        elif head[:4] == b'RSRC':
+            kind = head[28:28 + max(0, struct.unpack_from('<I', head, 24)[0] - 1)].decode('utf-8', errors='replace')
+            if kind == 'PackedScene' if scene else kind in RESOURCE_KINDS:
+                plain.append(entry)
+    for entry in plain:
+        fp.seek(pack['fileBase'] + entry['offset'])
+        yield entry, fp.read(entry['size'])
+    found = inflate(pck_path, pack, packed)
+    for entry, _ in packed:
+        # Another .res left out may just be of a class without text.
+        if entry['path'] in found or not entry['path'].lower().endswith('.res'):
+            yield entry, found.get(entry['path'])
+
+
+def read_for_edit(pck_path, source, pack, entry):
+    raw = read_scene(source, pack, entry)
+    if not raw or not checksum_ok(entry, raw):
+        raise ValueError('PCK resource checksum mismatch')
+    if raw[:4] == b'RSCC':
+        # Written back uncompressed: every version of Godot reads both.
+        raw = inflate(pck_path, pack, [(entry, None)]).get(entry['path'])
+        if raw is None:
+            raise ValueError('Compressed Godot resource could not be read')
+    return raw
+
+
 locale_json_path = re.compile(r'(?:^|/)(?:i18n|l10n|locales|localization)/([a-z]{2,3}(?:[-_][a-z0-9]{2,8})*)\.json$', re.I)
 
 
@@ -222,7 +312,7 @@ def read_locale_json(source, pack, entry):
         return None
     source.seek(pack['fileBase'] + entry['offset'])
     raw = source.read(entry['size'])
-    if hashlib.md5(raw).hexdigest() != entry['md5']:
+    if not checksum_ok(entry, raw):
         raise ValueError('PCK JSON localization checksum mismatch')
     try:
         data = json.loads(raw)
@@ -231,6 +321,17 @@ def read_locale_json(source, pack, entry):
     if isinstance(data, dict) and all(isinstance(value, str) for value in data.values()):
         return data
     return None
+
+
+def read_dialogue_json(source, pack, entry):
+    if entry['flags'] or entry['size'] > 16 * 1024 * 1024:
+        return None, None
+    source.seek(pack['fileBase'] + entry['offset'])
+    raw = source.read(entry['size'])
+    try:
+        return raw, json.loads(raw.decode('utf-8-sig'))
+    except (UnicodeError, json.JSONDecodeError, RecursionError):
+        return raw, None
 
 
 def extract_texts(pck_path, out_json_path, source_language='auto'):
@@ -242,6 +343,26 @@ def extract_texts(pck_path, out_json_path, source_language='auto'):
 
     file_base = pck["fileBase"]
     translatable_texts = []
+    uncertain = []
+    # Strings of nodes and of the game's resources that may be on screen; tables of
+    # translation keys; compiled localization by language; files that could not be read.
+    candidates, keys, localized, unread, read_count = set(), [], [], 0, 0
+
+    def add_scene(path, visible):
+        for index, value in visible.items():
+            translatable_texts.append({
+                'id': f'godot_scene_{os.path.basename(pck_path)}_{path}_{index}',
+                'file': os.path.basename(pck_path), 'subPath': path,
+                'rowIndex': index, 'original': value, 'clean': value,
+                'engine': 'godot', 'format': 'godot_pck_scene'
+            })
+
+    compiled = [entry['path'].lower() for entry in pck['files'] if entry['path'].lower().endswith(('.translation', '.xl'))]
+
+    def compiled_table(path):
+        stem = re.sub(r'(?:^|.*/)([^/]+)\.[^.]+$', r'\1', path.lower())
+        return any(os.path.basename(name).startswith(stem + '.') for name in compiled)
+
     has_dialogic = any('/addons/dialogic/' in entry['path'].lower()
                        or entry['path'].lower().startswith('addons/dialogic/')
                        for entry in pck['files'])
@@ -250,15 +371,15 @@ def extract_texts(pck_path, out_json_path, source_language='auto'):
         addon_scenes = set()
         for entry in pck['files']:
             name = entry['path'].lower().removeprefix('res://')
-            if name.startswith('addons/') and name.endswith('.tscn.remap') and entry['size'] <= 4096:
-                remap = re.search(rb'(?m)^path="([^"\r\n]+\.scn)"', read_scene(fp, pck, entry))
+            if name.startswith('addons/') and name.endswith(('.tscn.remap', '.tres.remap')) and entry['size'] <= 4096:
+                remap = re.search(rb'(?m)^path="([^"\r\n]+\.s?(?:cn|res))"', read_scene(fp, pck, entry))
                 if remap:
                     addon_scenes.add(remap[1].decode('utf-8', errors='replace').removeprefix('res://'))
         locale_entries = [
             (entry, match[1].lower().replace('_', '-'))
             for entry in pck['files']
             if not entry['flags'] and (match := locale_json_path.search(entry['path']))
-        ] if pck['pckVersion'] >= 2 else []
+        ]
         requested = select_locale({locale for _, locale in locale_entries}, source_language)
         for entry, locale in locale_entries:
             if locale != requested:
@@ -272,28 +393,43 @@ def extract_texts(pck_path, out_json_path, source_language='auto'):
                         'rowIndex': index, 'localeKey': key, 'original': value, 'clean': value,
                         'sourceLanguage': locale, 'engine': 'godot', 'format': 'godot_pck_locale_json'
                     })
+        documents = []
+        for entry in pck['files']:
+            if dialogue_json.candidate_path(entry['path']) and not locale_json_path.search(entry['path']):
+                _, data = read_dialogue_json(fp, pck, entry)
+                if data is not None:
+                    documents.append((entry['path'], data))
+        rows, uncertain = dialogue_json.classify(documents)
+        for path, index, pointer, value in rows:
+            translatable_texts.append({
+                'id': f'godot_dialogue_json_{path}#{pointer}',
+                'file': os.path.basename(pck_path), 'subPath': path,
+                'rowIndex': index, 'localeKey': pointer, 'original': value, 'clean': value,
+                'engine': 'godot', 'format': 'godot_pck_dialogue_json'
+            })
         for f in pck["files"]:
             p = f["path"]
             if f['flags']:
                 continue
-            if pck['pckVersion'] >= 2 and p.lower().endswith('.scn'):
+            if p.lower().endswith('.tscn') or p.lower().endswith('.tres'):
                 name = p.removeprefix('res://')
-                if name.startswith('addons/') or name in addon_scenes:
+                if name.startswith('addons/') or f['size'] > RESOURCE_LIMIT:
                     continue
-                raw = read_scene(fp, pck, f)
                 try:
-                    visible = visible_scene_strings(raw) if raw.startswith(b'RSRC') else {}
-                except (ValueError, TypeError, IndexError):
+                    visible, extra = text_scene_strings(read_scene(fp, pck, f))
+                except (ValueError, IndexError):
+                    unread += 1
                     continue
-                for index, (value, _, _) in visible.items():
-                    translatable_texts.append({
-                        'id': f'godot_scene_{os.path.basename(pck_path)}_{p}_{index}',
-                        'file': os.path.basename(pck_path), 'subPath': p,
-                        'rowIndex': index, 'original': value, 'clean': value,
-                        'engine': 'godot', 'format': 'godot_pck_scene'
-                    })
+                candidates.update(extra)
+                add_scene(p, {index: value for index, (value, _, _) in visible.items()})
                 continue
-            if has_dialogic and pck['pckVersion'] >= 2 and p.lower().endswith('.dtl'):
+            if p.lower().endswith('.po') and f['size'] <= RESOURCE_LIMIT:
+                try:
+                    localized.append((p, 'po', *translation.read_po(read_scene(fp, pck, f), p)))
+                except UnicodeDecodeError:
+                    unread += 1
+                continue
+            if has_dialogic and p.lower().endswith('.dtl'):
                 timeline = read_dialogic_timeline(fp, pck, f)
                 if timeline is not None:
                     for index, line in enumerate(timeline[1]):
@@ -304,10 +440,13 @@ def extract_texts(pck_path, out_json_path, source_language='auto'):
                                 'id': f'godot_dialogic_{os.path.basename(pck_path)}_{p}_{index}',
                                 'file': os.path.basename(pck_path), 'subPath': p,
                                 'rowIndex': index, 'original': value, 'clean': value,
+                                'linePrefix': line[:span[0]].strip(),
                                 'engine': 'godot', 'format': 'godot_pck_dialogic'
                             })
                 continue
-            if pck['pckVersion'] >= 2 and p.lower().endswith(('.tsv', '.csv')):
+            if p.lower().endswith(('.tsv', '.csv')):
+                if compiled_table(p):
+                    continue  # The game reads the .translation files made from it.
                 try:
                     table = read_localization_table(fp, pck, f)
                 except (UnicodeDecodeError, csv.Error):
@@ -317,6 +456,8 @@ def extract_texts(pck_path, out_json_path, source_language='auto'):
                     column = select_column(columns, source_language)
                     if column is None:
                         continue
+                    if rows[0][0].lstrip('\ufeff').strip().casefold() in ('key', 'keys'):
+                        keys.append([cells[0] for cells in rows[1:] if cells and cells[0] != cells[min(column, len(cells) - 1)]])
                     kind = 'tsv' if p.lower().endswith('.tsv') else 'csv_table'
                     for row_index, cells in enumerate(rows[1:], 1):
                         if column >= len(cells) or not cells[column].strip():
@@ -331,66 +472,43 @@ def extract_texts(pck_path, out_json_path, source_language='auto'):
                             'format': f'godot_pck_{kind}'
                         })
                     continue
-            if pck['pckVersion'] >= 3:
-                continue
-            # Legacy PCK formats have extraction only.
-            if p.endswith(".json") and any(k in p.lower() for k in ["dialog", "text", "story", "event", "scenario", "script", "locale", "translat"]):
-                try:
-                    fp.seek(f["offset"] + file_base)
-                    raw_bytes = fp.read(f["size"])
-                    text_content = raw_bytes.decode("utf-8", errors="ignore")
-                    data = json.loads(text_content)
-                    
-                    if isinstance(data, dict):
-                        for node_id, node in data.items():
-                            if isinstance(node, dict) and "text" in node:
-                                original_text = node["text"]
-                                if original_text and isinstance(original_text, str) and original_text.strip():
-                                    clean = original_text.strip()
-                                    translatable_texts.append({
-                                        "id": f"godot_json_{p}_{node_id}",
-                                        "file": os.path.basename(pck_path),
-                                        "subPath": p,
-                                        "nodeId": node_id,
-                                        "field": "text",
-                                        "original": clean,
-                                        "clean": clean,
-                                        "context": f"{p} [{node_id}]",
-                                        "engine": "godot",
-                                        "format": "godot_pck_json"
-                                    })
-                except Exception:
-                    pass
-            elif p.endswith(".csv") and any(k in p.lower() for k in ["locale", "translat", "text", "lang", "msg"]):
-                try:
-                    fp.seek(f["offset"] + file_base)
-                    raw_bytes = fp.read(f["size"])
-                    text_content = raw_bytes.decode("utf-8", errors="ignore")
-                    lines = text_content.splitlines()
-                    for idx, line in enumerate(lines):
-                        if idx == 0: continue
-                        parts = line.split(",")
-                        if len(parts) > 1 and parts[1].strip():
-                            clean = parts[1].strip()
-                            translatable_texts.append({
-                                "id": f"godot_csv_{p}_{idx}",
-                                "file": os.path.basename(pck_path),
-                                "subPath": p,
-                                "rowIndex": idx,
-                                "original": clean,
-                                "clean": clean,
-                                "context": f"{p} line {idx}",
-                                "engine": "godot",
-                                "format": "godot_pck_csv"
-                            })
-                except Exception:
-                    pass
 
-    writable = [row for row in translatable_texts if row['format'] in (
-        'godot_pck_tsv', 'godot_pck_csv_table', 'godot_pck_dialogic', 'godot_pck_scene',
-        'godot_pck_locale_json')]
-    if writable:
-        translatable_texts = writable
+        resources = [entry for entry in pck['files'] if entry['path'].lower().endswith(('.scn', '.res', '.translation', '.xl'))
+                     and not entry['path'].removeprefix('res://').startswith('addons/')
+                     and entry['path'].removeprefix('res://') not in addon_scenes]
+        for entry, raw in read_resources_of(pck_path, fp, pck, resources):
+            if raw is None:
+                unread += 1
+                continue
+            read_count += 1
+            try:
+                if not entry['path'].lower().endswith('.scn'):
+                    table = translation.read_translation(raw)
+                    if table:
+                        localized.append((entry['path'], 'translation', *table))
+                        continue
+                visible, extra = scene_strings(raw)
+            except (ValueError, TypeError, IndexError, KeyError, struct.error):
+                unread += 1
+                continue
+            candidates.update(str(text) for text in extra)
+            add_scene(entry['path'], {index: str(text) for index, text in visible.items()})
+
+    locales = {locale for _, _, locale, _, _ in localized}
+    chosen = select_locale(locales, source_language)
+    if chosen is None and locales and source_language.casefold() in ('', 'auto'):
+        chosen = sorted(locales)[0]
+    for path, kind, locale, rows, table_keys in localized:
+        if locale != chosen:
+            continue
+        keys.append(table_keys)
+        for index, value in rows.items():
+            translatable_texts.append({
+                'id': f'godot_{kind}_{path}_{index}', 'file': os.path.basename(pck_path), 'subPath': path,
+                'rowIndex': index, 'original': value, 'clean': value, 'sourceLanguage': locale,
+                'engine': 'godot', 'format': f'godot_pck_{kind}'
+            })
+
     with open(out_json_path, "w", encoding="utf-8") as out_fp:
         json.dump({
             "success": True,
@@ -398,7 +516,17 @@ def extract_texts(pck_path, out_json_path, source_language='auto'):
             "pckVersion": pck["pckVersion"],
             "godotVersion": pck["godotVersion"],
             "count": len(translatable_texts),
-            "texts": translatable_texts
+            "texts": translatable_texts,
+            # For the runtime layer (godotScriptStrings.js).
+            "uncertain": uncertain,
+            "candidates": sorted(candidates),
+            "keys": keys,
+            "resourcesRead": read_count,
+            "resourcesUnread": unread,
+            "scripts": [{'path': f['path'], 'offset': pck['fileBase'] + f['offset'], 'size': f['size']}
+                        for f in pck['files'] if not f['flags'] and 0 < f['size'] <= 4 * 1024 * 1024
+                        and f['path'].lower().endswith(('.gdc', '.gd'))
+                        and not f['path'].lower().removeprefix('res://').startswith('addons/')]
         }, out_fp, indent=2, ensure_ascii=False)
 
 def apply_translations(pck_path, trans_json_path, out_meta_path):
@@ -408,14 +536,13 @@ def apply_translations(pck_path, trans_json_path, out_meta_path):
             json.dump({"error": pck["error"], "success": False}, f)
         return
 
-    if pck['pckVersion'] >= 2:
-        with open(trans_json_path, encoding='utf-8') as source:
-            payload = json.load(source)
-        if isinstance(payload, dict) and payload.get('format') in ('godot_pck_tsv', 'godot_pck_localization_table'):
-            count = apply_localization_tables(pck_path, pck, payload['edits'])
-            with open(out_meta_path, 'w', encoding='utf-8') as output:
-                json.dump({'success': True, 'appliedCount': count}, output)
-            return
+    with open(trans_json_path, encoding='utf-8') as source:
+        payload = json.load(source)
+    if isinstance(payload, dict) and payload.get('format') in ('godot_pck_tsv', 'godot_pck_localization_table'):
+        count = apply_localization_tables(pck_path, pck, payload['edits'])
+        with open(out_meta_path, 'w', encoding='utf-8') as output:
+            json.dump({'success': True, 'appliedCount': count}, output)
+        return
     with open(out_meta_path, 'w', encoding='utf-8') as output:
         json.dump({'success': False, 'code': 'PCK_REPACK_REQUIRED',
                    'error': 'PCK application requires a verified repacker; the legacy reserved-header index relocation is not supported.',
@@ -425,7 +552,7 @@ def apply_translations(pck_path, trans_json_path, out_meta_path):
 
 def edit_dialogic_timeline(source, pack, entry, edits):
     timeline = read_dialogic_timeline(source, pack, entry)
-    if timeline is None or hashlib.md5(timeline[0]).hexdigest() != entry['md5']:
+    if timeline is None or not checksum_ok(entry, timeline[0]):
         raise ValueError('PCK Dialogic timeline checksum mismatch')
     _, lines = timeline
     markup = re.compile(r'\[[^\]]*\]|\{[^}]*\}|\\.')
@@ -473,12 +600,20 @@ def apply_localization_tables(pck_path, pack, edits):
                     data[key] = value
                 changed.append((entry, json.dumps(data, ensure_ascii=False, indent=2).encode('utf-8')))
                 continue
-            if name in entries and name.lower().endswith('.scn'):
+            if name in entries and name.lower().endswith('.json'):
                 entry = entries[name]
-                raw = read_scene(source, pack, entry)
-                if not raw or hashlib.md5(raw).hexdigest() != entry['md5']:
-                    raise ValueError('PCK scene checksum mismatch')
-                changed.append((entry, apply_scene_strings(raw, table_edits)))
+                raw, data = read_dialogue_json(source, pack, entry)
+                if data is None or not checksum_ok(entry, raw):
+                    raise ValueError('PCK JSON dialogue checksum mismatch')
+                changed.append((entry, dialogue_json.encode(dialogue_json.edit(data, table_edits), raw)))
+                continue
+            editor = next((edit for ending, edit in (
+                ('.tscn', apply_text_scene), ('.scn', apply_scene_strings), ('.po', translation.apply_po),
+                ('.translation', translation.apply_translation), ('.xl', translation.apply_translation), ('.res', translation.apply_translation)
+            ) if name.lower().endswith(ending)), None)
+            if name in entries and editor:
+                entry = entries[name]
+                changed.append((entry, editor(read_for_edit(pck_path, source, pack, entry), table_edits)))
                 continue
             if name in entries and name.lower().endswith('.dtl'):
                 entry = entries[name]
@@ -491,7 +626,7 @@ def apply_localization_tables(pck_path, pack, edits):
             if table is None:
                 raise ValueError('Unsupported PCK dialogue table')
             raw, rows, columns, encode = table
-            if hashlib.md5(raw).hexdigest() != entry['md5']:
+            if not checksum_ok(entry, raw):
                 raise ValueError('PCK dialogue table checksum mismatch')
             for edit in table_edits:
                 row, column = edit['rowIndex'], edit['sourceCol']

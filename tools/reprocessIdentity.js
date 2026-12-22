@@ -21,7 +21,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { classifyIdentity, isTranslated } = require('../src/core/scriptDetector');
+const { classifyIdentity, isTranslated } = require('../src/core/quality/scriptDetector');
 
 function parseRpyEntries(file) {
   const L = fs.readFileSync(file, 'utf8').split(/\r?\n/);

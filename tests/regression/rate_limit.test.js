@@ -1,5 +1,5 @@
 const assert = require('assert');
-const ProviderRateLimiter = require('../../src/core/providerRateLimiter');
+const ProviderRateLimiter = require('../../src/core/providers/providerRateLimiter');
 
 console.log('=== TEST SUITE 3: Provider Rate Limiter & Token Bucket ===');
 

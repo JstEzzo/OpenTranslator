@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const Project=require('./pixelGameProject');
-const {resolveInsideRoot,startApplyContract}=require('../../core/applyContract');
+const {resolveInsideRoot,startApplyContract}=require('../../core/backup/applyContract');
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 function inventory(gameDir){
  const {project}=Project.read(gameDir),resources=[];

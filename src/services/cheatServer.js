@@ -16,7 +16,7 @@ const whttp = require("http");
 const WebSocket = require("ws");
 const { translateSingle } = require("../translation/translator");
 const { loadGlossary, loadCfg } = require("./cache");
-const RuntimeTextManager = require("../core/runtimeTextManager");
+const RuntimeTextManager = require("../core/running/runtimeTextManager");
 
 global.activeCheatSocket = null;
 global.lastGameState = null;
@@ -132,7 +132,7 @@ function parseTranslationPayload(body, searchParams) {
 }
 
 function processRuntimeText(...args) {
-  const lifecycle = require('../core/shutdownCoordinator');
+  const lifecycle = require('../core/jobs/shutdownCoordinator');
   if (lifecycle.isShuttingDown()) return Promise.reject(new Error('Aplicacao encerrando'));
   return lifecycle.trackOperation(
     RuntimeTextManager.getInstance().processRuntimeText(...args),
@@ -143,7 +143,7 @@ function startHookServer(port = 16005, host = "127.0.0.1") {
   return new Promise((resolve, reject) => {
     try {
       hookHttpServer = whttp.createServer(async (req, res) => {
-        if (require('../core/shutdownCoordinator').isShuttingDown()) {
+        if (require('../core/jobs/shutdownCoordinator').isShuttingDown()) {
           res.writeHead(503, { Connection: 'close' }); res.end('Aplicacao encerrando'); return;
         }
         let parsed;
@@ -331,7 +331,7 @@ function startHookServer(port = 16005, host = "127.0.0.1") {
         activeWsClients.add(ws);
         safeLog("info", "Game hook connected via WebSocket to " + port);
         ws.on("message", async (message) => {
-          if (require('../core/shutdownCoordinator').isShuttingDown()) return;
+          if (require('../core/jobs/shutdownCoordinator').isShuttingDown()) return;
           try {
             const msgStr = message.toString();
             let data;

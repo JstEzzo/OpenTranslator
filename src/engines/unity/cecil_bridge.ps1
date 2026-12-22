@@ -123,7 +123,7 @@ if ($Mode -eq "extract") {
             }
         }
     }
-    $result = [ordered]@{ success = $true; count = $items.Count; texts = $items }
+    $result = [ordered]@{ success = $true; count = $items.Count; texts = $items; displayFields = @([ManagedTextFlow]::ShownFields($asmDef)); keyFields = @([ManagedTextFlow]::KeyFields($asmDef)) }
     $json = ConvertTo-Json $result -Depth 10 -Compress
     if ($OutputFile) { [System.IO.File]::WriteAllText($OutputFile, $json, $utf8NoBom) }
     else { Write-Output $json }

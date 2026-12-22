@@ -1,7 +1,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const PluginSafePatcher = require("../../src/core/pluginSafePatcher");
+const PluginSafePatcher = require("../../src/core/backup/pluginSafePatcher");
 
 function run() {
   console.log("=== TEST SUITE: Plugin Safe Patch & Negative Tests (Context Discrimination) ===");

@@ -473,7 +473,7 @@ if __name__ == "__main__":
             # If the archive path differs from the actual file path, as given in the argument,
             # extract the archive path and actual file path.
             if filename.find('=') != -1:
-                (outfile, filename) = filename.split('=', 2)
+                (outfile, filename) = filename.split('=', 1)
             else:
                 outfile = filename
 
@@ -487,6 +487,7 @@ if __name__ == "__main__":
                         archive.add(outfile, file.read())
                 except Exception as e:
                     print('Could not add file {0} to archive: {1}'.format(filename, e), file=sys.stderr)
+                    sys.exit(1)
 
         # Iterate over the given files to add to archive.
         for filename in arguments.files:
@@ -498,6 +499,7 @@ if __name__ == "__main__":
             archive.save(output)
         except Exception as e:
             print('Could not save archive file: {0}'.format(e), file=sys.stderr)
+            sys.exit(1)
     elif arguments.delete:
         # Iterate over the given files to delete from the archive.
         for filename in arguments.files:
@@ -512,6 +514,7 @@ if __name__ == "__main__":
             archive.save(output)
         except Exception as e:
             print('Could not save archive file: {0}'.format(e), file=sys.stderr)
+            sys.exit(1)
     elif arguments.extract:
         # Either extract the given files, or all files if no files are given.
         if len(arguments.files) > 0:

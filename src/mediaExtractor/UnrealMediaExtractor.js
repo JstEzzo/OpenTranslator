@@ -27,7 +27,7 @@ class UnrealMediaExtractor extends BaseMediaExtractor {
     }
 
     // 2. Check for Unreal containers (.utoc / .ucas or legacy .pak)
-    const root = global.ROOT || path.resolve(__dirname, "../../..");
+    const root = global.ROOT || path.resolve(__dirname, "../..");
     const retocExe = [
       path.resolve(__dirname, "../../resources/unreal/retoc.exe"),
       path.resolve(__dirname, "../../../resources/unreal/retoc.exe"),

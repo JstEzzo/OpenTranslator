@@ -8,13 +8,13 @@
 
 const fs = require('fs');
 const path = require('path');
-const BaseEngineAdapter = require('../../core/baseEngineAdapter');
-const CodeProtector = require('../../core/codeProtector');
-const BackupManager = require('../../core/backupManager');
+const BaseEngineAdapter = require('../../core/detection/baseEngineAdapter');
+const CodeProtector = require('../../core/quality/codeProtector');
+const BackupManager = require('../../core/backup/backupManager');
 const { rollbackResult } = require('../rollbackResult.js');
-const { PartialReport } = require('../../core/partialApply');
+const { PartialReport } = require('../../core/backup/partialApply');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
-const { startApplyContract } = require('../../core/applyContract');
+const { startApplyContract } = require('../../core/backup/applyContract');
 
 class GDevelopAdapter extends BaseEngineAdapter {
   constructor() {
@@ -96,12 +96,12 @@ class GDevelopAdapter extends BaseEngineAdapter {
   }
 
   planApply(gameDir, texts, translations) {
-    const Json = require('../../core/structuredJsonTranslation');
+    const Json = require('../../core/quality/structuredJsonTranslation');
     return Json.prepare(gameDir, texts, translations, this.codeProtector).updates.map(update => update.relative);
   }
 
   async apply(gameDir, texts, translations, options = {}) {
-    const Json = require('../../core/structuredJsonTranslation');
+    const Json = require('../../core/quality/structuredJsonTranslation');
     const plan = Json.prepare(gameDir, texts, translations, this.codeProtector);
     const ac = startApplyContract(gameDir, texts);
     if (!plan.updates.length) return ac.finish({success:true,count:0,modifiedFiles:[]});

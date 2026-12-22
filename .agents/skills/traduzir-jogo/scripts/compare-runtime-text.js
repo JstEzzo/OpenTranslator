@@ -1,6 +1,6 @@
 'use strict';
 const fs = require('node:fs');
-const { compare } = require('../../../../src/core/gameObservation');
+const { compare } = require('../../../../src/core/running/gameObservation');
 try {
   const read = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   if (process.argv.length !== 4) throw new Error('Usage: compare-runtime-text.js EXPECTED_JSON OBSERVED_JSON');

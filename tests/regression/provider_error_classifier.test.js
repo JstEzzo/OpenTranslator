@@ -1,5 +1,5 @@
 const assert = require("assert");
-const ProviderErrorClassifier = require("../../src/core/providerErrorClassifier");
+const ProviderErrorClassifier = require("../../src/core/providers/providerErrorClassifier");
 
 console.log("=== TEST SUITE: Provider Error Classifier ===");
 

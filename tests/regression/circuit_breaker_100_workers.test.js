@@ -9,7 +9,7 @@
  */
 
 const assert = require("assert");
-const GlobalCircuitBreaker = require("../../src/core/globalCircuitBreaker");
+const GlobalCircuitBreaker = require("../../src/core/providers/globalCircuitBreaker");
 
 async function run() {
   console.log("=== TEST SUITE: Circuit Breaker 100 Concurrent Workers Stress ===");

@@ -30,10 +30,11 @@ function copyTree(src, dst, skip = () => false, relative = '') {
     for (const item of fs.readdirSync(src)) copyTree(path.join(src, item), path.join(dst, item), skip, path.join(relative, item));
   } else if (stat.isFile()) { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(src, dst); }
 }
+// The icon goes inside the program; without it Windows shows its generic one.
 function compileLauncher(root, destination) {
   const compiler = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
   const result = spawnSync(compiler, ['/nologo', '/target:winexe', '/reference:System.Windows.Forms.dll',
-    '/reference:System.Drawing.dll', '/out:' + destination, path.join(root, 'launcher', 'OpenTranslatorLauncher.cs')],
+    '/reference:System.Drawing.dll', '/win32icon:' + path.join(root, 'resources', 'OpenTranslator.ico'), '/out:' + destination, path.join(root, 'launcher', 'OpenTranslatorLauncher.cs')],
   { encoding: 'utf8', windowsHide: true, timeout: 60000 });
   if (result.error || result.status !== 0) throw new Error('Falha ao compilar launcher: ' + (result.error && result.error.message || result.stderr || result.stdout));
 }
@@ -48,7 +49,7 @@ function probeRuntime(dir) {
 }
 function verifyBundle(dir) {
   const required = ['OpenTranslator.exe', 'bin/node.exe', 'server.js', 'opentranslator.cmd', 'src/cli/main.js', 'package.json', 'package-lock.json',
-    'src/services/httpServer.js', 'src/core/shutdownCoordinator.js', 'resources/stop-owned-process.ps1',
+    'src/services/httpServer.js', 'src/core/jobs/shutdownCoordinator.js', 'resources/stop-owned-process.ps1',
     'ui/index.html', 'ui/i18n.js', 'ui/app.js', 'ui/xssGuard.js',
     'node_modules/better-sqlite3/package.json', 'node_modules/ws/package.json', 'node_modules/exceljs/package.json'];
   const missing = required.filter(rel => !fs.existsSync(path.join(dir, rel)) || !fs.statSync(path.join(dir, rel)).isFile() || fs.statSync(path.join(dir, rel)).size === 0);
@@ -60,11 +61,13 @@ function packageDecision(relative, profile = 'standard') {
   const rel = relative.replace(/\\/g, '/');
   const parts = rel.split('/');
   const directories = ['src','ui','config','resources','loaders','third-party','node_modules'];
-  const rootFiles = ['server.js','opentranslator.cmd','package.json','package-lock.json','README.md','LICENSE','CHANGELOG.md','OpenTranslator.png','OpenTranslator.exe','bin/node.exe'];
+  const rootFiles = ['server.js','opentranslator.cmd','package.json','package-lock.json','README.md','LICENSE','CHANGELOG.md','OpenTranslator.exe','bin/node.exe'];
   if (!directories.includes(parts[0]) && !rootFiles.includes(rel)) return { include: false, reason: 'development-user-data-or-unselected-root' };
   if (parts.some(name => ['.git', '.agents', '__pycache__', '.cache'].includes(name))) return { include: false, reason: 'development-or-generated-cache' };
   if (/\.bak(?:_|$)|\.orig$|\.log$|\.py[co]$|\.(?:js|css)\.map$/i.test(rel)) return { include: false, reason: 'backup-log-or-debug-output' };
   if (/^src\/(?:data|Tool)(?:\/|$)/.test(rel)) return { include: false, reason: 'legacy-user-state' };
+  // Not in Git and large: installed by hand, as before it moved from Tool/gmic.
+  if (/^resources\/gmic(?:\/|$)/.test(rel)) return { include: false, reason: 'optional-image-tool' };
   if (rel === 'loaders/MToolWolfCache') return { include: false, reason: 'local-tool-cache' };
   if (profile !== 'complete' && rel === 'loaders/inject.exe') return { include: false, reason: 'optional-native-injector' };
   if (profile === 'cli' && (rel === 'third-party/python' || rel.startsWith('third-party/python/'))) {
@@ -89,7 +92,7 @@ function buildRelease(options = {}) {
   // Never recursively delete a previous release or an arbitrary user-selected folder.
   if (fs.existsSync(outputDir)) throw new Error('Destino ja existe; escolha uma pasta nova: ' + outputDir);
   fs.mkdirSync(outputDir, { recursive: true });
-  for (const rel of ['server.js', 'opentranslator.cmd', 'package.json', 'package-lock.json', 'README.md', 'LICENSE', 'CHANGELOG.md', 'OpenTranslator.png']) {
+  for (const rel of ['server.js', 'opentranslator.cmd', 'package.json', 'package-lock.json', 'README.md', 'LICENSE', 'CHANGELOG.md']) {
     if (fs.existsSync(path.join(root, rel))) copyTree(path.join(root, rel), path.join(outputDir, rel));
   }
   function skip(relative) {
@@ -107,7 +110,7 @@ function buildRelease(options = {}) {
   for (const rel of ['data/logs', 'data/transactions', 'data/sessions', 'data/staging', 'gameLib']) fs.mkdirSync(path.join(outputDir, rel), { recursive: true });
   fs.writeFileSync(path.join(outputDir, 'READ-ME.txt'),
     'OpenTranslator — Windows x64\n\nOpen OpenTranslator.exe. Keep the subdirectories beside the executable.\n' +
-    'The application and launcher start in English. Game translation languages are configured separately.\n' +
+    'The application and launcher follow the Windows or browser language: Portuguese or English. Game translation languages are configured separately.\n' +
     'This package excludes games, saves, personal settings, translation history, and development files.\n' +
     (profile === 'complete' ? 'Complete profile: includes optional components found in the build source.\n' :
       'The optional native injector is not included. Features requiring it need the corresponding native add-on.\n') +

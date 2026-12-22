@@ -14,8 +14,8 @@ Se OCR fragmentar um botão, compare detecção automática com o modo de linha 
 | H. Texto cortado | Janela, fonte, escala e largura | Compare medição real, quebras e tradução alternativa | Captura com limites e glifos preservados |
 
 - Extração vazia ou falha: confirme assinatura, subpasta e parser. Marque recursos ilegíveis como desconhecidos.
-- Provedor local: rode doctor com --source. Verifique Python, modelo e DLLs. Use --local-config para outro ambiente.
-- Instalação portátil: gere o perfil `cli` em uma pasta nova fora do checkout. Ele leva Node, CLI e o helper Windows, com dependências opcionais de assets Unity documentadas no manifesto. Forneça o Python e os modelos locais separadamente. Declare os caminhos de modelo e cache relativos ao arquivo `--local-config`. Confirme a execução a partir de outro diretório de trabalho. No Windows, se os arquivos Unicode existem e Marian falha ao abrir o vocabulário, diferencie falha no carregamento de SentencePiece, corrupção do modelo e timeout na sondagem de dependências.
+- Tradução offline (Marian): removida em 2026-12-05. Não reinstale nem sugira.
+- Instalação portátil: gere o perfil `cli` em uma pasta nova fora do checkout. Ele leva Node, CLI e o helper Windows, com dependências opcionais de assets Unity documentadas no manifesto. Confirme a execução a partir de outro diretório de trabalho.
 - Texto no disco que não aparece: rastreie o executável, diretório de trabalho, idioma e recurso realmente carregado.
 - Operação interrompida: use report e backups. Retome com translate --game PASTA --resume ID quando o job se declarar retomável. Confirme PID e recuperação antes de remover um lock órfão.
-- Recuperação: use rollback --game PASTA --store STORE --session ID com os valores de backups. Confira a restauração e preserve os diagnósticos.
+- Recuperação, só quando o dono pedir para desfazer (traduzir de novo não precisa): use `rollback --game PASTA`, que volta tudo ao original (`--session ID` desfaz só uma tradução). Confira a restauração e preserve os diagnósticos.

@@ -32,7 +32,7 @@ function validateEntry(entry) {
         condition.trim() && condition.length <= 500 && !/[\x00-\x1f]/.test(condition))) {
     throw new Error('Invalid compatibility entry.');
   }
-  if (typeof entry.evidence !== 'string' || !/^tests\/unit\/[A-Za-z0-9_-]+\.test\.js$/.test(entry.evidence)) {
+  if (typeof entry.evidence !== 'string' || !/^tests\/unit\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.test\.(?:js|py)$/.test(entry.evidence)) {
     throw new Error('Evidence must be a reviewed project unit fixture.');
   }
 }

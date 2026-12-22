@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-11-06",
+  "reviewedAt": "2026-12-22",
   "notice": "Code review and research; not a certification of every engine version or game.",
   "profiles": [
     {
@@ -14,23 +14,43 @@
         "Verify round trips and exclude code and machine configuration"
       ],
       "sources": [],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "NO",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/backup/adapterBackupGate.test.js"
+        ]
+      }
     },
     {
       "id": "choicescript",
       "name": "ChoiceScript",
-      "versions": "No dedicated parser implemented",
-      "coverage": "Scene text must preserve commands",
+      "versions": "Readable scene files (.txt)",
+      "coverage": "Scene text, options, page breaks and titles; commands, variables and indentation stay",
       "cheats": "Not implemented",
       "commonIssue": "Commands and indentation control choices and flow.",
       "missing": [
-        "Implement a scene parser that preserves commands and variables",
+        "Games compiled into a single HTML page are not read",
         "Test choices after translation"
       ],
       "sources": [
         "https://www.choiceofgames.com/make-your-own-games/choicescript-intro/"
       ],
-      "status": "INCOMPLETE"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/scriptEngines.test.js"
+        ]
+      }
     },
     {
       "id": "cocos",
@@ -46,7 +66,18 @@
       "sources": [
         "https://docs.cocos.com/creator/3.8/manual/en/editor/publish/native-options"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/pixelGameProject.test.js",
+          "tests/unit/engines/cocosCompiledLocalization.test.js"
+        ]
+      }
     },
     {
       "id": "construct",
@@ -62,7 +93,18 @@
       "sources": [
         "https://www.construct.net/en/make-games/manuals/construct-3/plugin-reference/internationalization"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "NO",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/structuredWebLocalization.test.js",
+          "tests/unit/engines/constructTransaction.test.js"
+        ]
+      }
     },
     {
       "id": "defold",
@@ -79,7 +121,17 @@
         "https://defold.com/examples/gui/localization/",
         "https://forum.defold.com/t/how-does-one-use-non-latin-characters-in-text-solved/70987"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "NO",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/backup/adapterBackupGate.test.js"
+        ]
+      }
     },
     {
       "id": "electron",
@@ -95,24 +147,45 @@
       "sources": [
         "https://www.electronjs.org/docs/latest/tutorial/context-isolation"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "NO",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/electronWebBundle.test.js"
+        ]
+      }
     },
     {
       "id": "gamemaker",
       "name": "GameMaker",
-      "versions": "Studio and recent versions need compatible tools",
-      "coverage": "External text; data.win needs specific integration",
+      "versions": "Language files, and data.win with bytecode; YYC is separate",
+      "coverage": "Language files, and the sentences inside data.win / game.unx / game.ios",
       "cheats": "No universal editor implemented",
       "commonIssue": "Bytecode and YYC are not interchangeable formats.",
       "missing": [
-        "Integrate and verify a data.win tool for each supported version",
-        "Test format round trips and YYC runtime"
+        "YYC games keep their text in the executable and are refused",
+        "Single words in data.win are left out: they may be keys of the game code",
+        "Validate a translated game in runtime"
       ],
       "sources": [
         "https://github.com/UnderminersTeam/UndertaleModTool/issues",
         "https://underminersteam.github.io/usage/getting-started/"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "REAL_COPY",
+        "extract": "REAL_COPY",
+        "apply": "REAL_COPY",
+        "screen": "NO",
+        "restore": "REAL_COPY",
+        "tests": [
+          "tests/unit/engines/packedFormats.test.js"
+        ]
+      }
     },
     {
       "id": "gdevelop",
@@ -129,14 +202,24 @@
       "sources": [
         "https://forum.gdevelop.io/t/translate-extension/72249"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/compatibilityRepair.test.js"
+        ]
+      }
     },
     {
       "id": "godot",
       "name": "Godot",
-      "versions": "Versions 3 and 4; import formats vary",
+      "versions": "Versions 2, 3 and 4; import formats vary",
       "coverage": "Resource bridge, CSV/PO, and recognized localization tables and JSON dictionaries in unencrypted PCK v2 through v4",
-      "cheats": "No generic cheats implemented",
+      "cheats": "Optional F8 panel on Godot 4 only",
       "commonIssue": "Translations must be loaded or registered; fonts and locale affect display.",
       "missing": [
         "Test PCK and imported resources by version",
@@ -145,37 +228,70 @@
       "sources": [
         "https://docs.godotengine.org/en/stable/tutorials/i18n/internationalizing_games.html"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "TEST",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/compatibilityRepair.test.js",
+          "tests/unit/engines/godotVersions.test.js"
+        ]
+      }
     },
     {
       "id": "krkr",
       "name": "Kirikiri 2 / Z",
-      "versions": "Separate Kirikiri 2, Z, x86, and x64 profiles",
-      "coverage": "Native hook selection; dedicated parser incomplete",
+      "versions": "Kirikiri 2 and Z games that use KAG and load patch.xp3",
+      "coverage": "KAG scenarios in plain XP3 archives; the translation goes to a new patch archive",
       "cheats": "Requires a compatible hook; not verified in this review",
       "commonIssue": "UTF-8/Shift-JIS and script variants need correct decoding.",
       "missing": [
-        "Implement KAG/TJS and XP3 parsing by variant",
+        "Encrypted or protected archives are refused; protections are not bypassed",
+        "Text written in TJS scripts is not read",
         "Test fonts and variables in a real game"
       ],
       "sources": [
         "https://wamsoft.github.io/krkrz_dev/en/guide/CommandLine/"
       ],
-      "status": "INCOMPLETE"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/scriptEngines.test.js",
+          "tests/unit/backup/writeCrash.test.js"
+        ]
+      }
     },
     {
       "id": "agtk",
       "name": "Pixel Game Maker MV",
       "versions": "No verified version matrix",
-      "coverage": "Specific hook; incomplete integration",
-      "cheats": "Not verified",
+      "coverage": "Text tables and menu fields in Resources/data/project.json, through the Cocos2d-x adapter",
+      "cheats": "Not implemented",
       "commonIssue": "The name MV does not mean the RPG Maker MV pipeline is compatible.",
       "missing": [
-        "Implement a dedicated data and runtime adapter",
-        "Validate component version and architecture"
+        "Validate other package variants, fonts and plugins",
+        "Validate a translated game in runtime"
       ],
       "sources": [],
-      "status": "INCOMPLETE"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/pixelGameProject.test.js"
+        ]
+      }
     },
     {
       "id": "renpy",
@@ -192,7 +308,18 @@
         "https://www.renpy.org/doc/html/translation.html",
         "https://www.renpy.org/doc/html/incompatible.html"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/executableCompatibility.test.js",
+          "tests/unit/engines/renpyVerifyTargetLocale.test.js"
+        ]
+      }
     },
     {
       "id": "bakin",
@@ -209,7 +336,17 @@
       "sources": [
         "https://mtool.app/"
       ],
-      "status": "INCOMPLETE"
+      "status": "INCOMPLETE",
+      "proof": {
+        "detect": "TEST",
+        "extract": "NO",
+        "apply": "NO",
+        "screen": "NO",
+        "restore": "NO",
+        "tests": [
+          "tests/unit/engines/nonGameInputs.test.js"
+        ]
+      }
     },
     {
       "id": "rpgmaker",
@@ -226,7 +363,18 @@
         "https://rpgmakerofficial.com/product/MZ_help-en/01_10_01.html",
         "https://www.caspergaming.com/cgmz/"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "REAL_COPY",
+        "extract": "REAL_COPY",
+        "apply": "REAL_COPY",
+        "screen": "NO",
+        "restore": "REAL_COPY",
+        "tests": [
+          "tests/unit/engines/rpgMakerTransaction.test.js",
+          "tests/unit/backup/writeCrash.test.js"
+        ]
+      }
     },
     {
       "id": "rgss",
@@ -242,7 +390,15 @@
       "sources": [
         "https://rpgmakerofficial.com/support/rtp/"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "NO",
+        "extract": "NO",
+        "apply": "NO",
+        "screen": "NO",
+        "restore": "NO",
+        "tests": []
+      }
     },
     {
       "id": "smile",
@@ -252,50 +408,80 @@
       "cheats": "Not implemented",
       "commonIssue": "A feature listed by MTool is not evidence of OpenTranslator support.",
       "missing": [
+        "The game format has no public documentation, and there was no game to test",
         "Implement a dedicated detector and parser",
         "Validate resources, translations, and saves"
       ],
       "sources": [
         "https://mtool.app/"
       ],
-      "status": "INCOMPLETE"
+      "status": "INCOMPLETE",
+      "proof": {
+        "detect": "NO",
+        "extract": "NO",
+        "apply": "NO",
+        "screen": "NO",
+        "restore": "NO",
+        "tests": []
+      }
     },
     {
       "id": "srpg",
       "name": "SRPG Studio",
-      "versions": "No verified version matrix",
-      "coverage": "Specific native hook; no complete dedicated pipeline",
+      "versions": "Editable projects with the exported Localization folder",
+      "coverage": "JSON files of the official Localization export; event text is not included",
       "cheats": "Not verified",
-      "commonIssue": "Engine detection does not prove translation or attribute editing.",
+      "commonIssue": "A published game keeps its data in the encrypted data.dts and is refused.",
       "missing": [
-        "Add a dedicated adapter and authorized fixtures",
-        "Validate fonts, save/load, and hooks by architecture"
+        "Event text (_EventText) is not translated",
+        "Validate the translated project in SRPG Studio"
       ],
       "sources": [],
-      "status": "INCOMPLETE"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/scriptEngines.test.js"
+        ]
+      }
     },
     {
       "id": "tyrano",
       "name": "TyranoBuilder / TyranoScript",
-      "versions": "Identify the engine version and export type",
-      "coverage": "Detection available; dedicated flow incomplete",
+      "versions": "UTF-8 scenarios, in a folder or in app.asar",
+      "coverage": "Scenario text and the tag fields shown on screen; tags and code stay",
       "cheats": "Not verified",
       "commonIssue": "Scenario tags and fonts must not be treated as plain text.",
       "missing": [
-        "Implement a scenario parser that preserves tags",
+        "Games packed inside the .exe or in a package.nw file are not read",
         "Test exports and multilingual display"
       ],
       "sources": [
         "https://tyranobuilder.com/faq/"
       ],
-      "status": "INCOMPLETE"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/scriptEngines.test.js",
+          "tests/unit/backup/writeCrash.test.js"
+        ]
+      }
     },
     {
       "id": "unity",
       "name": "Unity",
       "versions": "Mono and IL2CPP are different profiles",
-      "coverage": "Resources and loader-dependent XUnity integration",
-      "cheats": "No verified universal attribute editor",
+      "coverage": "Resources, managed code, sentences in unencrypted IL2CPP metadata (versions 24 to 31), and loader-dependent XUnity integration",
+      "cheats": "Adjustable walking speed on Unity Mono; no attribute editor",
       "commonIssue": "IL2CPP, TMP, and fonts require a compatible loader/plugin combination.",
       "missing": [
         "Check BepInEx/IL2CPP and architecture before installation",
@@ -305,39 +491,71 @@
         "https://github.com/bbepis/XUnity.AutoTranslator/blob/master/README.md",
         "https://github.com/bbepis/XUnity.AutoTranslator/issues/856"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/engineDetectionEvidence.test.js",
+          "tests/unit/engines/packedFormats.test.js"
+        ]
+      }
     },
     {
       "id": "unreal",
       "name": "Unreal Engine",
-      "versions": "LocRes 0–3; Pak/IoStore are separate formats",
-      "coverage": "LocRes with preserved hashes; packages need external tooling",
+      "versions": "LocRes 0–3; Pak versions 3 to 11; IoStore games when the LocRes is in a .pak",
+      "coverage": "LocRes with preserved hashes, loose or inside .pak (no compression or Zlib); a new \"_P\" package is written",
       "cheats": "No universal gameplay cheats",
       "commonIssue": "Loaded locale, hashes, and package priority affect translations.",
       "missing": [
-        "Test IoStore and newer package versions",
+        "Encrypted, signed and Oodle-compressed packages are refused",
         "Validate fonts, text in images, and strings outside LocRes"
       ],
       "sources": [
         "https://dev.epicgames.com/documentation/en-us/unreal-engine/localization-overview?application_version=4.27"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/packedFormats.test.js",
+          "tests/unit/backup/writeCrash.test.js"
+        ]
+      }
     },
     {
       "id": "vnmaker",
       "name": "Visual Novel Maker",
-      "versions": "No dedicated adapter implemented",
-      "coverage": "No verified dedicated coverage",
+      "versions": "Games with a readable JSON data folder",
+      "coverage": "Messages, choices and phrases of the data folder; other languages stay",
       "cheats": "Not implemented",
-      "commonIssue": "No dedicated integration; do not confuse with RenPy or Tyrano.",
+      "commonIssue": "Encrypted or packed data folders are not read.",
       "missing": [
-        "Map formats and versions",
-        "Create extraction/application fixtures and runtime tests"
+        "Validate a translated game in runtime"
       ],
       "sources": [
         "https://mtool.app/"
       ],
-      "status": "INCOMPLETE"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/scriptEngines.test.js",
+          "tests/unit/backup/writeCrash.test.js"
+        ]
+      }
     },
     {
       "id": "wolf",
@@ -353,7 +571,17 @@
       "sources": [
         "https://dreamsavior.net/translator-ver-5-10-31-automatic-character-encoding-for-wolf-rpg-engine/"
       ],
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "NO",
+        "extract": "NO",
+        "apply": "NO",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/wolfRecoveryIntegrity.test.js"
+        ]
+      }
     }
   ]
 }

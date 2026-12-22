@@ -1,5 +1,5 @@
 const assert = require('assert');
-const TranslationQueue = require('../../src/core/translationQueue');
+const TranslationQueue = require('../../src/core/providers/translationQueue');
 
 console.log('=== TEST SUITE 2: Translation Speed & Telemetry Metrics ===');
 

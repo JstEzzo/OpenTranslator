@@ -4,14 +4,14 @@
         <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OpenTranslator</title>
-    <link rel="icon" type="image/png" href="OpenTranslator.png">
+    <link rel="icon" type="image/png" href="/resources/OpenTranslator.png">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
-    <link rel="shortcut icon" type="image/png" href="OpenTranslator.png">
-    <link rel="apple-touch-icon" href="OpenTranslator.png">
-    <link rel="stylesheet" href="styles/image-translation.css?v=20261205-pt-en">
+    <link rel="shortcut icon" type="image/png" href="/resources/OpenTranslator.png">
+    <link rel="apple-touch-icon" href="/resources/OpenTranslator.png">
+    <link rel="stylesheet" href="styles/image-translation.css?v=20261222-look">
     <style>
                 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
-        html, body { height: 100%; background: #121316; color: #f1f3f5; font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11'; }
+        html, body { height: 100%; background: #1c1c1c; color: #f1f3f5; font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11'; }
         /* Ultra Crisp HD Font Anti-Aliasing */
         h1, h2, h3, h4, h5, h6, label, span, button, input, select, textarea, div {
             -webkit-font-smoothing: antialiased !important;
@@ -21,12 +21,12 @@
         #root {
             display: flex; align-items: center; justify-content: center;
             height: 100vh; width: 100vw;
-            font-size: 16px; color: #5c5f66;
+            font-size: 16px; color: #989898;
             flex-direction: column; gap: 16px;
         }
         .spinner {
             width: 32px; height: 32px;
-            border: 3px solid #2c2e33; border-top-color: #4c9aff;
+            border: 3px solid #393939; border-top-color: #989898;
             border-radius: 50%; animation: spin .8s linear infinite;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
@@ -38,9 +38,9 @@
 </head>
 <body>
 <div id="root"><div class="spinner"></div><span>Loading OpenTranslator...</span></div>
-<script src="i18n.js?v=20261205-pt-en"></script>
+<script src="i18n.js?v=20261222-look"></script>
 <script src="xssGuard.js"></script>
-<script src="imageTranslation.js?v=20261205-pt-en"></script>
-<script src="app.js?v=20261205-pt-en"></script>
+<script src="imageTranslation.js?v=20261222-look"></script>
+<script src="app.js?v=20261222-look"></script>
 </body>
 </html>

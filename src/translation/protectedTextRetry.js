@@ -1,8 +1,8 @@
 'use strict';
 
-const CodeProtector = require('../core/codeProtector');
-const QA = require('../core/qaEngine');
-const Placeholders = require('../core/placeholderIntegrityValidator');
+const CodeProtector = require('../core/quality/codeProtector');
+const QA = require('../core/quality/qaEngine');
+const Placeholders = require('../core/quality/placeholderIntegrityValidator');
 
 async function retryProtectedText(row, translate) {
   const tokens = row.tokens || [];

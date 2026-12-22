@@ -94,7 +94,7 @@ cli('inventory', ['analyze', ...targetArgs, '--diagnostics']);
 cli('compatibility', ['compatibility', '--json']);
 
 cli('doctor', ['doctor', '--source', 'en', '--diagnostics', '--json']);
-const extraction = cli('extract', ['dry-run', ...targetArgs, '--source', 'en', '--target', 'pt-BR']);
+const extraction = cli('extract', ['dry-run', '--json', ...targetArgs, '--source', 'en', '--target', 'pt-BR']);
 assert(extraction.totalStrings > 0);
 const before = runGame('before');
 const translated = cli('translate', ['translate', ...targetArgs, '--source', 'en', '--target', 'pt-BR',

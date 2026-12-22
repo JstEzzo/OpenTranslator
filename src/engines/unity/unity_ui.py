@@ -1,5 +1,6 @@
 """Read serialized Unity UI text with verified MonoScript identities."""
 
+import copy
 import os
 import sys
 import tempfile
@@ -7,11 +8,19 @@ import tempfile
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../third-party/python')))
 
 import UnityPy
+import unity_fields
+
+# TextMeshPro serializes its text as `m_text`; UnityEngine.UI.Text as `m_Text`.
+LABELS = {('UnityEngine.UI', 'Text'): 'm_Text', ('TMPro', 'TextMeshPro'): 'm_text', ('TMPro', 'TextMeshProUGUI'): 'm_text'}
 
 
 class UIReader:
-    def __init__(self, game_dir):
+    def __init__(self, game_dir, code_fields=None, source_language='auto'):
         self.game_dir = game_dir
+        code_fields = code_fields or {}
+        self.fields = unity_fields.Fields(set(code_fields.get('shown', ())), set(code_fields.get('keys', ())))
+        self.source_language = source_language
+        self.nodes = {}
         self.generator = None
         self.scripts = {}
         self.failures = []
@@ -81,7 +90,16 @@ class UIReader:
             self.scripts[script_file] = scripts
         return self.scripts[script_file].get(path_id)
 
+    def script_node(self, obj, identity):
+        """Type of a game script that has shown fields, or None."""
+        if identity not in self.nodes:
+            node = obj._get_typetree_node(None)
+            self.nodes[identity] = node if unity_fields.has_shown_fields(
+                identity[1], node, self.fields, self.source_language) else None
+        return self.nodes[identity]
+
     def entries(self, env, filename):
+        """(object, tree, [(field path, value)]) of every object with shown text."""
         from UnityPy.helpers.Tpk import get_typetree_node
         from UnityPy.helpers.UnityVersion import UnityVersion
         from UnityPy.enums import ClassIDType
@@ -92,48 +110,74 @@ class UIReader:
                 header = get_typetree_node(ClassIDType.MonoBehaviour, UnityVersion.from_str(obj.assets_file.unity_version))
                 base = obj.read_typetree(nodes=header, check_read=False)
                 identity = self.identity(obj, base, filename)
-                if identity not in (('UnityEngine.UI', 'Text'), ('TMPro', 'TextMeshPro'),
-                                    ('TMPro', 'TextMeshProUGUI')):
-                    if identity and identity[0] not in ('UnityEngine.UI', 'TMPro'):
+                node = None
+                if identity not in LABELS:
+                    if not identity or identity[0].split('.')[0] in ('UnityEngine', 'TMPro'):
+                        continue
+                    node = self.script_node(obj, identity) if self.generator else None
+                    if node is None:
                         self.unsupported_scripts.add('.'.join(identity))
-                    continue
+                        continue
                 tree = obj.read_typetree()
-                value = tree.get('m_Text')
-                if isinstance(value, str) and value.strip() and any(c.isalpha() for c in value):
-                    yield obj, tree
-            except (ValueError, TypeError, IndexError, KeyError, FileNotFoundError, AssertionError) as error:
+                if node is None:
+                    value = tree.get(LABELS[identity])
+                    found = [((LABELS[identity],), value)] if unity_fields.has_words(value) else []
+                else:
+                    found = list(unity_fields.shown_strings(
+                        identity[1], node, tree, self.fields, self.source_language))
+                if not found:
+                    continue
+                # An object that cannot be written back unchanged is not offered:
+                # it would make the whole file fail when the translation is applied.
+                original_bytes = obj.get_raw_data()
+                if obj.save_typetree(tree) != original_bytes:
+                    raise ValueError('Unity UI serializer cannot preserve the original object')
+                yield obj, tree, found
+            except (ValueError, TypeError, IndexError, KeyError, EOFError, FileNotFoundError, AssertionError) as error:
                 self.failures.append({'file': os.path.basename(filename), 'pathId': obj.path_id, 'error': str(error)})
                 continue
 
     def extract(self, filename, relative):
         env = self.load(filename)
         return [{
-            'id': f'unity_ui_{relative}_{obj.path_id}', 'file': relative,
-            'pathId': obj.path_id, 'field': 'm_Text', 'original': tree['m_Text'],
-            'clean': tree['m_Text'], 'format': 'unity_ui', 'engine': 'unity'
-        } for obj, tree in self.entries(env, filename)]
+            'id': f'unity_ui_{relative}_{obj.path_id}' + ('' if path[0] in LABELS.values() else '_' + unity_fields.path_text(path)),
+            'file': relative, 'pathId': obj.path_id, 'field': unity_fields.path_text(path), 'original': value,
+            'clean': value, 'format': 'unity_ui', 'engine': 'unity'
+        } for obj, tree, found in self.entries(env, filename) for path, value in found]
 
     def inject(self, filename, items):
         source_stat = os.stat(filename)
         env = self.load(filename)
-        edits = {item['pathId']: item for item in items}
-        if len(edits) != len(items):
-            raise ValueError('Duplicate Unity UI object identifier')
+        edits = {}
+        for item in items:
+            fields = edits.setdefault(item['pathId'], {})
+            if item['field'] in fields:
+                raise ValueError('Duplicate Unity UI object identifier')
+            fields[item['field']] = item
         after = {}
-        for obj, tree in self.entries(env, filename):
+        for obj in env.file.objects.values():
             if obj.path_id not in edits:
                 continue
-            item = edits[obj.path_id]
-            if item['original'] != tree['m_Text']:
-                raise ValueError('Unity UI source changed')
-            value = item['translation']
-            if not isinstance(value, str) or not value.strip() or '\0' in value:
-                raise ValueError('Invalid Unity UI translation')
+            if obj.type.name != 'MonoBehaviour':
+                raise ValueError('Unity UI object not found')
+            tree = obj.read_typetree()
+            updated = copy.deepcopy(tree)
+            for field, item in edits[obj.path_id].items():
+                path = unity_fields.parse_path(field)
+                try:
+                    current = unity_fields.get_path(tree, path)
+                except (KeyError, IndexError, TypeError):
+                    current = None
+                if item['original'] != current:
+                    raise ValueError('Unity UI source changed')
+                value = item['translation']
+                if not isinstance(value, str) or not value.strip() or '\0' in value:
+                    raise ValueError('Invalid Unity UI translation')
+                unity_fields.set_path(updated, path, value)
             original_bytes = obj.get_raw_data()
             obj.save_typetree(tree)
             if obj.get_raw_data() != original_bytes:
                 raise ValueError('Unity UI serializer cannot preserve the original object')
-            updated = dict(tree, m_Text=value)
             obj.save_typetree(updated)
             after[obj.path_id] = updated
         if len(after) != len(edits):
@@ -165,4 +209,4 @@ class UIReader:
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
-        return len(after)
+        return len(items)

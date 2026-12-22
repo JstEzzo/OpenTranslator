@@ -1,5 +1,5 @@
 const assert = require("assert");
-const PluginSafePatcher = require("../../src/core/pluginSafePatcher");
+const PluginSafePatcher = require("../../src/core/backup/pluginSafePatcher");
 
 function run() {
   console.log("=== TEST SUITE: Plugin String Extraction & Classification (Lexer-Based) ===");

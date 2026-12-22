@@ -6,13 +6,13 @@
 
 const fs = require('fs');
 const path = require('path');
-const BaseEngineAdapter = require('../../core/baseEngineAdapter');
-const CodeProtector = require('../../core/codeProtector');
-const BackupManager = require('../../core/backupManager');
+const BaseEngineAdapter = require('../../core/detection/baseEngineAdapter');
+const CodeProtector = require('../../core/quality/codeProtector');
+const BackupManager = require('../../core/backup/backupManager');
 const { rollbackResult } = require('../rollbackResult.js');
-const { PartialReport } = require('../../core/partialApply');
+const { PartialReport } = require('../../core/backup/partialApply');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
-const { startApplyContract } = require('../../core/applyContract');
+const { startApplyContract } = require('../../core/backup/applyContract');
 
 // A-08: values are decoded on extraction and encoded on write, so the text
 // sent to translation, the text written and the text read back agree.
@@ -170,7 +170,7 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
                   }
                 } catch (e) {
                   // FASE 9 / PASSO 53 — .plist/.xml ilegível.
-                  // Ver src/core/partialApply.js.
+                  // Ver src/core/backup/partialApply.js.
                   acc.fail(`${relP} (plist)`, e);
                 }
               } else if (ext === ".strings") {
@@ -372,7 +372,7 @@ class Cocos2dxAdapter extends BaseEngineAdapter {
         }
       } catch (e) {
         // FASE 9 / PASSO 57 — a falha deixou de ser silenciosa.
-        // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+        // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
         accApply.fail(fullPath, e);
       }
     }

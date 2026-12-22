@@ -102,11 +102,11 @@ namespace OpenTranslatorLauncher
                         }
                         catch (WaitHandleCannotBeOpenedException)
                         {
-                            MessageBox.Show("This copy could not reach the running launcher. Use Exit OpenTranslator in its tray menu, then open this copy again.", "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            MessageBox.Show(Ui.T("This copy could not reach the running launcher. Use Exit OpenTranslator in its tray menu, then open this copy again."), "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         }
                         catch (UnauthorizedAccessException)
                         {
-                            MessageBox.Show("Windows denied the restart request. Restart from the running launcher's panel.", "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            MessageBox.Show(Ui.T("Windows denied the restart request. Restart from the running launcher's panel."), "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         }
                         return;
                     }
@@ -168,25 +168,142 @@ namespace OpenTranslatorLauncher
         }
     }
 
+    /// <summary>Same greys, buttons and language rule as the application's own window.</summary>
+    static class Ui
+    {
+        public static readonly Color Back = Color.FromArgb(28, 28, 28);
+        public static readonly Color Raised = Color.FromArgb(45, 45, 45);
+        public static readonly Color Line = Color.FromArgb(75, 75, 75);
+        public static readonly Color Primary = Color.FromArgb(228, 228, 228);
+        public static readonly Color Text = Color.FromArgb(236, 236, 236);
+        public static readonly Color Soft = Color.FromArgb(182, 182, 182);
+        public static readonly Color Good = Color.FromArgb(134, 189, 139);
+        public static readonly Color Bad = Color.FromArgb(231, 138, 130);
+
+        private static readonly bool Portuguese =
+            System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "pt";
+
+        private static readonly Dictionary<string, string> Phrases = new Dictionary<string, string>
+        {
+            { "Open web interface", "Abrir o aplicativo" },
+            { "Restart", "Reiniciar" },
+            { "Cancel", "Cancelar" },
+            { "OpenTranslator is already running", "O OpenTranslator já está aberto" },
+            { "OpenTranslator is already open. What would you like to do?", "O OpenTranslator já está aberto. O que você quer fazer?" },
+            { "OpenTranslator is open but is not responding. You can restart it or cancel.", "O OpenTranslator está aberto, mas não responde. Você pode reiniciar ou cancelar." },
+            { "Startup, diagnostics, and recovery", "Abertura, diagnóstico e recuperação" },
+            { "Starting preflight checks...", "Começando as verificações..." },
+            { "OpenTranslator did not start", "O OpenTranslator não abriu" },
+            { "Issue detected", "Problema encontrado" },
+            { "OpenTranslator is running", "O OpenTranslator está aberto" },
+            { "Port {0}, process {1}.", "Porta {0}, processo {1}." },
+            { "Checking", "Verificando" },
+            { "Failed", "Falhou" },
+            { "Running", "Aberto" },
+            { "ready", "pronto" },
+            { "View detailed logs", "Ver logs" },
+            { "View logs", "Ver logs" },
+            { "View diagnostics / logs", "Ver logs" },
+            { "Run recovery checks", "Tentar de novo" },
+            { "Checking recovery...", "Verificando..." },
+            { "Recovery mode", "Modo de recuperação" },
+            { "Copy report", "Copiar relatório" },
+            { "Exit OpenTranslator", "Fechar tudo" },
+            { "Back to panel", "Voltar" },
+            { "Copy all logs", "Copiar logs" },
+            { "Open interface", "Abrir o aplicativo" },
+            { "Show panel", "Mostrar diagnóstico" },
+            { "Required application files", "Arquivos do aplicativo" },
+            { "Node.js runtime (portable / system)", "Node.js" },
+            { "Native modules and SQLite transaction", "Módulos e banco de dados" },
+            { "Data directories and local cache", "Pastas de dados" },
+            { "Port availability (8080, 16005)", "Portas 8080 e 16005" },
+            { "Read and write permissions", "Permissão de gravação" },
+            { "Backend server startup", "Servidor" },
+            { "HTTP connection and health check", "Conexão com o servidor" },
+            { "Interface files", "Arquivos da tela" },
+            { "Authenticated RPC communication (ping / load)", "Comunicação com a tela" },
+            { "Missing required files", "Faltam arquivos do aplicativo" },
+            { "Damaged file", "Arquivo danificado" },
+            { "Node.js runtime not found", "Node.js não encontrado" },
+            { "Native SQLite check failed", "O banco de dados não abriu" },
+            { "Port 8080 is unavailable", "A porta 8080 está ocupada" },
+            { "Insufficient permissions", "Sem permissão para gravar" },
+            { "Backend startup failed", "O servidor não iniciou" },
+            { "HTTP connection timed out", "O servidor demorou demais para responder" },
+            { "Interface loading failed", "A tela não carregou" },
+            { "RPC communication failed", "A comunicação com a tela falhou" },
+            { "Required file not found:", "Arquivo não encontrado: " },
+            { "Required file is empty (0 bytes):", "Arquivo vazio: " },
+            { "No working Node.js runtime found.", "Nenhum Node.js funcionando foi encontrado." },
+            { "The native better-sqlite3 module or ws is incompatible.", "O módulo better-sqlite3 ou o ws é incompatível." },
+            { "Port 8080 is occupied. Close the application using it and retry.", "Outro programa está usando a porta 8080. Feche-o e tente de novo." },
+            { "Could not write to the data directory:", "Não consegui gravar na pasta de dados: " },
+            { "Could not start the Node.js server process.", "Não consegui iniciar o servidor." },
+            { "The backend did not respond on port 8080 within 15 seconds.", "O servidor não respondeu em 15 segundos." },
+            { "Could not request frontend assets:", "Não consegui ler os arquivos da tela: " },
+            { "The application exited with pending issues", "O aplicativo fechou com pendências" },
+            { "Check the logs before opening it again.", "Veja os logs antes de abrir de novo." },
+            { "Check Task Manager for conflicting processes on port 8080.", "Procure no Gerenciador de Tarefas o programa que usa a porta 8080." },
+            { "Report copied to clipboard.", "Relatório copiado." },
+            { "Logs copied to clipboard.", "Logs copiados." },
+            { "The backend has not finished shutting down. Check the diagnostic log before restarting.", "O servidor ainda está fechando. Veja os logs antes de reiniciar." },
+            { "This copy could not reach the running launcher. Use Exit OpenTranslator in its tray menu, then open this copy again.", "Não consegui falar com o OpenTranslator que já está aberto. Feche-o pelo ícone perto do relógio e abra de novo." },
+            { "Windows denied the restart request. Restart from the running launcher's panel.", "O Windows recusou o reinício. Reinicie pelo ícone perto do relógio." },
+            { "No web browser was found on this computer. OpenTranslator needs one to show its window.\n\nInstall Microsoft Edge or Google Chrome and open OpenTranslator again, or open this address in another browser:", "Nenhum navegador foi encontrado neste computador. O OpenTranslator precisa de um para mostrar a janela.\n\nInstale o Microsoft Edge ou o Google Chrome e abra de novo, ou abra este endereço em outro navegador:" },
+            { "Open this address in your browser:", "Abra este endereço no navegador:" },
+        };
+
+        /// <summary>Portuguese on a Portuguese Windows. A phrase ending in ":" may be followed by a detail.</summary>
+        public static string T(string english)
+        {
+            string found;
+            if (!Portuguese || string.IsNullOrEmpty(english)) return english;
+            if (Phrases.TryGetValue(english, out found)) return found;
+            int colon = english.IndexOf(':');
+            if (colon > 0 && Phrases.TryGetValue(english.Substring(0, colon + 1), out found))
+                return found + english.Substring(colon + 1).TrimStart();
+            return english;
+        }
+
+        public static void Style(Button button, bool primary)
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.BackColor = primary ? Primary : Raised;
+            button.ForeColor = primary ? Color.FromArgb(25, 25, 25) : Text;
+            button.FlatAppearance.BorderSize = 1;
+            button.FlatAppearance.BorderColor = primary ? Primary : Line;
+        }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+        public static void DarkTitleBar(IntPtr window)
+        {
+            // Older Windows versions do not know this attribute and keep the light bar.
+            try { int on = 1; DwmSetWindowAttribute(window, 20, ref on, sizeof(int)); } catch { }
+        }
+    }
+
     public class ExistingInstanceDialog : Form
     {
         public ExistingInstanceDialog(bool serverResponding)
         {
-            this.Text = "OpenTranslator - Instância Detectada";
+            this.Text = "OpenTranslator";
             this.Size = new Size(500, 240);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
-            this.BackColor = Color.FromArgb(24, 25, 28);
-            this.ForeColor = Color.FromArgb(240, 240, 240);
+            this.BackColor = Ui.Back;
+            this.ForeColor = Ui.Text;
             this.Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
 
             var lblTitle = new Label
             {
-                Text = "OpenTranslator is already running",
+                Text = Ui.T("OpenTranslator is already running"),
                 Font = new Font("Segoe UI", 13f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(56, 189, 248),
+                ForeColor = Ui.Text,
                 Location = new Point(20, 16),
                 AutoSize = true
             };
@@ -194,57 +311,49 @@ namespace OpenTranslatorLauncher
             var lblDesc = new Label
             {
                 Text = serverResponding
-                    ? "OpenTranslator is already responding on port 8080.\nWhat would you like to do?"
-                    : "An OpenTranslator instance was detected, but its server is not responding.\nYou can restart it or cancel.",
+                    ? Ui.T("OpenTranslator is already open. What would you like to do?")
+                    : Ui.T("OpenTranslator is open but is not responding. You can restart it or cancel."),
                 Location = new Point(22, 50),
                 Size = new Size(440, 50),
-                ForeColor = Color.FromArgb(209, 213, 219)
+                ForeColor = Ui.Soft
             };
 
             var btnOpen = new Button
             {
-                Text = "Open web interface",
+                Text = Ui.T("Open web interface"),
                 DialogResult = DialogResult.OK,
                 Location = new Point(20, 130),
                 Size = new Size(150, 36),
-                BackColor = Color.FromArgb(14, 165, 233),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
             };
-            btnOpen.FlatAppearance.BorderSize = 0;
+            Ui.Style(btnOpen, true);
 
             var btnRestart = new Button
             {
-                Text = "Restart",
+                Text = Ui.T("Restart"),
                 DialogResult = DialogResult.Retry,
                 Location = new Point(180, 130),
                 Size = new Size(130, 36),
-                BackColor = Color.FromArgb(245, 158, 11),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
             };
-            btnRestart.FlatAppearance.BorderSize = 0;
+            Ui.Style(btnRestart, false);
 
             var btnCancel = new Button
             {
-                Text = "Cancel",
+                Text = Ui.T("Cancel"),
                 DialogResult = DialogResult.Cancel,
                 Location = new Point(320, 130),
                 Size = new Size(130, 36),
-                BackColor = Color.FromArgb(39, 41, 46),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
             };
-            btnCancel.FlatAppearance.BorderSize = 0;
+            Ui.Style(btnCancel, false);
 
             this.Controls.Add(lblTitle);
             this.Controls.Add(lblDesc);
             this.Controls.Add(btnOpen);
             this.Controls.Add(btnRestart);
             this.Controls.Add(btnCancel);
+            this.HandleCreated += (s, e) => Ui.DarkTitleBar(this.Handle);
         }
     }
 
@@ -385,7 +494,7 @@ namespace OpenTranslatorLauncher
             Steps.Add(new DiagnosticStep { Id = "permissions", Title = "Read and write permissions", Status = "PENDING" });
             Steps.Add(new DiagnosticStep { Id = "backend", Title = "Backend server startup", Status = "PENDING" });
             Steps.Add(new DiagnosticStep { Id = "http", Title = "HTTP connection and health check", Status = "PENDING" });
-            Steps.Add(new DiagnosticStep { Id = "frontend", Title = "Integridade dos Ativos Frontend", Status = "PENDING" });
+            Steps.Add(new DiagnosticStep { Id = "frontend", Title = "Interface files", Status = "PENDING" });
             Steps.Add(new DiagnosticStep { Id = "rpc", Title = "Authenticated RPC communication (ping / load)", Status = "PENDING" });
         }
 
@@ -442,7 +551,7 @@ namespace OpenTranslatorLauncher
                 {
                     sw.Stop();
                     string cause = "Required file is empty (0 bytes):" + Path.GetFileName(rf);
-                    SetError("files", "Arquivo corrompido", cause, rf);
+                    SetError("files", "Damaged file", cause, rf);
                     UpdateStep("files", "ERROR", cause, sw.ElapsedMilliseconds);
                     if (onFail != null) onFail(LastErrorStep, LastErrorMessage, LastErrorCause, LastErrorDetails);
                     return false;
@@ -1064,15 +1173,21 @@ namespace OpenTranslatorLauncher
 
         private void InitializeComponent()
         {
-            this.Text = "OpenTranslator Launcher";
+            this.Text = "OpenTranslator";
             this.Size = new Size(760, 560);
             this.MinimumSize = new Size(720, 520);
             this.StartPosition = FormStartPosition.CenterScreen;
-            this.BackColor = Color.FromArgb(24, 25, 28);
-            this.ForeColor = Color.FromArgb(240, 240, 240);
+            this.BackColor = Ui.Back;
+            this.ForeColor = Ui.Text;
             this.Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
-            this.TopMost = true;
-            this.Shown += (s, e) => { this.TopMost = false; this.BringToFront(); this.Activate(); };
+            // A normal start shows only the application. This window appears when something
+            // fails, when the tray menu asks for it, or with --debug.
+            if (!isDebugMode)
+            {
+                quiet = true;
+                this.Opacity = 0;
+                this.ShowInTaskbar = false;
+            }
 
             string icoPath = engine.ResolveExistingPath(
                 Path.Combine(engine.BaseDir, "resources", "OpenTranslator.ico"),
@@ -1084,29 +1199,29 @@ namespace OpenTranslatorLauncher
             }
 
             // Header
-            headerPanel = new Panel { Dock = DockStyle.Top, Height = 75, BackColor = Color.FromArgb(18, 19, 21), Padding = new Padding(20, 10, 20, 10) };
+            headerPanel = new Panel { Dock = DockStyle.Top, Height = 75, BackColor = Ui.Back, Padding = new Padding(20, 10, 20, 10) };
             lblTitle = new Label
             {
-                Text = "OPENTRANSLATOR",
+                Text = "OpenTranslator",
                 Font = new Font("Segoe UI", 16f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(56, 189, 248),
+                ForeColor = Ui.Text,
                 Location = new Point(20, 12),
                 AutoSize = true
             };
             lblSubtitle = new Label
             {
-                Text = "Startup, diagnostics, and recovery",
+                Text = Ui.T("Startup, diagnostics, and recovery"),
                 Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-                ForeColor = Color.FromArgb(156, 163, 175),
+                ForeColor = Ui.Soft,
                 Location = new Point(22, 42),
                 AutoSize = true
             };
             lblBadge = new Label
             {
-                Text = "CHECKING",
+                Text = Ui.T("Checking"),
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                BackColor = Color.FromArgb(30, 58, 138),
-                ForeColor = Color.FromArgb(147, 197, 253),
+                BackColor = Ui.Back,
+                ForeColor = Ui.Soft,
                 Location = new Point(590, 24),
                 Padding = new Padding(8, 4, 8, 4),
                 AutoSize = true
@@ -1117,17 +1232,18 @@ namespace OpenTranslatorLauncher
             this.Controls.Add(headerPanel);
 
             // Main Content Area
-            mainContentPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 25, 28), Padding = new Padding(20) };
+            mainContentPanel = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Back, Padding = new Padding(20) };
             this.Controls.Add(mainContentPanel);
+            mainContentPanel.BringToFront();
 
             // 1. Diagnostic View
             diagListPanel = new Panel { Dock = DockStyle.Fill };
             progressBar = new ProgressBar { Location = new Point(10, 10), Size = new Size(680, 8), Style = ProgressBarStyle.Continuous, Maximum = 10, Value = 0 };
             lblStepStatus = new Label
             {
-                Text = "Starting preflight checks...",
+                Text = Ui.T("Starting preflight checks..."),
                 Font = new Font("Segoe UI", 10f, FontStyle.Regular),
-                ForeColor = Color.FromArgb(209, 213, 219),
+                ForeColor = Ui.Soft,
                 Location = new Point(10, 25),
                 Size = new Size(680, 24)
             };
@@ -1140,18 +1256,18 @@ namespace OpenTranslatorLauncher
             {
                 var lbl = new Label
                 {
-                    Text = "[ ○ ] " + st.Title,
+                    Text = Ui.T(st.Title),
                     Location = new Point(15, startY),
                     Size = new Size(670, 24),
                     Font = new Font("Segoe UI", 9f),
-                    ForeColor = Color.FromArgb(156, 163, 175)
+                    ForeColor = Ui.Soft
                 };
                 diagListPanel.Controls.Add(lbl);
                 stepLabels[st.Id] = lbl;
                 startY += 26;
             }
 
-            var btnDiagLog = CreateButton("View detailed logs", new Point(15, startY + 10), new Size(180, 32), Color.FromArgb(39, 41, 46));
+            var btnDiagLog = CreateButton(Ui.T("View detailed logs"), new Point(15, startY + 10), new Size(180, 32), Ui.Raised);
             btnDiagLog.Click += (s, e) => ShowLogsView();
             diagListPanel.Controls.Add(btnDiagLog);
 
@@ -1159,17 +1275,17 @@ namespace OpenTranslatorLauncher
             recoveryPanel = new Panel { Dock = DockStyle.Fill, Visible = false };
             var lblRecHead = new Label
             {
-                Text = "OPENTRANSLATOR DID NOT START",
+                Text = Ui.T("OpenTranslator did not start"),
                 Font = new Font("Segoe UI", 14f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(239, 68, 68),
+                ForeColor = Ui.Text,
                 Location = new Point(10, 5),
                 AutoSize = true
             };
             lblErrorTitle = new Label
             {
-                Text = "Issue detected",
+                Text = Ui.T("Issue detected"),
                 Font = new Font("Segoe UI", 11f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(243, 244, 246),
+                ForeColor = Ui.Text,
                 Location = new Point(12, 36),
                 AutoSize = true
             };
@@ -1177,7 +1293,7 @@ namespace OpenTranslatorLauncher
             {
                 Text = "Error cause...",
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
-                ForeColor = Color.FromArgb(252, 165, 165),
+                ForeColor = Ui.Bad,
                 Location = new Point(12, 60),
                 Size = new Size(680, 40)
             };
@@ -1186,18 +1302,19 @@ namespace OpenTranslatorLauncher
                 Multiline = true,
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Vertical,
-                BackColor = Color.FromArgb(18, 19, 21),
-                ForeColor = Color.FromArgb(209, 213, 219),
+                BorderStyle = BorderStyle.None,
+                BackColor = Ui.Back,
+                ForeColor = Ui.Soft,
                 Font = new Font("Consolas", 8.5f),
                 Location = new Point(12, 105),
                 Size = new Size(680, 180)
             };
 
-            btnAutoFix = CreateButton("Run recovery checks", new Point(12, 295), new Size(230, 36), Color.FromArgb(16, 185, 129));
+            btnAutoFix = CreateButton(Ui.T("Run recovery checks"), new Point(12, 295), new Size(230, 36), Ui.Primary);
             btnAutoFix.Click += (s, e) =>
             {
                 btnAutoFix.Enabled = false;
-                btnAutoFix.Text = "Checking recovery...";
+                btnAutoFix.Text = Ui.T("Checking recovery...");
                 ThreadPool.QueueUserWorkItem(_ =>
                 {
                     engine.AutoFix();
@@ -1205,28 +1322,28 @@ namespace OpenTranslatorLauncher
                     this.BeginInvoke(new Action(() =>
                     {
                         btnAutoFix.Enabled = true;
-                        btnAutoFix.Text = "Run recovery checks";
+                        btnAutoFix.Text = Ui.T("Run recovery checks");
                         StartDiagnosis(true);
                     }));
                 });
             };
 
-            btnSafeStart = CreateButton("Recovery mode", new Point(250, 295), new Size(180, 36), Color.FromArgb(245, 158, 11));
+            btnSafeStart = CreateButton(Ui.T("Recovery mode"), new Point(250, 295), new Size(180, 36), Ui.Raised);
             btnSafeStart.Click += (s, e) =>
             {
                 isSafeMode = true;
                 StartDiagnosis(false);
             };
 
-            btnCopyReport = CreateButton("Copy report", new Point(440, 295), new Size(130, 36), Color.FromArgb(39, 41, 46));
+            btnCopyReport = CreateButton(Ui.T("Copy report"), new Point(440, 295), new Size(130, 36), Ui.Raised);
             btnCopyReport.Click += (s, e) =>
             {
                 string report = GenerateDiagnosticReport();
                 Clipboard.SetText(report);
-                MessageBox.Show("Report copied to clipboard.", "Diagnostics", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(Ui.T("Report copied to clipboard."), "Diagnostics", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
 
-            btnToggleLogsFromError = CreateButton("View logs", new Point(580, 295), new Size(110, 36), Color.FromArgb(39, 41, 46));
+            btnToggleLogsFromError = CreateButton(Ui.T("View logs"), new Point(580, 295), new Size(110, 36), Ui.Raised);
             btnToggleLogsFromError.Click += (s, e) => ShowLogsView();
 
             recoveryPanel.Controls.Add(lblRecHead);
@@ -1242,32 +1359,32 @@ namespace OpenTranslatorLauncher
             runningPanel = new Panel { Dock = DockStyle.Fill, Visible = false };
             lblRunningTitle = new Label
             {
-                Text = "OpenTranslator is running",
+                Text = Ui.T("OpenTranslator is running"),
                 Font = new Font("Segoe UI", 14f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(16, 185, 129),
+                ForeColor = Ui.Text,
                 Location = new Point(10, 10),
                 AutoSize = true
             };
             lblRunningInfo = new Label
             {
-                Text = "Server active at http://localhost:8080\nDual Hook active on port 16005\nWeb interface is ready.",
+                Text = "",
                 Font = new Font("Segoe UI", 10f),
-                ForeColor = Color.FromArgb(209, 213, 219),
+                ForeColor = Ui.Soft,
                 Location = new Point(12, 45),
                 Size = new Size(680, 80)
             };
 
-            btnOpenBrowser = CreateButton("Open web interface", new Point(12, 130), new Size(200, 40), Color.FromArgb(14, 165, 233));
+            btnOpenBrowser = CreateButton(Ui.T("Open web interface"), new Point(12, 130), new Size(200, 40), Ui.Primary);
             btnOpenBrowser.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
             btnOpenBrowser.Click += (s, e) => ReopenInterface();
 
-            btnViewLogs = CreateButton("View diagnostics / logs", new Point(220, 130), new Size(180, 40), Color.FromArgb(39, 41, 46));
+            btnViewLogs = CreateButton(Ui.T("View diagnostics / logs"), new Point(220, 130), new Size(180, 40), Ui.Raised);
             btnViewLogs.Click += (s, e) => ShowLogsView();
 
-            btnRestart = CreateButton("Restart", new Point(410, 130), new Size(120, 40), Color.FromArgb(39, 41, 46));
+            btnRestart = CreateButton(Ui.T("Restart"), new Point(410, 130), new Size(120, 40), Ui.Raised);
             btnRestart.Click += (s, e) => RestartServer();
 
-            btnExitApp = CreateButton("Exit OpenTranslator", new Point(540, 130), new Size(150, 40), Color.FromArgb(185, 28, 28));
+            btnExitApp = CreateButton(Ui.T("Exit OpenTranslator"), new Point(540, 130), new Size(150, 40), Ui.Raised);
             btnExitApp.Click += (s, e) =>
             {
                 if (engine.StopServer()) Application.Exit();
@@ -1287,13 +1404,14 @@ namespace OpenTranslatorLauncher
                 Multiline = true,
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Vertical,
-                BackColor = Color.FromArgb(16, 17, 19),
-                ForeColor = Color.FromArgb(229, 231, 235),
+                BorderStyle = BorderStyle.None,
+                BackColor = Ui.Back,
+                ForeColor = Ui.Text,
                 Font = new Font("Consolas", 8.5f),
                 Dock = DockStyle.Fill
             };
             var logBottomBar = new Panel { Dock = DockStyle.Bottom, Height = 45, Padding = new Padding(0, 5, 0, 0) };
-            btnBackFromLog = CreateButton("Back to panel", new Point(0, 5), new Size(150, 32), Color.FromArgb(39, 41, 46));
+            btnBackFromLog = CreateButton(Ui.T("Back to panel"), new Point(0, 5), new Size(150, 32), Ui.Raised);
             btnBackFromLog.Click += (s, e) =>
             {
                 logPanel.Visible = false;
@@ -1301,11 +1419,11 @@ namespace OpenTranslatorLauncher
                 else if (runningPanel.Tag != null && (bool)runningPanel.Tag) runningPanel.Visible = true;
                 else diagListPanel.Visible = true;
             };
-            var btnCopyAllLogs = CreateButton("Copy all logs", new Point(160, 5), new Size(180, 32), Color.FromArgb(39, 41, 46));
+            var btnCopyAllLogs = CreateButton(Ui.T("Copy all logs"), new Point(160, 5), new Size(180, 32), Ui.Raised);
             btnCopyAllLogs.Click += (s, e) =>
             {
                 Clipboard.SetText(engine.LogBuffer.ToString());
-                MessageBox.Show("Logs copied to clipboard.", "Logs", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(Ui.T("Logs copied to clipboard."), "Logs", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             logBottomBar.Controls.Add(btnBackFromLog);
             logBottomBar.Controls.Add(btnCopyAllLogs);
@@ -1334,15 +1452,36 @@ namespace OpenTranslatorLauncher
             };
         }
 
+        private bool quiet;
+
+        protected override bool ShowWithoutActivation { get { return quiet; } }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Ui.DarkTitleBar(Handle);
+        }
+
+        internal void Reveal()
+        {
+            quiet = false;
+            Opacity = 1;
+            ShowInTaskbar = true;
+            Show();
+            WindowState = FormWindowState.Normal;
+            BringToFront();
+            Activate();
+        }
+
         private void SetupTray()
         {
             try
             {
                 trayMenu = new ContextMenuStrip();
-                trayMenu.Items.Add("Open interface", null, (s, e) => ReopenInterface());
-                trayMenu.Items.Add("Show panel", null, (s, e) => { this.Show(); this.WindowState = FormWindowState.Normal; this.BringToFront(); });
+                trayMenu.Items.Add(Ui.T("Open interface"), null, (s, e) => ReopenInterface());
+                trayMenu.Items.Add(Ui.T("Show panel"), null, (s, e) => Reveal());
                 trayMenu.Items.Add(new ToolStripSeparator());
-                trayMenu.Items.Add("Exit OpenTranslator", null, (s, e) => { if (engine.StopServer()) Application.Exit(); });
+                trayMenu.Items.Add(Ui.T("Exit OpenTranslator"), null, (s, e) => { if (engine.StopServer()) Application.Exit(); });
 
                 trayIcon = new NotifyIcon
                 {
@@ -1364,7 +1503,7 @@ namespace OpenTranslatorLauncher
                     trayIcon.Icon = SystemIcons.Application;
                 }
 
-                trayIcon.DoubleClick += (s, e) => { this.Show(); this.WindowState = FormWindowState.Normal; this.BringToFront(); };
+                trayIcon.DoubleClick += (s, e) => Reveal();
             }
             catch { }
         }
@@ -1376,12 +1515,9 @@ namespace OpenTranslatorLauncher
                 Text = text,
                 Location = loc,
                 Size = sz,
-                BackColor = bg,
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
             };
-            btn.FlatAppearance.BorderSize = 0;
+            Ui.Style(btn, bg == Ui.Primary);
             return btn;
         }
 
@@ -1401,29 +1537,26 @@ namespace OpenTranslatorLauncher
                 var lbl = stepLabels[step.Id];
                 if (step.Status == "RUNNING")
                 {
-                    lbl.Text = "[ ⟳ ] " + step.Title + " - " + step.Details;
-                    lbl.ForeColor = Color.FromArgb(56, 189, 248);
-                    lblStepStatus.Text = step.Title + "...";
+                    lbl.Text = Ui.T(step.Title);
+                    lbl.ForeColor = Ui.Text;
+                    lblStepStatus.Text = Ui.T(step.Title) + "...";
                 }
                 else if (step.Status == "OK")
                 {
-                    lbl.Text = "[ ✓ ] " + step.Title + " (" + step.Details + ")";
-                    lbl.ForeColor = Color.FromArgb(52, 211, 153);
+                    lbl.Text = Ui.T(step.Title) + ": " + Ui.T("ready");
+                    lbl.ForeColor = Ui.Good;
                     if (progressBar.Value < progressBar.Maximum) progressBar.Value++;
                 }
                 else if (step.Status == "ERROR")
                 {
-                    lbl.Text = "[ ✗ ] " + step.Title + " - " + step.Details;
-                    lbl.ForeColor = Color.FromArgb(248, 113, 113);
+                    lbl.Text = Ui.T(step.Title) + ": " + Ui.T(step.Details);
+                    lbl.ForeColor = Ui.Bad;
                 }
             }
         }
 
         internal void RestartServer()
         {
-            Show();
-            WindowState = FormWindowState.Normal;
-            Activate();
             if (diagnosisRunning) return;
             if (engine.StopServer())
             {
@@ -1432,8 +1565,9 @@ namespace OpenTranslatorLauncher
             }
             else
             {
+                Reveal();
                 ShowLogsView();
-                MessageBox.Show(this, "The backend has not finished shutting down. Check the diagnostic log before restarting.", "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, Ui.T("The backend has not finished shutting down. Check the diagnostic log before restarting."), "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
@@ -1446,17 +1580,17 @@ namespace OpenTranslatorLauncher
             runningPanel.Visible = false;
             logPanel.Visible = false;
             progressBar.Value = 0;
-            lblBadge.Text = "CHECKING";
-            lblBadge.BackColor = Color.FromArgb(30, 58, 138);
-            lblBadge.ForeColor = Color.FromArgb(147, 197, 253);
+            lblBadge.Text = Ui.T("Checking");
+            lblBadge.BackColor = Ui.Back;
+            lblBadge.ForeColor = Ui.Soft;
 
             engine.InitSteps();
             foreach (var st in engine.Steps)
             {
                 if (stepLabels.ContainsKey(st.Id))
                 {
-                    stepLabels[st.Id].Text = "[ ○ ] " + st.Title;
-                    stepLabels[st.Id].ForeColor = Color.FromArgb(156, 163, 175);
+                    stepLabels[st.Id].Text = Ui.T(st.Title);
+                    stepLabels[st.Id].ForeColor = Ui.Soft;
                 }
             }
 
@@ -1484,18 +1618,19 @@ namespace OpenTranslatorLauncher
 
         private void ShowFailureUI(string step, string title, string cause, string details)
         {
+            Reveal();
             diagListPanel.Visible = false;
             runningPanel.Visible = false;
             logPanel.Visible = false;
             recoveryPanel.Visible = true;
 
-            lblBadge.Text = "FAILED";
-            lblBadge.BackColor = Color.FromArgb(153, 27, 27);
-            lblBadge.ForeColor = Color.FromArgb(254, 202, 202);
+            lblBadge.Text = Ui.T("Failed");
+            lblBadge.BackColor = Ui.Back;
+            lblBadge.ForeColor = Ui.Bad;
 
-            lblErrorTitle.Text = title;
-            lblErrorCause.Text = cause;
-            txtErrorDetails.Text = details;
+            lblErrorTitle.Text = Ui.T(title);
+            lblErrorCause.Text = Ui.T(cause);
+            txtErrorDetails.Text = Ui.T(details);
         }
 
         private void ShowSuccessUI()
@@ -1506,11 +1641,11 @@ namespace OpenTranslatorLauncher
             runningPanel.Visible = true;
             runningPanel.Tag = true;
 
-            lblBadge.Text = "RUNNING";
-            lblBadge.BackColor = Color.FromArgb(6, 78, 59);
-            lblBadge.ForeColor = Color.FromArgb(167, 243, 208);
+            lblBadge.Text = Ui.T("Running");
+            lblBadge.BackColor = Ui.Back;
+            lblBadge.ForeColor = Ui.Good;
 
-            lblRunningInfo.Text = string.Format("Server active on port {0} (PID: {1})\nDual Hook WebSocket active on port 16005\nWeb interface and RPC checks passed.",
+            lblRunningInfo.Text = string.Format(Ui.T("Port {0}, process {1}."),
                 engine.ServerPort, engine.ServerPid);
 
             OpenWebInterface();
@@ -1520,6 +1655,7 @@ namespace OpenTranslatorLauncher
                 // Keep diagnostics available in the tray, with only the app window visible.
                 this.Hide();
             }
+            else Reveal();
         }
 
         private Process watchedBackend;
@@ -1535,8 +1671,6 @@ namespace OpenTranslatorLauncher
                 {
                     if (this.IsDisposed || !object.ReferenceEquals(engine.ActiveServerProcess, backend)) return;
                     if (backend.ExitCode == 0) { this.Close(); return; }
-                    this.Show();
-                    this.WindowState = FormWindowState.Normal;
                     ShowFailureUI("backend", "The application exited with pending issues",
                         "Check the logs before opening it again.", engine.GetRecentLogSnippet());
                 }));
@@ -1571,6 +1705,46 @@ namespace OpenTranslatorLauncher
             OpenWebInterface();
         }
 
+        // Browsers installed outside the usual folders register their path here.
+        private static string RegisteredBrowser(string executable)
+        {
+            foreach (string hive in new[] { "HKEY_CURRENT_USER", "HKEY_LOCAL_MACHINE" })
+            {
+                try
+                {
+                    string file = Microsoft.Win32.Registry.GetValue(hive + "\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + executable, "", null) as string;
+                    if (file != null) file = file.Trim('"');
+                    if (!string.IsNullOrEmpty(file) && File.Exists(file)) return file;
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        private static bool HasDefaultBrowser()
+        {
+            try
+            {
+                string id = Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice", "ProgId", null) as string;
+                if (string.IsNullOrEmpty(id)) return false;
+                // Windows can keep naming a browser that is not installed.
+                using (var key = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(id))
+                {
+                    if (key == null) return false;
+                    using (var command = key.OpenSubKey("shell\\open\\command"))
+                    {
+                        string line = command == null ? null : command.GetValue("") as string;
+                        if (string.IsNullOrEmpty(line)) return true; // store apps register no command line
+                        line = Environment.ExpandEnvironmentVariables(line).Trim();
+                        int end = line.StartsWith("\"") ? line.IndexOf('"', 1) : line.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) + 4;
+                        string file = line.StartsWith("\"") ? (end > 1 ? line.Substring(1, end - 1) : "") : (end > 3 ? line.Substring(0, end) : "");
+                        return !Path.IsPathRooted(file) || File.Exists(file);
+                    }
+                }
+            }
+            catch { return true; }
+        }
+
         private void OpenWebInterface()
         {
             if (webInterfaceOpened) return;
@@ -1598,6 +1772,14 @@ namespace OpenTranslatorLauncher
                 }
 
                 string browserApp = File.Exists(chromePath) ? chromePath : (File.Exists(edgePath) ? edgePath : null);
+                if (browserApp == null) browserApp = RegisteredBrowser("chrome.exe") ?? RegisteredBrowser("msedge.exe") ?? RegisteredBrowser("brave.exe");
+                if (browserApp == null && !HasDefaultBrowser())
+                {
+                    // Without this, Windows only shows "Select an app" and nothing explains why.
+                    MessageBox.Show(Ui.T("No web browser was found on this computer. OpenTranslator needs one to show its window.\n\nInstall Microsoft Edge or Google Chrome and open OpenTranslator again, or open this address in another browser:") + "\n" + url,
+                        "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
 
                 if (browserApp != null)
                 {
@@ -1632,7 +1814,7 @@ namespace OpenTranslatorLauncher
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Open this address in your browser:\n" + url + "\n\nCould not open the interface automatically:" + ex.Message,
+                MessageBox.Show(Ui.T("Open this address in your browser:") + "\n" + url + "\n\n" + ex.Message,
                     "OpenTranslator", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }

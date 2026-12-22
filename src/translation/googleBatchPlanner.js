@@ -1,7 +1,7 @@
 "use strict";
 // Google requests use POST bodies: URL escaping is not the payload size.
 const SEPARATOR = " [|] ";
-function plan(entries, {maxCharacters=3000,maxBytes=12000,maxItems=32}={}) {
+function plan(entries, {maxCharacters=4500,maxBytes=18000,maxItems=100}={}) {
   const batches=[],oversized=[];let batch=[],characters=0,bytes=0;
   const flush=()=>{if(batch.length)batches.push(batch);batch=[];characters=0;bytes=0;};
   for(const entry of entries){const source=entry[0],length=[...source].length,size=Buffer.byteLength(source,'utf8');
@@ -13,7 +13,7 @@ function plan(entries, {maxCharacters=3000,maxBytes=12000,maxItems=32}={}) {
 }
 // How many entries from the start of the queue fit in one request. Always at
 // least one, so a single long text still goes alone when the limit is small.
-function take(entries, {maxCharacters=3000,maxBytes=12000,maxItems=32}={}) {
+function take(entries, {maxCharacters=4500,maxBytes=18000,maxItems=100}={}) {
   let count=0,characters=0,bytes=0;
   for(const entry of entries){const length=[...entry[0]].length,size=Buffer.byteLength(entry[0],'utf8');
     const extra=count?SEPARATOR.length:0;

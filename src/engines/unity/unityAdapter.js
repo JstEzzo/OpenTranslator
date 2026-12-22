@@ -14,11 +14,12 @@ const path = require("path");
 const os = require("os");
 const { randomUUID } = require("crypto");
 const { execFileSync } = require("child_process");
-const BaseEngineAdapter = require("../../core/baseEngineAdapter");
-const CodeProtector = require("../../core/codeProtector");
-const BackupManager = require("../../core/backupManager");
+const BaseEngineAdapter = require("../../core/detection/baseEngineAdapter");
+const CodeProtector = require("../../core/quality/codeProtector");
+const BackupManager = require("../../core/backup/backupManager");
 const { rollbackResult } = require('../rollbackResult.js');
-const { PartialReport } = require('../../core/partialApply');
+const Il2cpp = require('./il2cppFormat');
+const { PartialReport } = require('../../core/backup/partialApply');
 
 class UnityAdapter extends BaseEngineAdapter {
   constructor() {
@@ -107,6 +108,11 @@ class UnityAdapter extends BaseEngineAdapter {
     };
   }
 
+  // Undoing a translation brings back an assembly without the walking speed.
+  afterRestore(gameDir) {
+    require("./installSpeed").afterRestore(gameDir);
+  }
+
   _findManagedAssembly(root) {
     try {
       const entries = fs.readdirSync(root);
@@ -130,6 +136,33 @@ class UnityAdapter extends BaseEngineAdapter {
   }
 
   /**
+   * Texts written in the game's own code, and the script fields that code only
+   * shows on screen or uses as keys (their values are in the serialized assets).
+   */
+  _readManagedTexts(root) {
+    const managedAsm = this._findManagedAssembly(root);
+    if (!managedAsm || !fs.existsSync(managedAsm)) return { texts: [] };
+    const output = path.join(os.tmpdir(), `opent-managed-${randomUUID()}.json`);
+    try {
+      execFileSync("powershell.exe", [
+        "-ExecutionPolicy", "Bypass",
+        "-File", path.resolve(__dirname, "cecil_bridge.ps1"),
+        "-AssemblyPath", managedAsm,
+        "-Mode", "extract",
+        "-OutputFile", output
+      ], { maxBuffer: 100 * 1024 * 1024, cwd: root, windowsHide: true });
+      const result = JSON.parse(fs.readFileSync(output, "utf-8").replace(/^\uFEFF/, ""));
+      if (!result.success || !Array.isArray(result.texts)) throw new Error("The managed text reader returned invalid data.");
+      const file = path.relative(root, managedAsm).replace(/\\/g, "/");
+      return { texts: result.texts.map(t => ({ ...t, file })), fields: { shown: result.displayFields || [], keys: result.keyFields || [] } };
+    } catch (error) {
+      return { texts: [], error: error.message };
+    } finally {
+      fs.rmSync(output, { force: true });
+    }
+  }
+
+  /**
    * Extração unificada de textos de jogos Unity (Mono e IL2CPP).
    */
   async extract(gameDir, options = {}) {
@@ -141,10 +174,17 @@ class UnityAdapter extends BaseEngineAdapter {
       let rawTexts = [];
       let assetBridgeError = null;
       let diagnostics = null;
+      const managed = !isIl2cpp && options.includeManagedLiterals !== false
+        ? this._readManagedTexts(root) : { texts: [] };
+      const fieldsFile = managed.fields ? path.join(os.tmpdir(), `opent-fields-${randomUUID()}.json`) : null;
       try {
+        if (fieldsFile) fs.writeFileSync(fieldsFile, JSON.stringify(managed.fields), { encoding: "utf-8", flag: "wx" });
         const stdout = execFileSync(
           pyBin,
-          [this.bridgeScript, "--game-dir", root, "--mode", "extract", "--source-language", options.sl || 'auto'],
+          [this.bridgeScript, "--game-dir", root, "--mode", "extract", "--source-language", options.sl || 'auto',
+            // Post-apply verification reads translated bundle strings too.
+            ...(options.verifyTargetLocale ? ["--all-strings"] : []),
+            ...(fieldsFile ? ["--display-fields", fieldsFile] : [])],
           { maxBuffer: 100 * 1024 * 1024, cwd: root }
         ).toString("utf-8");
 
@@ -157,39 +197,22 @@ class UnityAdapter extends BaseEngineAdapter {
       } catch (assetErr) {
         assetBridgeError = assetErr;
         // Keep the failure unless the managed-assembly fallback actually succeeds.
+      } finally {
+        if (fieldsFile) fs.rmSync(fieldsFile, { force: true });
       }
 
-      // If no serialized TextAssets found and engine is Mono, extract managed assembly literals
-      if (!isIl2cpp && !assetBridgeError && options.includeManagedLiterals !== false) {
-        const managedAsm = this._findManagedAssembly(root);
-        if (managedAsm && fs.existsSync(managedAsm)) {
-          const cecilScript = path.resolve(__dirname, "cecil_bridge.ps1");
-          const tempOut = path.join(os.tmpdir(), `opent-managed-${randomUUID()}.json`);
-          try {
-            execFileSync("powershell.exe", [
-              "-ExecutionPolicy", "Bypass",
-              "-File", cecilScript,
-              "-AssemblyPath", managedAsm,
-              "-Mode", "extract",
-              "-OutputFile", tempOut
-            ], { maxBuffer: 100 * 1024 * 1024, cwd: root });
+      if (!assetBridgeError) {
+        rawTexts.push(...managed.texts);
+        if (managed.error) diagnostics = { ...diagnostics, managedTextError: managed.error };
+      }
 
-            if (fs.existsSync(tempOut)) {
-              const cecilRes = JSON.parse(fs.readFileSync(tempOut, "utf-8").replace(/^\uFEFF/, ""));
-              fs.unlinkSync(tempOut);
-              if (cecilRes.success && Array.isArray(cecilRes.texts)) {
-                const relFile = path.relative(root, managedAsm).replace(/\\/g, "/");
-                rawTexts.push(...cecilRes.texts.map(t => ({
-                  ...t,
-                  file: relFile
-                })));
-              }
-            }
-          } catch (cecilErr) {
-            diagnostics = { ...diagnostics, managedTextError: cecilErr.message };
-            if (fs.existsSync(tempOut)) fs.unlinkSync(tempOut);
-          }
-        }
+      // IL2CPP has no managed assembly: the texts of its code are in the metadata.
+      let metadata = null;
+      if (isIl2cpp && options.includeManagedLiterals !== false) {
+        metadata = Il2cpp.open(root);
+        rawTexts = rawTexts.concat(metadata.units.map(unit => ({ id: `il2cpp_${unit.key}`, file: unit.file, key: unit.key,
+          original: unit.value, clean: unit.value, format: Il2cpp.id })));
+        if (metadata.error) diagnostics = { ...diagnostics, il2cppMetadata: { code: metadata.code, error: metadata.error } };
       }
 
       if (!rawTexts.length) {
@@ -274,11 +297,12 @@ const root = this.resolveUnityRoot(gameDir);
           restored = res.restoredText;
         }
 
-        if (t.file) {
-          const fullPath = path.join(root, t.file);
-          if (fs.existsSync(fullPath)) {
-            filesToBackupSet.add(fullPath);
-          }
+        // A bundle's translation also rewrites its CRC in the Addressables
+        // catalog: that file goes into the backup too.
+        for (const rel of [t.file, ...(Array.isArray(t.alsoModifies) ? t.alsoModifies : [])]) {
+          if (!rel) continue;
+          const fullPath = path.join(root, rel);
+          if (fs.existsSync(fullPath)) filesToBackupSet.add(fullPath);
         }
 
         itemsToInject.push({
@@ -311,7 +335,8 @@ const root = this.resolveUnityRoot(gameDir);
 
     // 3. Separa itens de Managed Assembly (Cecil) e Assets (UnityPy)
     const managedItems = itemsToInject.filter(it => it.format === "managed_ldstr");
-    const assetItems = itemsToInject.filter(it => it.format !== "managed_ldstr");
+    const literalItems = itemsToInject.filter(it => it.format === Il2cpp.id);
+    const assetItems = itemsToInject.filter(it => it.format !== "managed_ldstr" && it.format !== Il2cpp.id);
     const modifiedFiles = [];
     let totalInjected = 0;
 
@@ -343,6 +368,22 @@ const root = this.resolveUnityRoot(gameDir);
           }
         }
       }
+    }
+
+    if (literalItems.length > 0) {
+      const metadata = Il2cpp.open(root);
+      const units = new Map(metadata.units.map(unit => [unit.key, unit]));
+      const changes = new Map(literalItems.map(item => {
+        const unit = units.get(item.key);
+        if (!unit || unit.value !== item.original) throw new Error('The IL2CPP metadata changed since extraction; extract again.');
+        return [unit, item.translation];
+      }));
+      for (const { relative, bytes } of metadata.plan(changes)) {
+        fs.writeFileSync(path.join(root, relative), bytes);
+        if (!fs.readFileSync(path.join(root, relative)).equals(bytes)) throw new Error('The IL2CPP metadata was not written correctly.');
+        modifiedFiles.push(path.join(root, relative));
+      }
+      totalInjected += changes.size;
     }
 
     // Injeta Assets normais

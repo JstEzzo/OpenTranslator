@@ -11,13 +11,13 @@ const fs = require('fs');
 const CompiledLocalization = require('./compiledLocalization');
 const SerializedLabels = require('./serializedLabels');
 const path = require('path');
-const BaseEngineAdapter = require('../../core/baseEngineAdapter');
-const CodeProtector = require('../../core/codeProtector');
-const BackupManager = require('../../core/backupManager');
+const BaseEngineAdapter = require('../../core/detection/baseEngineAdapter');
+const CodeProtector = require('../../core/quality/codeProtector');
+const BackupManager = require('../../core/backup/backupManager');
 const { rollbackResult } = require('../rollbackResult.js');
-const { PartialReport } = require('../../core/partialApply');
+const { PartialReport } = require('../../core/backup/partialApply');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
-const { startApplyContract } = require('../../core/applyContract');
+const { startApplyContract } = require('../../core/backup/applyContract');
 
 class CocosCreatorAdapter extends BaseEngineAdapter {
   constructor() {
@@ -110,7 +110,7 @@ class CocosCreatorAdapter extends BaseEngineAdapter {
                 }
               } catch (e) {
                 // FASE 9 / PASSO 52 — catch interno: um JSON de i18n
-                // malformado. Ver src/core/partialApply.js.
+                // malformado. Ver src/core/backup/partialApply.js.
                 acc.fail(path.relative(gameDir, fullP).replace(/\\/g, "/"), e);
               }
             }
@@ -198,7 +198,7 @@ class CocosCreatorAdapter extends BaseEngineAdapter {
         }
       } catch (e) {
         // FASE 9 / PASSO 57 — a falha deixou de ser silenciosa.
-        // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+        // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
         accApply.fail(fullPath, e);
       }
     }

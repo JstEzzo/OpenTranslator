@@ -1,6 +1,8 @@
 # Verificação em execução
 
-Quando o adaptador indicar um pacote protegido sem dados editáveis, confirme se existe uma interface de localização documentada pelo próprio jogo. Plugins de projeto dependem de um ponto de instalação suportado e dicionários externos dependem de um carregador ativo. Se a interface não estiver disponível, use `observe --source en --target pt-BR` com a identidade da janela e um diretório novo. O relatório `CAPTURE_ONLY` separa regiões observadas, frases únicas enviadas ao tradutor local e resultados produzidos. Revise a qualidade e conte as telas efetivamente observadas. Esse relatório não comprova texto instalado.
+Comece pelo `smoke --game PASTA`, que já abre o jogo numa pasta temporária e resume em português. O restante deste roteiro é só para investigar um defeito que o `smoke` não explica.
+
+Quando o adaptador indicar um pacote protegido sem dados editáveis, confirme se existe uma interface de localização documentada pelo próprio jogo. Plugins de projeto dependem de um ponto de instalação suportado e dicionários externos dependem de um carregador ativo. Se a interface não estiver disponível, use `observe --source en --target pt-BR` com a identidade da janela e um diretório novo. O relatório `CAPTURE_ONLY` separa regiões observadas, frases únicas enviadas ao tradutor e resultados produzidos. Revise a qualidade e conte as telas efetivamente observadas. Esse relatório não comprova texto instalado.
 
 Na comparação estruturada, associe `sourceKind` (JSON, SCRIPT, IMAGE, DYNAMIC ou UNKNOWN), arquivo e `diskEvidence` ao esperado. No registro observado, informe `capture`, `region`, `loadEvidence`, texto, método e confiança. Um OCR que coincide com a tradução ainda requer revisão. Para botões sem rótulo interno, confira a posição na arte e a ação associada ao índice do menu.
 
@@ -17,7 +19,7 @@ Na comparação estruturada, associe `sourceKind` (JSON, SCRIPT, IMAGE, DYNAMIC 
 
 Use [observação de jogos](game-observation.md) para registrar mudanças de tela após teclado ou mouse. Visite título, opções, novo jogo, diálogo, inventário, habilidades e menus secundários conforme disponibilidade. Teste salvar e carregar somente em slots descartáveis. Marque telas inacessíveis com motivo. Compare original, resultado esperado, hash, recurso carregado e texto visível para cada amostra.
 
-Para testar o OpenTranslator com um runtime MZ local, use a fixture executável em `tests/manual/mzRuntimeFixture.js`. Passe `--runtime` com uma pasta MZ autorizada e `--output` com uma pasta nova fora dela. A fixture copia somente o motor e o runtime necessários e cria dados sintéticos. Ela roda a CLI offline, captura a janela do NW.js antes e depois da tradução, verifica em disco e restaura por sessão e hash. Os registros mostram os recursos carregados e separam as entradas aplicadas das linhas visíveis.
+Para testar o OpenTranslator com um runtime MZ local, use a fixture executável em `tests/manual/mzRuntimeFixture.js`. Passe `--runtime` com uma pasta MZ autorizada e `--output` com uma pasta nova fora dela. A fixture copia somente o motor e o runtime necessários e cria dados sintéticos. Ela roda a CLI, captura a janela do NW.js antes e depois da tradução, verifica em disco e restaura por sessão e hash. Os registros mostram os recursos carregados e separam as entradas aplicadas das linhas visíveis.
 
 Em NW.js antigo, confirme `process.versions` e use `require('fs')` no código da fixture, inclusive no manipulador de erros. Reproduza falhas de Chromium headless em uma página vazia para separar problemas do ambiente gráfico de erros do jogo. Prefira uma janela normal da engine quando ela puder renderizar e capturar evidências com suas proteções em funcionamento.
 

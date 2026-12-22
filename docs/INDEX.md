@@ -1,6 +1,6 @@
 # Documentation index
 
-Current guides are written in English. Earlier phase/laboratory reports are historical records with English summaries and links to their complete originals in Git history.
+Current guides are written in English or Portuguese. Earlier reports were removed on 2026-12-22 and remain in Git history (commit `899bd5c`).
 
 ## Start here
 
@@ -8,38 +8,30 @@ Current guides are written in English. Earlier phase/laboratory reports are hist
 - [User guide](user/USER_GUIDE.md)
 - [Troubleshooting](user/TROUBLESHOOTING.md)
 - [Detailed project guide](GUIA-DETALHADO.md)
-- [Current alphabetical file index](PROJECT-STRUCTURE.md)
-- [File-by-file code catalogue](CATALOGO-DO-CODIGO.md)
+- [Command line guide](engines/OPENTRANSLATOR_CLI.md)
 - [Static RPC reference](REFERENCIA-RPC.md)
 - [Portable manifest specification](PRODUCTION_MANIFEST.md)
-- [Organization and distribution](ORGANIZACAO-E-DISTRIBUICAO.md)
+- [What each file does, its parent and children, and where new files go](ARQUIVOS.md)
 
 ## Architecture and development
 
-- [Application architecture](architecture/ARCHITECTURE.md)
-- [Translation flow](architecture/TRANSLATION_ARCHITECTURE.md)
-- [Memory](architecture/TRANSLATION_MEMORY.md)
-- [Editor implementation and UI limits](architecture/TRANSLATION_EDITOR.md)
-- [Patch system](architecture/PATCH_SYSTEM.md)
-- [Fonts](architecture/FONT_COMPATIBILITY.md)
-- [Layout validation](architecture/LAYOUT_VALIDATION.md)
-- [Adapter API](development/PLUGIN_API.md)
-- [SDK and isolation limits](development/PLUGIN_SDK.md)
-- [Recovery](development/RECOVERY.md)
+- [Architecture: translation flow, methods, runtime, memory and evidence](architecture/ARCHITECTURE.md)
+- [Line review and editor limits](architecture/TRANSLATION_EDITOR.md)
+- [Patches, recovery and integrity](architecture/RECOVERY.md)
+- [Fonts and text layout in games](architecture/GAME_TEXT_LAYOUT.md)
+- [Adapter API and isolation limits](architecture/ADAPTER_API.md)
+- [Threat model](architecture/THREAT_MODEL.md)
+- [Roadmap](PRODUCT_ROADMAP.md)
 
-## Engines and runtime
+## Engines
 
 - [Current engine support and remaining work](engines/ENGINE_SUPPORT_MATRIX.md)
-- [Provider map](engines/ENGINE_PROVIDER_MATRIX.md)
-- [Evidence levels](engines/REAL_ENGINE_COVERAGE.md)
-- [Method taxonomy](engines/TRANSLATION_METHOD_MATRIX.md)
-- [Runtime translation](runtime/RUNTIME_TRANSLATION.md)
-- [Runtime coverage](runtime/REAL_RUNTIME_COVERAGE.md)
-- [Provider contracts](runtime/RUNTIME_PROVIDER_MATRIX.md)
-- [Overlay requirements](runtime/OVERLAY_TRANSLATION.md)
 
-## Historical material
+## Notes and research
 
-`audit/`, `audits/`, `history/`, and `reports/` contain dated review/laboratory records. Their English status summaries explain scope and preserve access to the original reports. They do not supersede current guides, certify all engine versions, or establish that every old benchmark was repeated. See [the English migration record](audit/ENGLISH-INTERFACE-2026-11-01.md).
-
+- [Audit findings](auditoria/achados.md)
+- [Open items of the older audit](auditoria/pendencias-antigas.md)
+- [Online translators](pesquisa/pesquisa-tradutores-online.md)
+- [Faster translation ideas](pesquisa/ideias-traducao-rapida.md)
+- [MTool analysis](pesquisa/analise-mtool.md)
 - [Offline translation (disabled) and dialogue wrapping](LOCAL_TRANSLATION.md)

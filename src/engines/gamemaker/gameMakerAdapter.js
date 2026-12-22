@@ -12,13 +12,24 @@
 
 const fs = require('fs');
 const path = require('path');
-const BaseEngineAdapter = require('../../core/baseEngineAdapter');
-const CodeProtector = require('../../core/codeProtector');
-const BackupManager = require('../../core/backupManager');
+const BaseEngineAdapter = require('../../core/detection/baseEngineAdapter');
+const CodeProtector = require('../../core/quality/codeProtector');
+const BackupManager = require('../../core/backup/backupManager');
 const { rollbackResult } = require('../rollbackResult.js');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
-const { startApplyContract } = require('../../core/applyContract');
-const { PartialReport } = require('../../core/partialApply');
+const { startApplyContract } = require('../../core/backup/applyContract');
+const { PartialReport } = require('../../core/backup/partialApply');
+const DataWin = require('./dataWinFormat');
+const Documents = require('../script/documentAdapter');
+
+// Which files failed and why, in the fields the pipeline, CLI and UI read.
+function withFailedFiles(accApply, report) {
+  report.failedFiles = accApply.failures.map(item => ({ file: item.alvo, error: item.error }));
+  if (report.failedFiles.length) {
+    report.error = 'Write failed for ' + report.failedFiles.map(item => item.file + ' (' + item.error + ')').join('; ');
+  }
+  return report;
+}
 
 function isLocalizationFile(filename) {
   const ext = path.extname(filename).toLowerCase();
@@ -65,7 +76,7 @@ class GameMakerAdapter extends BaseEngineAdapter {
     const hasExternalL10n = files.some(isLocalizationFile);
 
     return {
-      staticFiles: hasExternalL10n,
+      staticFiles: hasExternalL10n || hasDataWin,
       nativeLocalization: hasExternalL10n,
       archives: false,
       runtimeHook: false,
@@ -73,7 +84,7 @@ class GameMakerAdapter extends BaseEngineAdapter {
       frameworkState: false,
       ocr: true,
       backupSupported: true,
-      strategy: hasExternalL10n ? "GameMaker External UTF-8 Localization" : (hasDataWin ? "Packed data requires an external localization tool" : "OCR Fallback")
+      strategy: hasExternalL10n ? "GameMaker External UTF-8 Localization" : (hasDataWin ? "GameMaker packed strings (data.win)" : "OCR Fallback")
     };
   }
 
@@ -105,6 +116,7 @@ class GameMakerAdapter extends BaseEngineAdapter {
                   allTexts.push({
                     id: `gm_ini_${f}_${i}`,
                     file: f,
+                    line: i,
                     key,
                     original: val,
                     clean: val,
@@ -140,20 +152,21 @@ class GameMakerAdapter extends BaseEngineAdapter {
               walk(parsed);
             } catch (e) {
               // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
-              // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+              // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
               accApply.fail(f, e);
             }
           }
         } catch (e) {
           // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
-          // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+          // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
           accApply.fail(f, e);
         }
       }
     }
 
-    if (allTexts.length === 0 && fs.existsSync(path.join(gameDir, 'data.win'))) {
-      return { success: false, status: 'UNSUPPORTED_PACKED_DATA', error: 'Packed GameMaker data.win requires an external localization tool; runtime options are not game dialogue.', texts: [], count: 0 };
+    // Without language files, the texts are inside the packed data file.
+    if (allTexts.length === 0 && accApply.failures.length === 0 && DataWin.FILES.some(name => fs.existsSync(path.join(gameDir, name)))) {
+      return Documents.extractDocument(DataWin, gameDir, options, this.codeProtector, this.id);
     }
     return accApply.report({
       texts: allTexts,
@@ -165,7 +178,20 @@ class GameMakerAdapter extends BaseEngineAdapter {
     return { valid: true, errors: [], warnings: [] };
   }
 
+  // An empty plan keeps the direct apply of the loose language files.
+  planApply(gameDir, texts, translations, options = {}) {
+    if (texts[0]?.format !== DataWin.id) return [];
+    return Documents.prepare(DataWin, gameDir, texts, translations, options, this.codeProtector, this.id).outputs.map(output => output.relative);
+  }
+
+  refusedTranslation(text, translated) {
+    return text.format === DataWin.id ? Documents.refusal(DataWin, text.original, translated) : [];
+  }
+
   async apply(gameDir, texts, translations, options = {}) {
+    if (texts[0]?.format === DataWin.id) {
+      return Documents.applyDocument(DataWin, gameDir, texts, translations, options, this.codeProtector, this.id, this.backupManager);
+    }
     // FASE 10 / D1 — o contrato de apply. Este adapter tem DOIS sítios de
     // escrita (JSON e TXT); ambos declaram o hash, porque os dois arquivos
     // precisam estar no backup para o rollback alcançar ambos.
@@ -193,32 +219,40 @@ class GameMakerAdapter extends BaseEngineAdapter {
       if (!fs.existsSync(fullPath)) continue;
 
       const fmt = fileTexts[0].format;
+      const relPath = path.relative(gameDir, fullPath).replace(/\\/g, "/");
       if (fmt === "ini") {
+        // Audit 2026-12-06 (A-13): each value is found by the line it was
+        // extracted from, not by its key (two sections may repeat a key);
+        // only the value changes, so spacing and CRLF stay; a file without
+        // changes is not rewritten; a failure is reported, never swallowed.
         try {
-          const lines = fs.readFileSync(fullPath, 'utf8').split('\n');
-          for (let i = 0; i < lines.length; i++) {
-            const l = lines[i].trim();
-            if (l && l.includes("=")) {
-              const k = l.split("=")[0].trim();
-              const item = fileTexts.find(x => x.key === k);
-              if (item) {
-                const tr = translations.get ? translations.get(item.id) : translations[item.id];
-                if (tr) {
-                  const restored = this.codeProtector.restore(tr, item.tokens || []);
-                  lines[i] = `${k}=${restored.restoredText}`;
-                  appliedCount++;
-                }
-              }
+          const content = fs.readFileSync(fullPath, 'utf8');
+          const lines = content.split('\n');
+          let fileApplied = 0;
+          for (const item of fileTexts) {
+            const tr = translations.get ? translations.get(item.id) : translations[item.id];
+            if (!tr || tr === item.original) continue;
+            const index = Number.isInteger(item.line) ? item.line : Number(String(item.id).split('_').pop());
+            const parts = /^([^=]*=[ \t]*)(.*?)([ \t]*\r?)$/.exec(lines[index] ?? '');
+            if (!parts || parts[2] !== item.original) {
+              accApply.fail(relPath + ':' + (index + 1), new Error('The source line changed since extraction'));
+              continue;
             }
+            const restored = this.codeProtector.restore(tr, item.tokens || []);
+            lines[index] = parts[1] + restored.restoredText + parts[3];
+            fileApplied++;
           }
-          // FASE 10 / D1 — hash declarado a partir do CONTEÚDO EM MEMÓRIA.
-          // Hashear o arquivo depois de escrever compararia o número com ele
-          // mesmo, e a verificação não verificaria nada.
           const saidaTxt = lines.join('\n');
-          fs.writeFileSync(fullPath, saidaTxt, 'utf8');
-          ac.wrote(path.relative(gameDir, fullPath).replace(/\\/g, "/"), saidaTxt);
-          modifiedFiles.add(fullPath);
-        } catch (e) {}
+          if (fileApplied && saidaTxt !== content) {
+            // FASE 10 / D1 — hash declarado a partir do CONTEÚDO EM MEMÓRIA.
+            fs.writeFileSync(fullPath, saidaTxt, 'utf8');
+            ac.wrote(relPath, saidaTxt);
+            modifiedFiles.add(fullPath);
+            appliedCount += fileApplied;
+          }
+        } catch (e) {
+          accApply.fail(relPath, e);
+        }
       } else if (fmt === "json") {
         try {
           const content = fs.readFileSync(fullPath, 'utf8');
@@ -255,18 +289,18 @@ class GameMakerAdapter extends BaseEngineAdapter {
           }
         } catch (e) {
           // FASE 9 / PASSO 57 — a falha deixou de ser silenciosa.
-          // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
-          accApply.fail(fullPath, e);
+          // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
+          accApply.fail(relPath, e);
         }
       }
     }
 
     // FASE 10 / D1 — `PartialReport` decide a partialidade; `ac.finish`
     // acrescenta `transactional`, `filesToBackup` e `fileHashes`.
-    return ac.finish(accApply.report({
+    return ac.finish(withFailedFiles(accApply, accApply.report({
       modifiedFiles: Array.from(modifiedFiles),
       count: appliedCount
-    }));
+    })));
   }
 
   async rollback(gameDir, options = {}) {

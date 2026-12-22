@@ -32,7 +32,7 @@ NON_TRANSLATABLE_KEYWORDS = {
     "linebreaking"
 }
 
-# Mirrors src/core/nonGameDocuments.js: readmes, manuals, Q&A sheets and logs
+# Mirrors src/core/quality/nonGameDocuments.js: readmes, manuals, Q&A sheets and logs
 # shipped next to the game are not text the game displays.
 DOCUMENT_PREFIX = re.compile(r'^(?:read[ _-]?me|license|licence|changelog|changes|credits|instructions|manual|faq|eula|copyright|disclaimer|qa)(?:[._ -]|$)')
 DOCUMENT_WORDS = ('説明書', '操作方法', '免责声明', '免責', 'お読みください', 'はじめに', '注意事項', '更新履歴', '変更履歴', 'セーブデータの移動方法')
@@ -73,7 +73,7 @@ def is_translatable_text(s):
         return False
     return True
 
-def extract_from_game(game_dir, source_language="auto"):
+def extract_from_game(game_dir, source_language="auto", all_strings=False, code_fields=None):
     texts = []
     visited_ids = set()
     asset_files = []
@@ -94,7 +94,7 @@ def extract_from_game(game_dir, source_language="auto"):
         import unity_i2
         import unity_utage
         from unity_ui import UIReader
-        ui_reader = UIReader(game_dir)
+        ui_reader = UIReader(game_dir, code_fields, source_language)
         for directory, folders, files in os.walk(data_dir, followlinks=False):
             folders[:] = [folder for folder in folders if not folder.startswith(".")
                           and not os.path.islink(os.path.join(directory, folder))
@@ -140,6 +140,9 @@ def extract_from_game(game_dir, source_language="auto"):
 
                         # Skip technical shader/atlas/physics assets
                         lower_name = name.lower()
+                        # A license or readme packed as a TextAsset has no extension.
+                        if is_non_game_document(lower_name + ".txt"):
+                            continue
                         if any(kw in lower_name for kw in NON_TRANSLATABLE_KEYWORDS) or any(k in lower_name for k in ["performancetest", "unityservices", "buildinfo", "editor"]):
                             continue
 
@@ -364,6 +367,18 @@ def extract_from_game(game_dir, source_language="auto"):
         except Exception:
             pass
 
+    # 5. MonoBehaviour strings inside bundles (data.unity3d, Addressables).
+    bundle_failed = []
+    string_tables = {}
+    if UNITYPY_AVAILABLE and data_dir:
+        import unity_bundle_text
+        bundle_texts, bundle_failed = unity_bundle_text.extract(
+            UnityPy, game_dir, data_dir, is_translatable_text, all_strings=all_strings,
+            source_language=source_language, info=string_tables)
+        texts.extend(bundle_texts)
+        read = {t["file"] for t in bundle_texts}
+        unsupported_bundles = [b for b in unsupported_bundles if b not in read and b not in bundle_failed]
+
     return {
         "success": True,
         "count": len(texts),
@@ -373,9 +388,11 @@ def extract_from_game(game_dir, source_language="auto"):
             "serializedFilesScanned": len(asset_files),
             "failedAssets": failed_assets,
             "unsupportedBundles": unsupported_bundles,
+            "unreadableBundles": bundle_failed,
             "unreadableUIObjects": ui_reader.failures if ui_reader else [],
             "unhandledScriptTypes": sorted(ui_reader.unsupported_scripts) if ui_reader else [],
             "typeTreeGeneratorError": ui_reader.generator_error if ui_reader else None,
+            **({"stringTables": string_tables} if string_tables else {}),
             "hasStreamingAssets": bool(data_dir and os.path.isdir(os.path.join(data_dir, "StreamingAssets")))
         }
     }
@@ -401,7 +418,8 @@ def inject_into_game(game_dir, payload_file):
     families = [
         {'unity_i2', 'unity_utage', 'unity_ui'},
         {'csv_cell', 'json_field', 'text_line'},
-        {'autotranslator'}
+        {'autotranslator'},
+        {'unity_mb_raw'}
     ]
     for relative, items in items_by_file.items():
         resolved = os.path.abspath(os.path.join(game_dir, relative))
@@ -413,6 +431,16 @@ def inject_into_game(game_dir, payload_file):
     for rel_file, file_items in items_by_file.items():
         full_path = os.path.join(game_dir, rel_file)
         if not os.path.exists(full_path):
+            continue
+
+        if UNITYPY_AVAILABLE and all(item.get("format") == "unity_mb_raw" for item in file_items):
+            import unity_bundle_text
+            try:
+                count, files = unity_bundle_text.inject(UnityPy, game_dir, rel_file, file_items)
+            except ValueError as error:
+                return {"success": False, "count": injected_count, "modifiedFiles": list(modified_files), "error": str(error)}
+            injected_count += count
+            modified_files.update(files)
             continue
 
         if UNITYPY_AVAILABLE and all(item.get("format") in ("unity_i2", "unity_utage", "unity_ui") for item in file_items):
@@ -465,10 +493,17 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=["extract", "inject"], required=True)
     parser.add_argument("--payload", default=None)
     parser.add_argument("--source-language", default="auto")
+    parser.add_argument("--all-strings", action="store_true")
+    parser.add_argument("--display-fields", default=None)
     args = parser.parse_args()
 
     if args.mode == "extract":
-        res = extract_from_game(args.game_dir, args.source_language)
+        code_fields = None
+        if args.display_fields:
+            with open(args.display_fields, "r", encoding="utf-8-sig") as fp:
+                code_fields = json.load(fp)
+        res = extract_from_game(args.game_dir, args.source_language, all_strings=args.all_strings,
+                                code_fields=code_fields)
     else:
         res = inject_into_game(args.game_dir, args.payload)
 

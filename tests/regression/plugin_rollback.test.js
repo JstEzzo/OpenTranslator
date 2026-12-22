@@ -1,16 +1,19 @@
 const assert = require("assert");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
-const PluginSafePatcher = require("../../src/core/pluginSafePatcher");
+const PluginSafePatcher = require("../../src/core/backup/pluginSafePatcher");
 
 function run() {
   console.log("=== TEST SUITE: Plugin Rollback & SHA-256 Byte-Level Integrity ===");
   const patcher = new PluginSafePatcher();
 
-  const fixturePath = path.join(__dirname, "temp_rollback_fixture.js");
+  const fixturePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ot-plugin-rollback-")), "plugin.js");
+  // drawText shows its text; a plain variable may be a key, so it must stay as it is.
   const originalCode = `
-    var menuText = "Menu";
-    var cancelText = "Cancel";
+    this.drawText("Menu", 0, 0);
+    this.drawText("Cancel", 0, 30);
+    var internalMode = "Menu";
   `;
   fs.writeFileSync(fixturePath, originalCode, "utf8");
 
@@ -27,6 +30,10 @@ function run() {
   assert.strictEqual(patchRes.success, true);
   const patchedHash = patcher.getHash(fixturePath);
 
+  assert.strictEqual(patchRes.patchedCount, 2);
+  const patchedCode = fs.readFileSync(fixturePath, "utf8");
+  assert(patchedCode.includes('drawText("Cardápio [PT]"') && patchedCode.includes('drawText("Cancelar [PT]"'));
+  assert(patchedCode.includes('internalMode = "Menu"'), "a plain variable is not display text");
   assert.notStrictEqual(originalHash, patchedHash, "SHA256_ORIGINAL !== SHA256_PATCHED");
 
   // Executa Rollback
@@ -36,7 +43,7 @@ function run() {
   const restoredHash = patcher.getHash(fixturePath);
   assert.strictEqual(restoredHash, originalHash);
 
-  if (fs.existsSync(fixturePath)) fs.unlinkSync(fixturePath);
+  fs.rmSync(path.dirname(fixturePath), { recursive: true, force: true });
 
   console.log("  ✓ SHA256_ORIGINAL !== SHA256_PATCHED confirmed");
   console.log("  ✓ SHA256_ROLLBACK === SHA256_ORIGINAL confirmed byte-by-byte");

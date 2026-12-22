@@ -7,15 +7,15 @@
 
 const fs = require("fs");
 const path = require("path");
-const BaseEngineAdapter = require("../../core/baseEngineAdapter");
-const CodeProtector = require("../../core/codeProtector");
-const BackupManager = require("../../core/backupManager");
-const TextClassifier = require("../../core/textClassifier");
+const BaseEngineAdapter = require("../../core/detection/baseEngineAdapter");
+const CodeProtector = require("../../core/quality/codeProtector");
+const BackupManager = require("../../core/backup/backupManager");
+const TextClassifier = require("../../core/quality/textClassifier");
 const { rollbackResult } = require('../rollbackResult.js');
-const { PartialReport } = require('../../core/partialApply');
-const { isNonGameDocument } = require('../../core/nonGameDocuments');
+const { PartialReport } = require('../../core/backup/partialApply');
+const { isNonGameDocument } = require('../../core/quality/nonGameDocuments');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
-const { startApplyContract, resolveInsideRoot } = require('../../core/applyContract');
+const { startApplyContract, resolveInsideRoot } = require('../../core/backup/applyContract');
 
 class GenericAdapter extends BaseEngineAdapter {
   constructor() {
@@ -126,7 +126,7 @@ class GenericAdapter extends BaseEngineAdapter {
                       parseJson(parsed);
                     } catch (e) {
                       // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
-                      // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+                      // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
                       accApply.fail(fullPath, e);
                     }
                   } else {
@@ -148,7 +148,7 @@ class GenericAdapter extends BaseEngineAdapter {
                 }
               } catch (e) {
                 // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
-                // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+                // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
                 accApply.fail(fullPath, e);
               }
             }
@@ -156,7 +156,7 @@ class GenericAdapter extends BaseEngineAdapter {
         }
       } catch (e) {
         // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
-        // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+        // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
         accApply.fail(dir, e);
       }
     };

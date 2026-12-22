@@ -26,59 +26,68 @@ Execute na raiz do projeto, **em PowerShell**. `$game` é a pasta onde está o e
 - O jogo está fechado? (`GAME_RUNNING` bloqueia a tradução.)
 - Se o usuário usa o aplicativo: um servidor antigo na porta 8080 pode continuar rodando código velho depois de uma correção. Feche pelo **Exit OpenTranslator** do tray e reabra antes de pedir novo teste.
 
-### 2. Diagnóstico (tudo de uma vez)
+### 2. Diagnóstico (um comando só)
 ```powershell
-.\opentranslator.cmd detect  --game $game --json
-.\opentranslator.cmd analyze --game $game --diagnostics --json
-.\opentranslator.cmd doctor  --game $game --source ja --json
-.\opentranslator.cmd dry-run --game $game --source ja --target pt-BR --json
+.\opentranslator.cmd dry-run --game $game
 ```
-Leia no resultado: engine e versão, quantidade de textos extraídos, idioma de origem, **inventário de plugins** (RPG Maker MV/MZ), imagens com texto e pacotes ilegíveis. Compare com os [perfis de engine](references/engine-profiles.md) e `.\opentranslator.cmd compatibility --json`; se um perfil conhecido coincidir, reaproveite a solução.
+O resumo sai em português: motor e versão, arquivos, quantos textos e onde estão, idiomas que o jogo já traz, plugins, tradução anterior e se o jogo está aberto. Não altera nada. Compare com os [perfis de engine](references/engine-profiles.md); se um perfil conhecido coincidir, reaproveite a solução.
+
+**Use só os comandos simples do programa, sem pipe, filtro nem script próprio** (nada de `ls`/`find` na pasta do jogo ou `--json | node -e`). Se faltar informação na saída, acrescente-a ao comando do OpenTranslator, com teste. `detect`, `analyze`, `doctor` e `--json` só para investigar um defeito.
 
 **Provedor: Google.** Em 2026-12-05 o dono desativou a tradução offline (modelos Marian e `data/local-translation.json` removidos) e escolheu traduzir mandando os textos ao Google. Isso já está autorizado: não pergunte de novo, e não reinstale nem sugira o offline a menos que o dono peça. O Google bloqueia (429/CAPTCHA) em jogos grandes; o OpenTranslator pausa sozinho. Espere o bloqueio passar e retome com `--resume`; nunca tente contornar o bloqueio.
 
 ### 3. Tradução
 ```powershell
-.\opentranslator.cmd translate --game $game --source ja --target pt-BR --provider google --allow-partial --json
+.\opentranslator.cmd translate --game $game --allow-partial --conferir
 ```
+
+Para **refazer** uma tradução é o mesmo comando, sozinho: ele desfaz a anterior, traduz, relê os textos, compara os saves e abre o jogo. Não rode `rollback` antes, nem junte `verify`, `sha256sum`, `cut` ou `grep` (o `cut` ainda esconde o andamento).
+- **`--conferir`** já faz o `verify` e o `smoke` no fim e dá um resumo só. O `smoke` abre o jogo traduzido e, só se ele tiver erro, também o original (sem tradução, no idioma dele: avise o dono) e demora conforme os mapas; `--maps 1-20` limita. Para não abrir o jogo, tire o `--conferir` e rode só o `verify`.
+- **`--imagens`** também lê os PNGs (OCR). Prévias novas esperam a aprovação do dono na aba Traduzir imagens. Use quando ele pedir imagens.
+- **Com o app aberto, o `translate` roda dentro dele** (mesmo job, opções salvas do app, log `data/openT.log`, aparece na janela); o stderr mostra `"event":"using_app"`. É o caminho preferido: o que funciona aqui funciona no programa. Sem app aberto ele roda sozinho (`"where":"cli"`) com as mesmas opções. Ctrl+C no modo app só para de acompanhar; cancele no app.
+- Sem `--provider/--source/--target` valem os do app (o dono usa `multi`); passe-os só se o dono pedir outro.
+- **Gargalo:** no fim, o evento `timing` do stderr (e `performance` no JSON) dá o tempo total, cada etapa (`até o fim` = etapa onde parou) e, no revezamento, textos/pedidos/segundos de cada serviço. Use isso para responder por que demorou.
 - `--strict` e `--allow-partial` não podem ser usados juntos.
 - Glossário de nomes e menus: `--glossary termos.json` com `[{"term":"New Game","translation":"Novo jogo"}]`.
 - Ctrl+C cancela; retome com `--resume ID_DO_JOB` na mesma pasta. A memória de tradução reaproveita o que já foi traduzido, então repetir é barato.
 - Guarde o **ID do job**.
 
 ### 4. Conferência
+O `--conferir` já cobre isto. Avulsos, só com a pasta do jogo:
 ```powershell
-.\opentranslator.cmd verify --game $game --job ID_DO_JOB --json
-.\opentranslator.cmd report --game $game --job ID_DO_JOB --output relatorio.md
+.\opentranslator.cmd verify --game $game                    # relê os textos do jogo e diz se a tradução está no lugar
+.\opentranslator.cmd sobras --game $game                    # o que ficou no idioma original, por lugar e motivo (só contagens)
+.\opentranslator.cmd smoke  --game $game                    # RPG Maker MV/MZ: abre o jogo numa pasta temporária e mostra só os erros novos
+.\opentranslator.cmd report --game $game --output relatorio.md
 ```
 Códigos de saída: `0` ok, `3` parcial ou não verificado, `4` falhou, `130` cancelado.
 
 | Código no resultado | O que fazer |
 |---|---|
 | `NO_DISPLAY_TEXT_FOUND` / `FAILED_EXTRACTION` | Formato não lido. Vá para **Texto faltando** abaixo. |
-| `INCOMPLETE` | Liste os pendentes por motivo; se forem muitos do mesmo tipo, é defeito do OpenTranslator: corrija. |
+| `INCOMPLETE` | Leia `pendingByReason` no resultado; se forem muitos do mesmo tipo, é defeito do OpenTranslator: corrija. |
 | `MISSING_SENTENCE` | O modelo descartou frases de um bloco. Fica pendente após uma nova tentativa; muitos casos indicam problema de segmentação. |
 | `FAILED_QA` | Placeholders ou repetição rejeitados. Confira se a regra de QA tem falso positivo (ex.: `{ }` do original) antes de culpar o tradutor. |
-| `TRANSLATION_SOURCE_ALREADY_MODIFIED` | O jogo já foi traduzido antes. Use `backups` + `rollback` para voltar ao original e traduzir de novo, ou mantenha como está. |
+| `TRANSLATION_SOURCE_ALREADY_MODIFIED` | O `translate` já desfaz sozinho a tradução anterior, sem `rollback` manual. Se mesmo assim aparecer, os arquivos foram mexidos por fora do OpenTranslator: avise o dono e não force. |
 | `INCOMPLETE_RATE_LIMITED` | O Google bloqueou. Espere (minutos a horas) e retome com `--resume ID_DO_JOB`; o que já foi traduzido fica no cache. |
 | `LOCAL_PROVIDER_UNAVAILABLE` | O comando usou o provedor offline, que está desativado. Rode de novo com `--provider google`. |
 
-**Não leia os textos do jogo** (regra do CLAUDE.md): para saber se a tradução ficou boa, pergunte ao dono. O QA rejeita saídas com frases a menos (`MISSING_SENTENCE`) ou marcadores quebrados; muitos casos do mesmo tipo indicam defeito do OpenTranslator: corrija em `src/core/translationQuality.js`.
+**Não leia os textos do jogo** (regra do CLAUDE.md): para saber se a tradução ficou boa, pergunte ao dono. O QA rejeita saídas com frases a menos (`MISSING_SENTENCE`) ou marcadores quebrados; muitos casos do mesmo tipo indicam defeito do OpenTranslator: corrija em `src/core/quality/translationQuality.js`.
 
 Quando houver autorização para abrir o jogo, confira título, opções e um diálogo seguindo o [roteiro de execução](references/runtime-verification.md) e a [observação de jogos](references/game-observation.md).
 
 ### 5. Resposta ao usuário
-Curta, em português: engine/versão, textos aplicados e pendentes (com os motivos), o que foi conferido no disco e o que foi visto no jogo, e como desfazer (`backups`/`rollback`). Sem jargão desnecessário.
+Curta, em português: engine/versão, textos aplicados e pendentes (com os motivos), o que foi conferido no disco e o que foi visto no jogo, e como desfazer (`rollback --game PASTA`). Sem jargão desnecessário.
 
 ## Texto faltando (a reclamação mais comum)
 
 Quando o usuário mostra frases que continuam no idioma original, procure **todas** as ocorrências daquele tipo, não só as frases enviadas:
 
-1. Ache o texto nos arquivos do jogo (busca pela frase exata) e descubra o **mecanismo**: plugin, comando de evento, comentário usado como texto, CSV carregado por plugin (`\M[...]`), script, rótulo no código (Godot), tabela I2/managed (Unity), imagem.
+1. Rode `sobras --game $game`: mostra onde ficou texto no idioma original e por quê, sem mostrar as frases. Se a frase que o dono mandou não estiver nas contagens, o defeito é do `sobras`: corrija-o também. Com o lugar, descubra o **mecanismo**: plugin, comando de evento, comentário usado como texto, CSV carregado por plugin (`\M[...]`), script, rótulo no código (Godot), tabela I2/managed (Unity), imagem.
 2. RPG Maker MV/MZ: confira o inventário de plugins do `dry-run`. Casos já vistos: comandos de plugin com texto (`LL_GalgeChoiceWindow`), comentários de evento exibidos como ajuda (`MPP_ChoiceEX`), diálogos em CSV, painéis desenhados por script.
 3. Corrija o extrator para o mecanismo inteiro, preservando IDs e valores que controlam a lógica do jogo.
 4. Crie uma fixture sintética mínima e um teste em `tests/unit/` que falha antes e passa depois; registre-o em `tests/index.js`.
-5. Rode o teste, depois `npm run verify` (ou `bin\node.exe tests\index.js`), e traduza o jogo de novo.
+5. Rode o teste, depois `npm run verify` (já roda as suítes em partes), e traduza o jogo de novo.
 6. Registre a solução reutilizável seguindo o [protocolo de aprendizado](references/learning-protocol.md) e acrescente o caso aos [perfis de engine](references/engine-profiles.md).
 
 Outros sintomas (jogo trava, texto só no disco, cortado, OCR vazio): [diagnóstico](references/troubleshooting.md). Qualidade linguística: [qualidade](references/translation-quality.md).

@@ -17,7 +17,7 @@
         "Readable resource and valid entry checksum",
         "Writable selected locale"
       ],
-      "evidence": "tests/unit/godotPckHeader.test.js",
+      "evidence": "tests/unit/engines/godotPckHeader.test.py",
       "scope": "Synthetic resources, independent embedded and standalone applications, re-extraction and stale-source rejection"
     },
     {
@@ -33,7 +33,7 @@
       "conditions": [
         "RPG Maker MZ version marker and root data directory"
       ],
-      "evidence": "tests/unit/automationCli.test.js",
+      "evidence": "tests/unit/project/automationCli.test.js",
       "scope": "CLI detection and extraction of one synthetic title without modifying source"
     },
     {
@@ -54,7 +54,7 @@
         "Actor ID preserved"
       ],
       "scope": "Synthetic extracted events, persisted translation and byte-exact recovery",
-      "evidence": "tests/unit/compatibilityRepair.test.js"
+      "evidence": "tests/unit/engines/compatibilityRepair.test.js"
     },
     {
       "id": "godot-regional-flat-json-catalog",
@@ -74,7 +74,7 @@
         "Preserves other catalogs"
       ],
       "scope": "Synthetic PCKs, locale matching, persisted translation and byte-exact recovery",
-      "evidence": "tests/unit/compatibilityRepair.test.js"
+      "evidence": "tests/unit/engines/compatibilityRepair.test.js"
     },
     {
       "id": "gdevelop-legacy-text-string",
@@ -94,7 +94,7 @@
         "Modern content.text takes precedence"
       ],
       "scope": "Synthetic legacy TextObject shape based on upstream serializer, persisted translation and byte-exact recovery",
-      "evidence": "tests/unit/compatibilityRepair.test.js"
+      "evidence": "tests/unit/engines/compatibilityRepair.test.js"
     },
     {
       "id": "godot-regional-csv-tsv-columns",
@@ -114,7 +114,7 @@
         "Ambiguous base locale is rejected"
       ],
       "scope": "Synthetic packed CSV and TSV resources, selection, persisted translation and byte-exact recovery",
-      "evidence": "tests/unit/compatibilityRepair.test.js"
+      "evidence": "tests/unit/engines/compatibilityRepair.test.js"
     },
     {
       "id": "godot-loose-csv-column-application",
@@ -133,7 +133,26 @@
         "Game selects the target locale"
       ],
       "scope": "Two loose CSV layouts, target-column verification, preserved neighboring locales and byte-exact recovery",
-      "evidence": "tests/unit/compatibilityRepair.test.js"
+      "evidence": "tests/unit/engines/compatibilityRepair.test.js"
+    },
+    {
+      "platform": "win32",
+      "conditions": [
+        "app.asar without app.asar.unpacked",
+        "EmbeddedAsarIntegrityValidation fuse off",
+        "Display text with non-ASCII letters"
+      ],
+      "evidence": "tests/unit/engines/electronWebBundle.test.js",
+      "resource": "Bundled JS inside app.asar: JSON.parse payloads, string and template literals, per-file integrity",
+      "id": "electron-asar-web-bundle-json-parse",
+      "engine": "electron",
+      "scope": "Synthetic bundle and asar: extraction, consistent rewrite of keys and comparisons, integrity rehash, fuse refusal and byte-exact rollback",
+      "fixtureEngineVersion": "Electron 33 / Vite 6 bundle",
+      "states": [
+        "EXTRACTABLE",
+        "APPLICABLE",
+        "DISK_VERIFIED"
+      ]
     }
   ]
 }

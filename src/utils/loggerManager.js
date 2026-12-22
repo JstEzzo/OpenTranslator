@@ -167,35 +167,42 @@ class LoggerManager {
     if (isRepeat) {
       this._lastDedupCount++;
     } else {
+      // Audit 2026-12-06: repeats not written yet are counted when the run
+      // ends, instead of disappearing from the file.
+      const hidden = this._lastDedupCount % 50;
+      if (hidden) this._write("info", `[${ts}] [INFO   ] (a linha anterior se repetiu mais ${hidden} vez(es))`);
       this._lastDedupKey = dedupKey;
       this._lastDedupCount = 0;
     }
 
-    if (!isRepeat || this._lastDedupCount === 50) {
+    if (!isRepeat || this._lastDedupCount % 50 === 0) {
       const outLine = isRepeat
         ? formattedLine + ` (x${this._lastDedupCount + 1})`
         : formattedLine;
-
-      // Write to persistent file stream
-      if (this.logStream) {
-        this.logStream.write(outLine + "\n");
-      } else if (this.logPath) {
-        fs.appendFile(this.logPath, outLine + "\n", (err) => {
-          if (err) {
-            process.stderr.write(`[LoggerFS Error]: ${err.message}\n`);
-          }
-        });
-      }
-
-      // Output to stdout/stderr
-      if (level.toUpperCase() === "ERROR") {
-        process.stderr.write(outLine + "\n");
-      } else {
-        process.stdout.write(outLine + "\n");
-      }
+      this._write(level, outLine);
     }
 
     return entry;
+  }
+
+  _write(level, outLine) {
+    // Write to persistent file stream
+    if (this.logStream) {
+      this.logStream.write(outLine + "\n");
+    } else if (this.logPath) {
+      fs.appendFile(this.logPath, outLine + "\n", (err) => {
+        if (err) {
+          process.stderr.write(`[LoggerFS Error]: ${err.message}\n`);
+        }
+      });
+    }
+
+    // Output to stdout/stderr
+    if (String(level).toUpperCase() === "ERROR") {
+      process.stderr.write(outLine + "\n");
+    } else {
+      process.stdout.write(outLine + "\n");
+    }
   }
 
   info(msg) { return this.log("INFO", msg); }

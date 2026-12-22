@@ -47,14 +47,14 @@
  * Infraestrutura / Persistência & Cache (Data Access Layer)
  */
 
-const TranslationQuality = require('../core/translationQuality');
+const TranslationQuality = require('../core/quality/translationQuality');
 const fs = require("fs");
 const path = require("path");
 if (!global.ROOT) global.ROOT = path.resolve(__dirname, '..', '..');
 if (!global.DATA_DIR) global.DATA_DIR = path.join(global.ROOT, "data");
 if (!global.CFG_PATH) global.CFG_PATH = path.join(global.DATA_DIR, "openT.json");
 const { isTranslatableText, logWarn } = require("../utils/utils");
-const { SCRIPT_TO_LANG, dominantScript } = require("../core/scriptDetector");
+const { SCRIPT_TO_LANG, dominantScript } = require("../core/quality/scriptDetector");
 
 // ---------------------------------------------------------------------------
 // FASE 5 — O diretório de dados é criado ANTES de qualquer abertura de banco.

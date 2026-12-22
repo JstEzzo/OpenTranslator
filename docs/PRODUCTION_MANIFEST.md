@@ -9,7 +9,7 @@ The authoritative file list for a build is its generated `RELEASE_MANIFEST.json`
 - `bin/node.exe` runs `server.js`; frontend assets are in `ui/`.
 - Runtime npm dependencies include better-sqlite3, ws, and ExcelJS. The native SQLite binding must match the bundled Node ABI; an old Node 20 binary is not an interchangeable fallback.
 - Product source, configuration, resources, and required third-party licenses accompany the application.
-- The launcher and application interface are English. Game translation languages are independent settings.
+- The launcher and the application interface are in English or Portuguese. Game translation languages are independent settings.
 
 ## Profiles
 
