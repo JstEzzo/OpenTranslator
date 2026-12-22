@@ -133,45 +133,11 @@ class CodeProtector {
       if (tokVal && restored.includes(tokVal)) {
         restored = restored.split(tokVal).join(rawVal);
       } else if (rawVal && !restored.includes(rawVal)) {
-        // Auto-cura genérica para variáveis traduzidas por MT/LLM dentro de delimitadores
-        let healed = false;
-        
-        // Colchetes [variavel]
-        if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
-          const varMatches = restored.match(/\[[^\]]+\]/g);
-          const bracketTokens = tokens.filter(tok => (tok.raw || "").startsWith('[') && (tok.raw || "").endsWith(']'));
-          if (varMatches && bracketTokens.length > 0) {
-            const idx = bracketTokens.indexOf(t);
-            if (idx >= 0 && idx < varMatches.length) {
-              const candidate = varMatches[idx];
-              if (!tokens.some(otherTok => (otherTok.raw || "") === candidate)) {
-                restored = restored.replace(candidate, rawVal);
-                healed = true;
-              }
-            }
-          }
-        }
-        
-        // Chaves {variavel}
-        if (!healed && rawVal.startsWith('{') && rawVal.endsWith('}')) {
-          const braceMatches = restored.match(/\{[^}]+\}/g);
-          const braceTokens = tokens.filter(tok => (tok.raw || "").startsWith('{') && (tok.raw || "").endsWith('}'));
-          if (braceMatches && braceTokens.length > 0) {
-            const idx = braceTokens.indexOf(t);
-            if (idx >= 0 && idx < braceMatches.length) {
-              const candidate = braceMatches[idx];
-              if (!tokens.some(otherTok => (otherTok.raw || "") === candidate)) {
-                restored = restored.replace(candidate, rawVal);
-                healed = true;
-              }
-            }
-          }
-        }
-
-        if (!healed && !restored.includes(rawVal)) {
+        const repaired = healTranslatedName(restored, rawVal, tokens);
+        if (repaired === null) {
           valid = false;
-          missingTokens.push(rawVal || tokVal);
-        }
+          missingTokens.push(rawVal);
+        } else restored = repaired;
       }
     }
 
@@ -219,6 +185,19 @@ class CodeProtector {
 // is and fails the usual checks.
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Audit 2026-12-22: a service sometimes translates the name inside [name] or
+// {name}. It is put back only when one name is missing and one unknown name is
+// in the text. With two or more the order may have changed: pairing them by
+// position swapped the variables ("[item] of [player]") and passed as valid.
+function healTranslatedName(text, rawVal, tokens) {
+  const shape = [/^\[[^\]]+\]$/, /^\{[^}]+\}$/].find(pattern => pattern.test(rawVal));
+  if (!shape) return null;
+  const raws = tokens.map(t => t.raw || t.original || '');
+  const missing = tokens.filter((t, i) => shape.test(raws[i]) && !text.includes(raws[i]) && !text.includes(t.token || t.placeholder));
+  const unknown = (text.match(rawVal[0] === '[' ? /\[[^\]]+\]/g : /\{[^}]+\}/g) || []).filter(found => !raws.includes(found));
+  return missing.length === 1 && unknown.length === 1 ? text.replace(unknown[0], () => rawVal) : null;
 }
 
 function healDistortedMarkers(text, tokens) {
