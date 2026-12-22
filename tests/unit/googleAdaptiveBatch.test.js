@@ -4,6 +4,7 @@
 // carries the "Sorry..." CAPTCHA page is a block of the connection: the job
 // pauses at once and the breaker keeps the long pause. A fake Google answers
 // at the https.request level; no real provider is contacted.
+require('../fastClock'); // the real pauses of the Google route, without the real waiting
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
 const { EventEmitter } = require('events');
 const https = require('https');

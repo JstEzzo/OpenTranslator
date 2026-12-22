@@ -86,6 +86,11 @@ const SUITES = [
   { group: 'unit', name: 'googleAdaptiveBatch', file: 'tests/unit/googleAdaptiveBatch.test.js', desc: 'Plain Google 429 shrinks requests and continues; 429 with CAPTCHA page pauses with the long cooldown' },
   { group: 'unit', name: 'providerRotation', file: 'tests/unit/providerRotation.test.js', desc: 'Multi provider: Google, Bing and Papago take turns; a blocked service leaves the rotation and the job waits and continues' },
   { group: 'unit', name: 'offlineDisabled', file: 'tests/unit/offlineDisabled.test.js', desc: 'Offline translation removed: old settings read as Google, explicit OFFLINE_TRANSLATION_DISABLED everywhere' },
+  { group: 'unit', name: 'docsMatchCode', file: 'tests/unit/docsMatchCode.test.js', desc: 'Guides: links, commands, RPC list and engine status match the code' },
+  { group: 'unit', name: 'codeRestoration', file: 'tests/unit/codeRestoration.test.js', desc: 'Game codes put back after translation: repaired when certain, refused when ambiguous' },
+  { group: 'unit', name: 'backupRefusals', file: 'tests/unit/backupRefusals.test.js', desc: 'Each reason to refuse a backup or restore: damaged, another game, outside paths, links, duplicates' },
+  { group: 'unit', name: 'crashRecoveryRefusals', file: 'tests/unit/crashRecoveryRefusals.test.js', desc: 'Crash recovery never writes outside the game, trusts a damaged copy or deletes the only copy' },
+  { group: 'unit', name: 'textCheckRules', file: 'tests/unit/textCheckRules.test.js', desc: 'Each rule a translated or corrected line must pass, with its exact reason' },
   { group: 'unit', name: 'uiLanguage', file: 'tests/unit/uiLanguage.test.js', desc: 'English/Portuguese UI language: phrase map, prefixes, coverage of images and compatibility tabs' },
   { group: 'unit', name: 'englishStartup', file: 'tests/unit/englishStartup.test.js', desc: 'English startup preserves game translation languages and other saved preferences' },
   { group: "unit", name: "projectCleanup", file: "tests/unit/projectCleanup.test.js", desc: "Arquivamento verificado conserva dados pessoais e fonte atual" },
@@ -662,8 +667,15 @@ function runSuiteAsync(suite) {
  * has its own state folder, so several run at once. One that fails beside the
  * others runs again alone, and that second answer counts.
  */
+// The longest suites start first: one that starts last would run alone at the end.
+const SLOWEST = ['owned_process', 'adapterRuntimeContract', 'imageFolderTranslation', 'endToEndFlows', 'compatibilityEvidence', 'automationCli'];
+function slowestFirst(suites) {
+  const rank = suite => (SLOWEST.indexOf(suite.name) + 1) || SLOWEST.length + 1;
+  return [...suites].sort((a, b) => rank(a) - rank(b));
+}
+
 async function runParallel(suites, { workers, run = runSuiteAsync, say = line => console.log(line) }) {
-  const queue = [...suites], results = new Map(), suspects = [];
+  const queue = slowestFirst(suites), results = new Map(), suspects = [];
   let done = 0;
   await Promise.all(Array.from({ length: workers }, async () => {
     while (queue.length) {
@@ -768,4 +780,4 @@ if (require.main === module) {
     process.exitCode = 2;
   });
 }
-module.exports = { parseArgs, runSuite, runParallel, registryProblems, SUITES, EXCLUDED };
+module.exports = { parseArgs, runSuite, runParallel, slowestFirst, SLOWEST, registryProblems, SUITES, EXCLUDED };

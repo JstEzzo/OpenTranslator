@@ -3,6 +3,7 @@
 // https.request level, so translator.js, ProviderHttp, the gateway, the
 // breaker, coverage, apply, verification and the certificate all run. No real
 // provider is contacted and every game is a synthetic JSON file.
+require('../fastClock'); // the real pauses of the Google route, without the real waiting
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
 const { EventEmitter } = require('events');
 const https = require('https');
