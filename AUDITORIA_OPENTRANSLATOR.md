@@ -68,11 +68,11 @@ Branch `audit/full-review`, iniciada em 2026-12-05. Este arquivo é gerado por `
 | documentacao | revisado | 13 |
 | gerado | registrado (grupo) | 116 |
 | proprio | em análise | 7 |
-| proprio | pendente | 213 |
+| proprio | pendente | 223 |
 | proprio | revisado | 43 |
 | proprio | trecho corrigido | 10 |
 | terceiro | registrado (grupo) | 859 |
-| teste | pendente | 273 |
+| teste | pendente | 278 |
 | teste | revisado | 5 |
 
 ## Índice por caminho
@@ -1299,7 +1299,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 |---|---|---|---|---|
 | `src/discovery/renpyAppDataResolver.js` | proprio | pendente |  |  |
 
-### src/engines (78)
+### src/engines (88)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
@@ -1316,6 +1316,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/engines/electron/asarUtil.js` | proprio | pendente |  |  |
 | `src/engines/electron/electronAdapter.js` | proprio | em análise | [ficha](docs/auditoria/achados.md) | apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente |
 | `src/engines/electron/webBundleStrings.js` | proprio | pendente |  |  |
+| `src/engines/gamemaker/dataWinFormat.js` | proprio | pendente |  |  |
 | `src/engines/gamemaker/gameMakerAdapter.js` | proprio | em análise | [ficha](docs/auditoria/achados.md) | apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente |
 | `src/engines/gdevelop/gdevelopAdapter.js` | proprio | pendente |  |  |
 | `src/engines/generic/genericAdapter.js` | proprio | em análise | [ficha](docs/auditoria/achados.md) | apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente |
@@ -1363,8 +1364,16 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/engines/rpgmaker/rpgMakerRubyHandler.js` | proprio | pendente |  |  |
 | `src/engines/rpgmaker/runtimeLayer.js` | proprio | pendente |  |  |
 | `src/engines/rpgmaker/smokeTest.js` | proprio | pendente |  |  |
+| `src/engines/script/choiceScriptFormat.js` | proprio | pendente |  |  |
+| `src/engines/script/documentAdapter.js` | proprio | pendente |  |  |
+| `src/engines/script/jsonFormats.js` | proprio | pendente |  |  |
+| `src/engines/script/kagText.js` | proprio | pendente |  |  |
+| `src/engines/script/kirikiriFormat.js` | proprio | pendente |  |  |
+| `src/engines/script/tyranoFormat.js` | proprio | pendente |  |  |
+| `src/engines/script/xp3.js` | proprio | pendente |  |  |
 | `src/engines/unity/ManagedTextFlow.cs` | proprio | pendente |  |  |
 | `src/engines/unity/cecil_bridge.ps1` | proprio | pendente |  |  |
+| `src/engines/unity/il2cppFormat.js` | proprio | pendente |  |  |
 | `src/engines/unity/installSpeed.js` | proprio | pendente |  |  |
 | `src/engines/unity/speed_patch.ps1` | proprio | pendente |  |  |
 | `src/engines/unity/test_asset_extract.py` | proprio | pendente |  |  |
@@ -1376,6 +1385,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/engines/unity/unity_text_asset.py` | proprio | pendente |  |  |
 | `src/engines/unity/unity_ui.py` | proprio | pendente |  |  |
 | `src/engines/unity/unity_utage.py` | proprio | pendente |  |  |
+| `src/engines/unreal/pakFormat.js` | proprio | pendente |  |  |
 | `src/engines/unreal/unrealAdapter.js` | proprio | em análise | [ficha](docs/auditoria/achados.md) | apply/rollback revisados e corrigidos (A-01, A-02, A-07, A-08, A-13, A-14); ficha completa pendente |
 | `src/engines/unreal/unrealHandler.js` | proprio | pendente |  |  |
 | `src/engines/unreal/unrealLocResProvider.js` | proprio | pendente |  |  |
@@ -1462,13 +1472,14 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `src/utils/replaceFile.js` | proprio | revisado | [ficha](docs/auditoria/achados.md) | novo: gravação temporária + rename (A-24) |
 | `src/utils/utils.js` | proprio | pendente |  |  |
 
-### tests (24)
+### tests (25)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
 | `tests/check_damage.js` | teste | pendente |  |  |
 | `tests/check_e07.js` | teste | pendente |  |  |
 | `tests/fastClock.js` | teste | pendente |  |  |
+| `tests/formatFixture.js` | teste | pendente |  |  |
 | `tests/index.js` | teste | revisado |  | registro de suítes; 31 arquivos de teste existem fora do runner (A-17) |
 | `tests/mv_full_regression.test.js` | teste | pendente |  |  |
 | `tests/renpy_variable_healing.test.js` | teste | pendente |  |  |
@@ -1583,7 +1594,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/security/renpyArchiveSafety.test.py` | teste | pendente |  |  |
 | `tests/security/xss_ui.test.js` | teste | pendente |  |  |
 
-### tests/unit (187)
+### tests/unit (191)
 
 | Arquivo | Categoria | Estado | Ficha | Nota |
 |---|---|---|---|---|
@@ -1627,6 +1638,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/unit/endToEndFlows.test.js` | teste | pendente |  |  |
 | `tests/unit/engineAndRollback.test.js` | teste | pendente |  |  |
 | `tests/unit/engineDetectionEvidence.test.js` | teste | pendente |  |  |
+| `tests/unit/engineProof.test.js` | teste | pendente |  |  |
 | `tests/unit/englishStartup.test.js` | teste | pendente |  |  |
 | `tests/unit/executableCompatibility.test.js` | teste | pendente |  |  |
 | `tests/unit/explicitProviderChoice.test.js` | teste | pendente |  |  |
@@ -1665,6 +1677,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/unit/oneEchoSettles.test.js` | teste | pendente |  |  |
 | `tests/unit/packageExcludesUserKeys.test.js` | teste | pendente |  |  |
 | `tests/unit/packedContentDiagnostics.test.js` | teste | pendente |  |  |
+| `tests/unit/packedFormats.test.js` | teste | pendente |  |  |
 | `tests/unit/papagoBatchSplit.test.js` | teste | pendente |  |  |
 | `tests/unit/partialApplicationPolicy.test.js` | teste | pendente |  |  |
 | `tests/unit/partialWriteReport.test.js` | teste | pendente |  |  |
@@ -1730,6 +1743,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/unit/runtimePlugins.test.js` | teste | pendente |  |  |
 | `tests/unit/saveBackup.test.js` | teste | pendente |  |  |
 | `tests/unit/scriptDetectorPlaceholders.test.js` | teste | pendente |  |  |
+| `tests/unit/scriptEngines.test.js` | teste | pendente |  |  |
 | `tests/unit/shutdownHttp.test.js` | teste | pendente |  |  |
 | `tests/unit/shutdownLifecycle.test.js` | teste | pendente |  |  |
 | `tests/unit/sourceLanguagePerText.test.js` | teste | pendente |  |  |
@@ -1774,6 +1788,7 @@ Os arquivos de terceiros, binários e gerados são registrados por grupo nas fic
 | `tests/unit/visualLocalization.test.js` | teste | pendente |  |  |
 | `tests/unit/voicedMarkSend.test.js` | teste | pendente |  |  |
 | `tests/unit/wolfRecoveryIntegrity.test.js` | teste | pendente |  |  |
+| `tests/unit/writeCrash.test.js` | teste | pendente |  |  |
 
 ### third-party/licenses (1)
 
