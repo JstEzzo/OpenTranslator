@@ -344,7 +344,12 @@ class TranslationCertificate {
       // quanto havia para fazer. Isso não é COMPLETED, porque COMPLETED
       // afirma completude sobre o jogo. É INCOMPLETE com a causa nomeada.
       finalStatus = CERT_STATUS.INCOMPLETE;
-      reason = `Universo de textos desconhecido (fonte: ${universeSource}). `
+      // Audit 2026-12-21: with texts pending, the pending texts are why the
+      // job is incomplete; the unknown universe came first and hid that.
+      reason = (pendingCount > 0
+        ? `${pendingCount} texto(s) pendente(s) ficam no idioma original. `
+        : '')
+        + `Universo de textos desconhecido (fonte: ${universeSource}). `
         + `A cobertura de ${coveragePercent}% vale sobre ${translatable} textos `
         + 'extraídos, não sobre o jogo inteiro; não é possível afirmar completude.';
     } else if (!universeComplete && unseenCount > 0) {

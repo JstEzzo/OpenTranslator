@@ -141,6 +141,7 @@ class JobSystem {
     // texts were left pending.
     if (extra.pendingCount !== undefined) job.pendingCount = extra.pendingCount;
     if (extra.coveragePercent !== undefined) job.coveragePercent = extra.coveragePercent;
+    if (extra.pendingByReason && typeof extra.pendingByReason === 'object') job.pendingByReason = { ...extra.pendingByReason };
     if (extra.partialAvailable !== undefined) job.partialAvailable = extra.partialAvailable;
     if (extra.imagePhase !== undefined) job.imagePhase = extra.imagePhase;
     if (extra.imageTranslation !== undefined) job.imageTranslation = extra.imageTranslation;

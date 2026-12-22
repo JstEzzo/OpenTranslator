@@ -125,6 +125,16 @@ test('U2 universo DESCONHIDO nunca pode ser COMPLETED', () => {
   assert.match(c.reason, /Universo de textos desconhecido/);
 });
 
+test('U2b universo desconhecido com pendentes: o motivo começa pelos pendentes', () => {
+  // Audit 2026-12-21: 3798 aplicados e 129 pendentes saíam como
+  // "Universo de textos desconhecido", sem dizer que havia pendentes.
+  const c = cert({ totalDetected: 3974, translatable: 3974, coveredTexts: 3845, appliedCount: 3798,
+    universeComplete: false, universeUnknown: true, universeSource: 'EXTRACTED_ONLY' });
+  assert.strictEqual(c.finalStatus, CERT_STATUS.INCOMPLETE);
+  assert.strictEqual(c.isSuccess, false);
+  assert.match(c.reason, /^129 texto\(s\) pendente\(s\) ficam no idioma original\. Universo de textos desconhecido/);
+});
+
 test('U3 textos NÃO EXTRAÍDOS (unseenCount>0) nunca pode ser COMPLETED', () => {
   const c = cert({
     totalDetected: 3000,

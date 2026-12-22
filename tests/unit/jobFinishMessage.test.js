@@ -59,14 +59,50 @@ check('the job record keeps the pending count and coverage', () => {
     const jobs = new JobSystem({ jobsDir: path.join(dir, 'jobs') });
     const job = jobs.createJob(dir, { targetLang: 'pt' });
     assert.ok(job && job.id, 'job created');
-    jobs.updateProgress(job.id, 'failed', 3798, 3974, { resultStatus: 'INCOMPLETE', appliedCount: 3798, pendingCount: 129, coveragePercent: 97, partialAvailable: false });
+    jobs.updateProgress(job.id, 'failed', 3798, 3974, { resultStatus: 'INCOMPLETE', appliedCount: 3798, pendingCount: 129, coveragePercent: 97, partialAvailable: false,
+      pendingByReason: { 'recusado pela checagem: MISSING_PROTECTED_TOKEN': 70 } });
     const saved = jobs.getJob(job.id);
     assert.strictEqual(saved.pendingCount, 129);
     assert.strictEqual(saved.coveragePercent, 97);
     assert.strictEqual(saved.partialAvailable, false);
+    assert.deepStrictEqual(saved.pendingByReason, { 'recusado pela checagem: MISSING_PROTECTED_TOKEN': 70 });
+    // The window reads jobs from this listing (listTranslationJobs) after a restart too.
+    const listed = jobs.listRecentJobs().find(j => j.id === job.id);
+    assert.deepStrictEqual(listed && listed.pendingByReason, { 'recusado pela checagem: MISSING_PROTECTED_TOKEN': 70 });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+// Audit 2026-12-21: the message named no reason for the pending texts, and
+// in a Portuguese window it stayed in English because it starts with the
+// game's name, which the phrase map cannot match.
+const reasons = { 'recusado pela checagem: MISSING_PROTECTED_TOKEN': 48, 'recusado pela checagem: REPEATED_TRANSLATION': 13,
+  'recusado pela checagem: REPEATED_SENTENCE': 4, 'os serviços devolveram igual ao original': 30, 'sem tradução': 20, 'serviço em pausa (bloqueio)': 14 };
+const partial = { state: 'FAILED', resultStatus: 'INCOMPLETE', outcome: 'APPLIED', appliedCount: 3798, pendingCount: 129,
+  coveragePercent: 97, gameName: 'Synthetic', pendingByReason: reasons };
+check('the message gives the three biggest reasons for pending texts, joining kinds of the same reason', () => {
+  const told = jobFinishMessage(partial);
+  assert.match(told.text, /Why texts are pending: 48 the translator dropped game codes, 30 services returned it unchanged, 20 no translation, 31 for other reasons\./);
+});
+check('in a Portuguese window the message is in Portuguese', () => {
+  global.window = { OT_I18N: { lang: 'pt' } };
+  try {
+    const told = jobFinishMessage(partial);
+    assert.strictEqual(told.title, 'Tradução concluída');
+    assert.match(told.text, /^Synthetic: 3798 textos traduzidos e gravados no jogo; 129 textos pendentes ficam no idioma original \(97% coberto\)\. Conferido no disco\./);
+    assert.match(told.text, /Motivos dos pendentes: 48 o tradutor apagou códigos do jogo, 30 os serviços devolveram igual ao original, 20 sem tradução, 31 por outros motivos\./);
+    assert.strictEqual(jobFinishMessage({ state: 'CANCELLED' }).title, 'Tradução cancelada');
+  } finally {
+    delete global.window;
+  }
+});
+check('the game service hands the pipeline reasons to the job on both finish paths', () => {
+  const service = fs.readFileSync(path.join(ROOT, 'src', 'core', 'gameService.js'), 'utf8');
+  assert.strictEqual(service.split('pendingByReason: res.pendingReasons?.byReason').length - 1, 2);
+});
+check('no reasons are added when nothing is pending', () => {
+  const told = jobFinishMessage({ ...partial, pendingCount: 0 });
+  assert.ok(!/pending:/.test(told.text));
 });
 console.log(`pass=${pass} fail=${fail}`);
 process.exitCode = fail ? 1 : 0;

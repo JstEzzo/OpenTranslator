@@ -1791,27 +1791,76 @@
   // validated texts and left some pending is a finished translation, not a
   // failure: the message gives what was written and what was left.
   function jobFinishMessage(job) {
+    const pt = finishLanguage() === "pt";
+    const say = (en, ptText) => (pt ? ptText : en);
     const applied = job.appliedCount ?? 0;
     const pending = Number.isInteger(job.pendingCount) ? job.pendingCount : null;
     const coverage = Number.isFinite(job.coveragePercent) ? job.coveragePercent : null;
     const name = job.gameName ? job.gameName + ": " : "";
+    const finished = say("Translation finished", "Tradução concluída");
+    const reasons = pending ? pendingReasonSummary(job.pendingByReason, pt) : "";
     if (job.state === "COMPLETED") {
-      if (job.outcome === "ZERO_TEXTS") return { kind: "info", title: "Translation finished", text: name + "No translatable text found. Nothing was changed." };
-      if (job.outcome === "NO_CHANGE_NEEDED") return { kind: "info", title: "Translation finished", text: name + "Already translated. No game file needed changes." };
+      if (job.outcome === "ZERO_TEXTS") return { kind: "info", title: finished, text: name + say("No translatable text found. Nothing was changed.", "Nenhum texto para traduzir. Nada foi alterado.") };
+      if (job.outcome === "NO_CHANGE_NEEDED") return { kind: "info", title: finished, text: name + say("Already translated. No game file needed changes.", "Já estava traduzido. Nenhum arquivo do jogo precisou mudar.") };
       if (job.resultStatus === "EXTRACTED_TEXTS_APPLIED") {
-        return { kind: "success", title: "Translation finished", text: name + `${applied} changes applied · ${job.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.` };
+        return { kind: "success", title: finished, text: name + say(`${applied} changes applied · ${job.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.`,
+          `${applied} alterações aplicadas · ${job.total} textos extraídos conferidos · 0 pendentes nesta leitura.`) };
       }
-      return { kind: "success", title: "Translation finished", text: name + `${applied} texts translated and written to the game${pending ? `, ${pending} pending` : ""}.` };
+      return { kind: "success", title: finished, text: name + say(`${applied} texts translated and written to the game${pending ? `, ${pending} pending` : ""}.`,
+        `${applied} textos traduzidos e gravados no jogo${pending ? `, ${pending} pendentes` : ""}.`) + reasons };
     }
-    if (job.state === "CANCELLED") return { kind: "warn", title: "Translation cancelled", text: name + "Nothing more was written. Texts already translated stay in the cache." };
+    if (job.state === "CANCELLED") return { kind: "warn", title: say("Translation cancelled", "Tradução cancelada"), text: name + say("Nothing more was written. Texts already translated stay in the cache.", "Nada mais foi gravado. O que já foi traduzido fica guardado na memória.") };
     if (job.state === "SKIPPED" || job.resultStatus === "TRANSLATION_SOURCE_ALREADY_MODIFIED") {
-      return { kind: "info", title: "Translation skipped", text: name + "The game files were kept as they are." };
+      return { kind: "info", title: say("Translation skipped", "Tradução pulada"), text: name + say("The game files were kept as they are.", "Os arquivos do jogo ficaram como estavam.") };
     }
     if (applied > 0 && job.outcome === "APPLIED") {
-      const left = pending ? `; ${pending} texts pending stay in the original language` : "";
-      return { kind: "success", title: "Translation finished", text: name + `${applied} texts translated and written to the game${left}${coverage !== null ? ` (${coverage}% covered)` : ""}. Checked on disk.` };
+      const covered = coverage !== null ? say(` (${coverage}% covered)`, ` (${coverage}% coberto)`) : "";
+      const left = pending ? say(`; ${pending} texts pending stay in the original language`, `; ${pending} textos pendentes ficam no idioma original`) : "";
+      return { kind: "success", title: finished, text: name + say(`${applied} texts translated and written to the game${left}${covered}. Checked on disk.`,
+        `${applied} textos traduzidos e gravados no jogo${left}${covered}. Conferido no disco.`) + reasons };
     }
     return null;
+  }
+
+  function finishLanguage() {
+    return typeof window !== "undefined" && window.OT_I18N ? window.OT_I18N.lang : "en";
+  }
+
+  // Audit 2026-12-21: the pipeline knows why each text stayed pending
+  // (pendingReasons.byReason), but the screen only gave a number. The three
+  // biggest reasons are told in plain words.
+  function pendingReasonLabel(reason, pt) {
+    const key = String(reason || "");
+    const check = key.match(/^recusado pela checagem: ([A-Z_]+)/);
+    if (check) {
+      const code = check[1];
+      if (code === "MISSING_PROTECTED_TOKEN" || code === "TOKEN_COUNT_MISMATCH") return pt ? "o tradutor apagou códigos do jogo" : "the translator dropped game codes";
+      if (/^REPEATED_/.test(code)) return pt ? "tradução com texto repetido" : "repeated text in the translation";
+      if (code === "MISSING_SENTENCE") return pt ? "frase faltando na tradução" : "a sentence missing from the translation";
+      return pt ? `recusado pela checagem (${code})` : `rejected by the check (${code})`;
+    }
+    if (key === "os serviços devolveram igual ao original") return pt ? key : "services returned it unchanged";
+    if (/^tradução ainda em/.test(key)) return pt ? "tradução ainda no idioma original" : "translation still in the source language";
+    if (key === "serviço em pausa (bloqueio)") return pt ? "serviço bloqueado no momento" : "service blocked for now";
+    if (key === "sem tradução" || key === "sem memória ou dicionário comum") return pt ? "sem tradução" : "no translation";
+    return key;
+  }
+
+  function pendingReasonSummary(byReason, pt) {
+    if (!byReason || typeof byReason !== "object") return "";
+    const merged = new Map();
+    for (const [reason, count] of Object.entries(byReason)) {
+      const n = Number(count) || 0;
+      if (n <= 0) continue;
+      const label = pendingReasonLabel(reason, pt);
+      merged.set(label, (merged.get(label) || 0) + n);
+    }
+    const rows = [...merged.entries()].sort((x, y) => y[1] - x[1]);
+    if (!rows.length) return "";
+    const shown = rows.slice(0, 3).map(([label, n]) => `${n} ${label}`);
+    const rest = rows.slice(3).reduce((sum, [, n]) => sum + n, 0);
+    if (rest) shown.push(pt ? `${rest} por outros motivos` : `${rest} for other reasons`);
+    return (pt ? " Motivos dos pendentes: " : " Why texts are pending: ") + shown.join(", ") + ".";
   }
 
   // Tells the end of jobs this window did not start or is not showing.
