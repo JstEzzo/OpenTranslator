@@ -20,7 +20,7 @@
           notice.style.background = "rgba(220,53,69,0.2)";
           notice.style.border = "1px solid #dc3545";
           notice.style.color = "#ff6b6b";
-          notice.innerHTML = `⚠️ Google GTX is temporarily cooling down.<br>New requests to this provider will wait until the cooldown ends.`;
+          notice.innerHTML = `Google GTX is temporarily cooling down.<br>New requests to this provider will wait until the cooldown ends.`;
         } else {
           notice.style.display = "none";
         }
@@ -256,41 +256,20 @@
     // handler RPC (que por sua vez pode conter dados de provider/jogo).
     // Antes era innerHTML cru -> XSS. Agora passa pelo sanitizador allowlist.
     toast.innerHTML = html(msg);
-    toast.style.padding = "12px 18px";
-    toast.style.borderRadius = "6px";
-    toast.style.fontSize = "10px";
-    toast.style.fontWeight = "500";
-    toast.style.color = "#fff";
-    toast.style.boxShadow = "0 8px 24px rgba(0,0,0,0.35)";
-    toast.style.transition = "all 0.3s ease";
+    toast.setAttribute("role", type === "error" ? "alert" : "status");
     toast.style.opacity = "0";
-    toast.style.transform = "translateY(20px)";
-    toast.style.backdropFilter = "blur(10px)";
-    toast.style.border = "1px solid rgba(255,255,255,0.08)";
-
-    if (type === "success") {
-      toast.style.background = "rgba(46, 204, 113, 0.88)";
-    } else if (type === "error") {
-      toast.style.background = "rgba(231, 76, 60, 0.88)";
-    } else if (type === "info") {
-      toast.style.background = "rgba(52, 152, 219, 0.88)";
-    } else {
-      toast.style.background = "rgba(241, 196, 15, 0.88)";
-    }
 
     container.appendChild(toast);
     setTimeout(() => {
       toast.style.opacity = "1";
-      toast.style.transform = "translateY(0)";
     }, 10);
 
     setTimeout(() => {
       toast.style.opacity = "0";
-      toast.style.transform = "translateY(-20px)";
       setTimeout(() => {
         toast.remove();
       }, 300);
-    }, 4000);
+    }, type === "success" || type === "info" ? 5000 : 10000);
   }
 
   function adjustColorBrightness(hex, percent) {
@@ -345,9 +324,11 @@
   // ==================== CONFIG ====================
   async function loadCfg() {
     try {
-      S.cfg = await rpc("loadCfg");
+      S.cfg = (await rpc("loadCfg")) || {};
+      S.cfgLoaded = true;
     } catch (e) {
       S.cfg = {};
+      S.cfgLoaded = false;
     }
     S.cfg.lang = _lang;
     if ($("cfgSL")) $("cfgSL").value = S.cfg.sl || "auto";
@@ -383,6 +364,14 @@
       $("themeAccent").value = S.cfg.theme?.accent || "#3b8ef0";
   }
   async function saveCfg() {
+    // The server stores the whole object. Saving defaults over settings that
+    // could not be read would erase the saved API keys.
+    if (!S.cfgLoaded) {
+      await loadCfg();
+      throw new Error(S.cfgLoaded
+        ? "The settings were only read now. Make the change again."
+        : "The saved settings could not be read, so nothing was changed.");
+    }
     S.cfg.sl = $("cfgSL").value;
     S.cfg.tl = $("cfgTL").value;
     S.cfg.lang = $("cfgAppLang")?.value === "pt" ? "pt" : "en";
@@ -415,6 +404,29 @@
     renderGames();
     applyTheme();
     log("success", t("configSaved"));
+  }
+
+  // Language names in the language of the screen, in alphabetical order, with
+  // "Auto Detect" first. The codes sent to the server do not change.
+  function languageList() {
+    const entries = Object.entries(LANGS);
+    if (window.OT_I18N?.lang !== "pt" || typeof Intl.DisplayNames !== "function") return entries;
+    const known = { auto: "Detectar sozinho", pt: "Português (Brasil)", "pt-PT": "Português (Portugal)", zh: "Chinês (simplificado)", "zh-TW": "Chinês (tradicional)" };
+    const names = new Intl.DisplayNames(["pt-BR"], { type: "language", fallback: "none" });
+    const translated = entries.map(([code, label]) => {
+      let name = known[code];
+      try { name = name || names.of(code); } catch (_) { /* unknown code: keep the English name */ }
+      name = name || label;
+      return [code, name[0].toUpperCase() + name.slice(1)];
+    });
+    return translated.sort((a, b) => (b[0] === "auto") - (a[0] === "auto") || a[1].localeCompare(b[1], "pt-BR"));
+  }
+
+  function saveCfgFromScreen() {
+    return saveCfg().catch(error => {
+      if ($("settings-save-status")) $("settings-save-status").textContent = "Could not save";
+      showToast(error.message, "error");
+    });
   }
 
   const LANGS = {
@@ -535,12 +547,12 @@
   const LANG = {
     en: {
 
-    launchPhaseInit: "🧹 Cleaning processes and checking engine...",
-    launchPhaseUnpack: "📦 Unpacking .rpa archives and media...",
-    launchPhaseTranslating: "🤖 Translating scripts and dialogues...",
-    launchPhaseAppData: "📂 Mapping AppData save directory...",
-    launchPhaseLaunching: "🚀 Launching game executable...",
-    launchPhaseConnected: "✨ Connected to CheatOverlay successfully!",
+    launchPhaseInit: "Cleaning processes and checking engine...",
+    launchPhaseUnpack: "Unpacking .rpa archives and media...",
+    launchPhaseTranslating: "Translating scripts and dialogues...",
+    launchPhaseAppData: "Mapping AppData save directory...",
+    launchPhaseLaunching: "Launching game executable...",
+    launchPhaseConnected: "Connected to CheatOverlay successfully!",
     launchInProgress: "A game launch is already in progress or running",
 
     google: "Google",
@@ -548,9 +560,9 @@
     multi: "Multi",
 
 
-    cheatSaveManager: "Save Manager & AppData (%APPDATA%\RenPy)",
-    cheatOpenSaveFolder: "📁 Open Save Folder",
-    cheatRefresh: "🔄 Refresh",
+    cheatSaveManager: "Save Manager & AppData (%APPDATA%\\RenPy)",
+    cheatOpenSaveFolder: "Open Save Folder",
+    cheatRefresh: "Refresh",
     cheatResolvedPath: "Resolved Path:",
     cheatResolutionMethod: "Resolution Method:",
     cheatDetectedSaves: "Detected Save / Persistent Files:",
@@ -563,15 +575,15 @@
     cheatClickScanHint: "Click 'Scan Variables' to read renpy.store",
     cheatLaunchTitle: "Launching Game...",
     cheatLaunchSub: "Preparing environment, translations, and patches",
-    cheatAlreadyTranslated: "⚡ Game already translated! Loading executable...",
+    cheatAlreadyTranslated: "Game already translated! Loading executable...",
 
       tabGames: "Games",
       tabSaves: "Saves",
       tabConfig: "Config",
       tabLog: "Log",
       dropText:
-        "Drag & drop Game.exe here, or use the 📁 button above to select the game folder",
-      dropOrBrowse: "Drop a Game.exe here or click Browse to add a game",
+        "Drag & drop Game.exe here, or use the button above to select the game folder",
+      dropOrBrowse: "Drop a Game.exe here or click Add game",
       searchGames: "Search games...",
       refresh: "Refresh",
       noGames: "No games added yet",
@@ -609,11 +621,11 @@
       uiSaves: "Saves",
       cfgEngine: "Translation service",
       cfgEngineOff: "Google",
-      cfgEngineGoogle: "Google 🌐",
-      cfgEngineBing: "Bing 🔍",
-      cfgEngineMulti: "Rotation: Google + Bing + Papago 🔁",
-      cfgEngineLlm: "AI / LLM Translator 🤖",
-      cfgEngineDeepl: "DeepL Translator 📄",
+      cfgEngineGoogle: "Google",
+      cfgEngineBing: "Bing",
+      cfgEngineMulti: "Rotation: Google + Bing + Papago",
+      cfgEngineLlm: "AI / LLM Translator",
+      cfgEngineDeepl: "DeepL Translator",
       glossary: "Glossary",
       glossaryEditor: "Glossary Editor",
       glossaryTerm: "Term",
@@ -626,8 +638,8 @@
       btnInstallOverlay: "Install RPG Maker Overlay",
       btnExtractWolf: "Extract Wolf Game",
       btnPackWolf: "Pack Wolf Directory",
-      btnExportExcel: "Export to Excel (.xlsx) 📊",
-      btnImportExcel: "Import from Excel (.xlsx) 📥",
+      btnExportExcel: "Export to Excel (.xlsx)",
+      btnImportExcel: "Import from Excel (.xlsx)",
       toolsUnity: "Unity Tools",
       toolsRpgm: "RPG Maker Tools",
       toolsWolf: "Wolf RPG Tools",
@@ -636,11 +648,11 @@
       descWolf: "Decompress data files (.wolf) or repack modified directories.",
       descRpgm:
         "Install the real-time translator in-game or export/import translations in Excel (.xlsx) format.",
-      toolsEvb: "Enigma Virtual Box Tools 📦",
+      toolsEvb: "Enigma Virtual Box Tools",
       descEvb:
         "Unpack virtual files from single executables packed with Enigma Virtual Box.",
       btnUnpackEvb: "Extract EVB Executable",
-      visualCustomizer: "Visual Theme 🎨",
+      visualCustomizer: "Visual Theme",
       accentColor: "Accent Color",
       bgImage: "Background Image",
       glassEffect: "Glass Effect (Opacity)",
@@ -657,9 +669,9 @@
       keyLabel: "Key",
       deleteCache: "Delete Cache",
       exportTexts: "Export Texts",
-      extractImages: "Extract Images 📷",
-      extractAudio: "Extract Audio 🎵",
-      patchFonts: "Patch Fonts PT-BR 🔤",
+      extractImages: "Extract Images",
+      extractAudio: "Extract Audio",
+      patchFonts: "Patch Fonts PT-BR",
       editGame: "Edit Game",
       addGame: "Add Game",
       yes: "Yes",
@@ -676,8 +688,8 @@
       jobPauseImages: "Pause image step after the current batch",
       jobPauseImagesHint: "Stops the image translation queue after the batch in progress; text translation continues.",
       configSavedMsg: "Config saved successfully!",
-      mPreTranslate: "Translate Files 🌐",
-      mRestoreBackup: "Restore Original 🔄",
+      mPreTranslate: "Translate Files",
+      mRestoreBackup: "Restore Original",
       cheatNoGameConnected:
         "RPG Maker MV/MZ and Godot 4: the cheat panel lives inside the game. Use “Install cheats (F8)” in the game window, then press F8 while playing. This tab shows live tools for Ren'Py games.",
       cheatGeral: "General",
@@ -778,7 +790,7 @@
       const gold = hs.gold ?? hs.money ?? hs.gil;
       const mapName = hs.map ?? hs.mapName ?? hs.location;
       const stEl = $("cheat-telemetry-status");
-      if (stEl) stEl.textContent = (S.wsReady ? "✓ Online" : "Conectando…");
+      if (stEl) stEl.textContent = (S.wsReady ? "✓ Online" : "Connecting…");
       if (stEl) stEl.style.color = S.wsReady ? "var(--green)" : "var(--orange)";
       if ($("tele-hp-cur")) $("tele-hp-cur").textContent = hpCur != null ? hpCur : "—";
       if ($("tele-hp-max")) $("tele-hp-max").textContent = hpMax != null ? hpMax : "—";
@@ -866,7 +878,7 @@
             } else if (txt.includes("Disparando o motor") || txt.includes("inicializado com sucesso") || txt.toLowerCase().includes("launched") || txt.includes("Spawning process") || txt.includes("WINDOW VISIBLE")) {
               updateLoadingState(90, t("launchPhaseLaunching") || "Starting executable...", txt);
             } else if (txt.includes("CheatOverlay conectado") || txt.includes("Menu de cheats ativo")) {
-              updateLoadingState(100, t("launchPhaseConnected") || "Conectado!", txt);
+              updateLoadingState(100, t("launchPhaseConnected") || "Connected!", txt);
             } else {
               updateLoadingState(lBar ? parseInt(lBar.style.width) || 40 : 40, txt, txt);
             }
@@ -886,7 +898,7 @@
         return;
       }
 
-      updateLoadingState(100, t("cheatAlreadyTranslated") || "⚡ Game loaded! Executable running...", "PID " + (r.pid || "Active"));
+      updateLoadingState(100, t("cheatAlreadyTranslated") || "Game loaded! Executable running...", "PID " + (r.pid || "Active"));
 
       const elapsed = Date.now() - startTime;
       const minDisplayMs = 1500;
@@ -918,43 +930,58 @@
       S.games = d.games;
       S.gameKeys = d.gameKeys;
     } catch (e) {
-      S.games = {};
-      S.gameKeys = [];
+      // Keep what is on screen: an empty library would look like lost games.
+      showToast("Could not read the library: " + e.message, "error");
     }
   }
   async function saveGame(key, d) {
     try {
-      await rpc("saveGame", { key, data: d });
+      if ((await rpc("saveGame", { key, data: d })) === false) throw new Error(tr("the library folder refused the file"));
       S.games[key] = d;
       if (!S.gameKeys.includes(key)) S.gameKeys.push(key);
-    } catch (e) { console.warn(`app.js: ${e.message}`); }
+      return true;
+    } catch (e) {
+      showToast("Could not save the game: " + e.message, "error");
+      return false;
+    }
   }
   async function delGame(key) {
     try {
-      await rpc("delGame", { key });
+      if ((await rpc("delGame", { key })) === false) throw new Error(tr("the library folder refused the change"));
       delete S.games[key];
       S.gameKeys = S.gameKeys.filter((k) => k !== key);
-    } catch (e) { console.warn(`app.js: ${e.message}`); }
+    } catch (e) { showToast("Could not remove the game: " + e.message, "error"); }
   }
 
   // Engine definitions
   const ENGINES_DEF = {
-    mv: { label: "RPG Maker MV", js: true, icon: "\ud83c\udfae" },
-    mz: { label: "RPG Maker MZ", js: true, icon: "\ud83c\udfae" },
-    krkr: { label: "Kirikiri 2", js: false, icon: "\u2728" },
-    krkrz: { label: "Kirikiri Z", js: false, icon: "\u2728" },
-    wolf: { label: "Wolf RPG", js: false, icon: "\ud83d\udc3a" },
-    rgss: { label: "RGSS (XP/VX/Ace)", js: false, icon: "\u2699" },
-    unity: { label: "Unity", js: false, icon: "\ud83c\udf10" },
-    python: { label: "Ren'Py Visual Novel Engine", js: false, icon: "🎭", status: "PARTIAL" },
-    renpy: { label: "Ren'Py Visual Novel Engine", js: false, icon: "🎭", status: "PARTIAL" },
-    srpg: { label: "SRPG Studio", js: false, icon: "\u2694" },
-    agtk: { label: "Action Game Toolkit", js: false, icon: "\ud83c\udff0" },
-    kmy: { label: "KMY", js: false, icon: "\ud83d\udd2e" },
-    bakin: { label: "Bakin", js: false, icon: "\ud83c\udfad" },
-    tyrano: { label: "TyranoScript", js: true, icon: "\ud83d\udcdd" },
-    godot: { label: "Godot Engine", js: false, icon: "🤖" },
-    unreal: { label: "Unreal Engine", js: false, icon: "⚡" },
+    mv: { label: "RPG Maker MV", js: true, icon: "" },
+    mz: { label: "RPG Maker MZ", js: true, icon: "" },
+    gamemaker: { label: "GameMaker", js: false, icon: "" },
+    construct: { label: "Construct", js: true, icon: "" },
+    defold: { label: "Defold", js: false, icon: "" },
+    gdevelop: { label: "GDevelop", js: true, icon: "" },
+    cocos: { label: "Cocos", js: false, icon: "" },
+    cocos_creator: { label: "Cocos Creator", js: true, icon: "" },
+    cocos2dx: { label: "Cocos2d-x", js: false, icon: "" },
+    electron: { label: "Electron / HTML5", js: true, icon: "" },
+    generic: { label: "Generic files", js: false, icon: "" },
+    choicescript: { label: "ChoiceScript", js: true, icon: "" },
+    vnmaker: { label: "Visual Novel Maker", js: true, icon: "" },
+    krkr: { label: "Kirikiri", js: false, icon: "" },
+    krkrz: { label: "Kirikiri Z", js: false, icon: "" },
+    wolf: { label: "Wolf RPG", js: false, icon: "" },
+    rgss: { label: "RGSS (XP/VX/Ace)", js: false, icon: "" },
+    unity: { label: "Unity", js: false, icon: "" },
+    python: { label: "Ren'Py Visual Novel Engine", js: false, icon: "", status: "PARTIAL" },
+    renpy: { label: "Ren'Py Visual Novel Engine", js: false, icon: "", status: "PARTIAL" },
+    srpg: { label: "SRPG Studio", js: false, icon: "" },
+    agtk: { label: "Action Game Toolkit", js: false, icon: "" },
+    kmy: { label: "KMY", js: false, icon: "" },
+    bakin: { label: "Bakin", js: false, icon: "" },
+    tyrano: { label: "TyranoScript", js: true, icon: "" },
+    godot: { label: "Godot Engine", js: false, icon: "" },
+    unreal: { label: "Unreal Engine", js: false, icon: "" },
   };
 
   async function detectEngine(exePath, exeDir) {
@@ -965,7 +992,7 @@
     }
   }
   function engineInfo(eng) {
-    return ENGINES_DEF[eng] || { label: "Not identified", icon: "?", js: false };
+    return ENGINES_DEF[eng] || { label: "Not identified", icon: "", js: false };
   }
   const SUPPORTED_ENGINES = new Set(["mv", "mz", "rgss", "python", "renpy", "wolf", "unity", "godot", "unreal", "gamemaker", "construct", "defold", "gdevelop", "cocos", "cocos_creator", "cocos2dx", "electron", "generic", "tyrano", "krkr", "krkrz", "choicescript", "vnmaker", "srpg"]);
   const PARTIAL_ENGINES = new Set(["agtk", "kmy", "bakin"]);
@@ -995,11 +1022,11 @@
       const styles = document.createElement("link");
       styles.id = "application-styles";
       styles.rel = "stylesheet";
-      styles.href = "styles/base.css?v=20261101-en2";
+      styles.href = "styles/base.css?v=20261222-look";
       document.head.appendChild(styles);
       const layout = document.createElement("link");
       layout.rel = "stylesheet";
-      layout.href = "styles/layout.css?v=20261205-pt-en";
+      layout.href = "styles/layout.css?v=20261222-look";
       document.head.appendChild(layout);
     }
     applyTheme();
@@ -1014,18 +1041,8 @@
       }
     }).catch(() => {});
 
-    const langOpts = Object.keys(LANGS)
-      .map(
-        (k) =>
-          '<option value="' +
-          k +
-          '">' +
-          k.toUpperCase() +
-          " - " +
-          LANGS[k] +
-          "</option>",
-      )
-      .join("");
+    const langOpts = languageList()
+      .map(([code, label]) => `<option value="${code}">${label}</option>`).join("");
 
     $("root").innerHTML = `
 <div id="app">
@@ -1039,7 +1056,7 @@
       <button data-t="im"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="M21 15l-5-5L5 21"></path></svg><span class="sl">${t("tabImages")}</span></button>
       <button data-t="sv"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg><span class="sl">${t("uiSaves")}</span></button>
       <button data-t="cf"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg><span class="sl">${t("tabConfig")}</span></button>
-      <button data-t="ch" id="btn-cheats"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path></svg><span class="sl">${t("tabCheats")} ⚡</span></button>
+      <button data-t="ch" id="btn-cheats"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path></svg><span class="sl">${t("tabCheats")}</span></button>
       <button data-t="lg"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg><span class="sl">${t("tabLog")}</span></button>
       <button data-t="pf" id="btn-performance"><svg class="si" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg><span class="sl">${t("tabCompatibility")}</span></button>
     </div>
@@ -1049,56 +1066,28 @@
       <!-- GAMES -->
       <div id="tb-gl" class="tb on"><div class="library-heading"><div><h1>Library</h1><p>Your games and translations in one place.</p></div><button id="glAdd" class="btn primary">+ Add game</button></div>
         <div id="drop-zone">
-          <div class="dz-icon">\ud83d\udcc2</div>
           <div class="dz-txt">Drop the game executable here or click Add game.</div>
         </div>
         <div class="gl-bar">
           <input id="glSearch" placeholder="${t("searchGames")}" class="gl-inp">
-          <button id="glRefresh" class="btn sm" title="${t("refresh")}">↻ Refresh</button>
+          <button id="glRefresh" class="btn sm" title="${t("refresh")}">Refresh</button>
         </div>
         <div id="gl-list"></div>
-        <!-- Modern Glassmorphic Launch Progress Modal -->
-        <div id="gl-loading" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100%; height:100%; background:rgba(8,8,16,0.85); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); z-index:999999; align-items:center; justify-content:center">
-          <div style="width:480px; max-width:90%; background:var(--bg2); border:1px solid var(--bd); border-radius:12px; padding:24px; box-shadow:0 20px 50px rgba(0,0,0,0.6); display:flex; flex-direction:column; gap:16px; position:relative; overflow:hidden">
-            <div style="position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg, var(--accent), var(--pri), var(--accent)); background-size:200% 100%; animation:gradientMove 2s linear infinite"></div>
-            
-            <div style="display:flex; align-items:center; gap:14px">
-              <div style="width:44px; height:44px; border-radius:50%; background:rgba(99,102,241,0.1); border:2px solid var(--accent); display:flex; align-items:center; justify-content:center; font-size:20px; animation:pulse 1.5s infinite">
-                🎮
-              </div>
-              <div style="display:flex; flex-direction:column; flex:1">
-                <span id="gl-loading-title" style="font-size:14px; font-weight:700; color:var(--txt)">Launching game...</span>
-                <span id="gl-loading-sub" style="font-size:11px; color:var(--txt2)">Preparing the environment, translations, and patches</span>
-              </div>
-              <div style="font-size:18px; animation:spin 1s linear infinite; color:var(--accent)">⟳</div>
-            </div>
-
-            <!-- Animated Progress Bar -->
-            <div style="width:100%; background:rgba(255,255,255,0.05); height:8px; border-radius:4px; overflow:hidden; border:1px solid rgba(255,255,255,0.1); position:relative">
-              <div id="gl-loading-bar" style="width:15%; height:100%; background:linear-gradient(90deg, var(--accent), var(--pri)); transition:width 0.4s ease; border-radius:4px"></div>
-            </div>
-
-            <!-- Current Real-Time Phase Message -->
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px">
-              <span id="gl-loading-msg" style="color:var(--txt); font-weight:600; display:flex; align-items:center; gap:6px">
-                <span style="width:6px; height:6px; border-radius:50%; background:var(--green); display:inline-block; animation:ping 1s infinite"></span>
-                <span>Starting pipeline checks...</span>
-              </span>
-              <span id="gl-loading-pct" style="color:var(--txt2); font-family:monospace; font-size:10px">15%</span>
-            </div>
-
-            <!-- Real-Time Log Stream Banner -->
-            <div id="gl-loading-stream" style="font-size:10px; color:var(--txt3); font-family:monospace; background:rgba(0,0,0,0.3); padding:8px 10px; border-radius:6px; border:1px solid rgba(255,255,255,0.05); max-height:60px; overflow-y:auto; word-break:break-all">
-              [OpenTranslator Boot Engine Ready]
-            </div>
+        <div id="gl-loading" style="display:none">
+          <div class="launch-box">
+            <div class="launch-title" id="gl-loading-title">Launching game...</div>
+            <div class="launch-sub" id="gl-loading-sub">Preparing the environment, translations, and patches</div>
+            <div class="launch-track"><div id="gl-loading-bar" style="width:15%"></div></div>
+            <div class="launch-line"><span id="gl-loading-msg">Starting pipeline checks...</span><span id="gl-loading-pct">15%</span></div>
+            <div id="gl-loading-stream"></div>
           </div>
         </div>
       </div>
 
       <!-- SAVES -->
       <div id="tb-sv" class="tb">
-        <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center">
-          <span style="font-size:10px;color:var(--txt2)">${t("uiSaves")}</span>
+        <div class="library-heading">
+          <h1>${t("uiSaves")}</h1>
           <span style="flex:1"></span>
           <button id="svOpenDir" class="btn sm">${t("btnBrowse")}</button>
           <button id="svRef" class="btn sm">${t("refresh")}</button>
@@ -1207,7 +1196,7 @@
             <div class="ci"><label>${t("cfgTestRes")}</label><span id="testTrRes" style="font-size:10px;color:var(--txt3)">-</span></div>
             <div class="ci" style="border-top:1px dashed var(--bd);padding-top:8px;margin-top:4px">
               <label>Self-test</label>
-              <button id="btnSelfTest" class="btn sm pri">Run self-test 🛡️</button>
+              <button id="btnSelfTest" class="btn sm pri">Run self-test</button>
             </div>
             <div class="ci">
               <label>New version</label>
@@ -1215,16 +1204,16 @@
             </div>
             <div class="ci">
               <label>System diagnostic bundle</label>
-              <button id="btnExportDiag" class="btn sm">Export diagnostics 📋</button>
+              <button id="btnExportDiag" class="btn sm">Export diagnostics</button>
             </div>
             <div class="ci">
               <label>Evidence matrix</label>
-              <button id="btnEvidenceMatrix" class="btn sm">View evidence 📊</button>
+              <button id="btnEvidenceMatrix" class="btn sm">View evidence</button>
             </div>
           </div>
-        </div><div class="cg" id="provider-health-card" style="border:1px solid var(--bd); background:rgba(15,15,25,0.4)">
+        </div><div class="cg" id="provider-health-card" >
           <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-bottom:1px solid var(--bd)">
-            <h4 style="margin:0; font-size:11px">🛡️ Provider Health & Circuit Breaker</h4>
+            <h4 style="margin:0; font-size:11px">Provider Health & Circuit Breaker</h4>
             <button id="btnRefreshProviderHealth" class="btn xs" style="font-size:9px">Refresh</button>
           </div>
           <div class="cg-body" style="padding:8px 10px; display:flex; flex-direction:column; gap:6px">
@@ -1238,7 +1227,7 @@
           <div class="cg-body">
             <div class="ci">
               <label>${t("cfgClearHistory")}</label>
-              <button id="clearGlobalCache" class="btn sm" style="background:#e03131;color:#fff;border-color:#c92a2a">${t("btnClearHistory")}</button>
+              <button id="clearGlobalCache" class="btn sm">${t("btnClearHistory")}</button>
             </div>
           </div>
         </div></div></details></div>
@@ -1246,15 +1235,16 @@
       <!-- CHEATS -->
       <!-- CHEATS -->
       <div id="tb-ch" class="tb" style="flex-direction:column;gap:12px;padding:12px;overflow-y:auto;height:100%">
-        <div id="cheat-no-game" style="text-align:center;padding:40px;color:var(--txt3)">
+        <div class="library-heading"><h1>${t("tabCheats")}</h1></div>
+        <div id="cheat-no-game">
           ${t("cheatNoGameConnected")}
         </div>
         <div id="cheat-panel" style="display:none;flex-direction:column;gap:12px">
           <!-- Subtabs Navigation -->
-          <div style="display:flex;gap:6px;border-bottom:1px solid var(--bd);padding-bottom:6px">
-            <button id="cheatSubTabGeral" class="btn sm active" style="flex:1">${t("cheatGeral")}</button>
-            <button id="cheatSubTabGrupo" class="btn sm" style="flex:1">${t("cheatGrupo")}</button>
-            <button id="cheatSubTabInv" class="btn sm" style="flex:1">${t("cheatInv")}</button>
+          <div class="cheat-tabs">
+            <button id="cheatSubTabGeral" class="btn sm active">${t("cheatGeral")}</button>
+            <button id="cheatSubTabGrupo" class="btn sm">${t("cheatGrupo")}</button>
+            <button id="cheatSubTabInv" class="btn sm">${t("cheatInv")}</button>
           </div>
           
            <!-- Tab 1: Geral / Batalha -->
@@ -1262,7 +1252,7 @@
              <!-- Live Telemetry Panel -->
              <div class="cg" style="margin-bottom:0">
                <h4 style="display:flex;justify-content:space-between;align-items:center">
-                 <span>${t("cheatTelemetryTitle") || "Telemetria ao Vivo"}</span>
+                 <span>${t("cheatTelemetryTitle") || "Live telemetry"}</span>
                  <span id="cheat-telemetry-status" style="font-size:9px;color:var(--txt3)">${t("cheatTelemetryWaiting") || "Waiting for connection…"}</span>
                </h4>
                <div class="cg-body" style="display:flex;flex-wrap:wrap;gap:10px;padding:8px 12px">
@@ -1324,13 +1314,13 @@
             </div>
 
             <div class="cg" style="margin-bottom:0">
-              <h4>⚡ Speed &amp; Hotkeys</h4>
+              <h4>Speed &amp; Hotkeys</h4>
               <div class="cg-body" style="display:flex;flex-direction:column;gap:8px;padding:8px 12px">
                 <div class="ci" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                   <label style="flex:1;min-width:140px">Speed up game (hold the key)</label>
                   <div style="display:flex;gap:4px;align-items:center">
                     <select id="cheatSpeedKey" style="width:110px;padding:3px 6px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px"></select>
-                    <input id="cheatSpeedMult" type="number" min="1" max="10" value="3" title="Speed multiplier" style="width:52px;padding:3px 6px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px">
+                    <input id="cheatSpeedMult" type="number" min="1" max="10" value="3" title="Speed multiplier" aria-label="Speed multiplier" style="width:52px;padding:3px 6px;background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:3px;font-size:10px">
                   </div>
                 </div>
                 <div id="cheatHotkeyRows" style="display:flex;flex-direction:column;gap:6px"></div>
@@ -1343,13 +1333,13 @@
             <!-- Live Memory Scanner (renpy.store / Universal) -->
             
             <!-- AppData Save Manager Card (Ren'Py / Universal) -->
-            <div class="cg" id="renpy-appdata-card" style="margin-bottom:0; background:rgba(15,15,25,0.4); border:1px solid var(--bd)">
+            <div class="cg" id="renpy-appdata-card" style="margin-bottom:0">
               <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-bottom:1px solid var(--bd)">
                 <h4 style="margin:0; font-size:11px; display:flex; align-items:center; gap:6px">
-                  <span>📂</span> <span>${t("cheatSaveManager")}</span>
+                  <span>${t("cheatSaveManager")}</span>
                 </h4>
                 <div style="display:flex; gap:6px">
-                  <button id="cheatOpenAppDataBtn" class="btn sm" style="background:var(--accent); color:#fff; font-size:10px">${t("cheatOpenSaveFolder")}</button>
+                  <button id="cheatOpenAppDataBtn" class="btn sm">${t("cheatOpenSaveFolder")}</button>
                   <button id="cheatRefreshAppDataBtn" class="btn sm" style="font-size:10px">${t("cheatRefresh")}</button>
                 </div>
               </div>
@@ -1436,7 +1426,7 @@
       <!-- LOG -->
       <div id="tb-lg" class="tb">
         <div class="lg-header">
-          <span style="font-size:10px;color:var(--txt3)">~ $</span><span style="font-size:10px;color:var(--txt2)">tail -f openT.log</span>
+          <h1>Log</h1>
           <span style="flex:1"></span>
           <button id="cpyL" class="btn sm" title="${t("btnCopy")}">${t("btnCopy")}</button>
           <button id="clrL" class="btn sm">${t("btnClear")}</button>
@@ -1467,9 +1457,18 @@
   }
   await build();
 
+  linkLabels(document.body);
+
   // ==================== DRAG & DROP ====================
   const dropZone = $("drop-zone");
+  // A file dropped outside the box must not replace the application page.
+  for (const type of ["dragover", "drop"]) window.addEventListener(type, (e) => e.preventDefault());
   if (dropZone) {
+    dropZone.setAttribute("role", "button");
+    dropZone.tabIndex = 0;
+    dropZone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dropZone.click(); }
+    });
     dropZone.addEventListener("dragover", (e) => {
       e.preventDefault();
       dropZone.classList.add("dragover");
@@ -1591,12 +1590,19 @@
         name = parts[parts.length - 2];
       }
     }
+    const samePath = (value) => String(value || "").replace(/\//g, "\\").toLowerCase();
+    const existing = S.gameKeys.find((k) => samePath(S.games[k]?.constArgs?.gameExe) === samePath(exePath));
+    if (existing) {
+      showToast("This game is already in the library: " + (S.games[existing].libConf?.title || name), "info");
+      return;
+    }
     const key = "g_" + Date.now();
     const eng = await detectEngine(exePath);
-    await saveGame(key, {
+    const saved = await saveGame(key, {
       constArgs: { gameExe: exePath, engine: eng },
       libConf: { title: name, libConfKey: key, added: Date.now(), tags: [] },
     });
+    if (!saved) return;
     renderGames();
     updSB();
     log("success", "Added: " + name + " (" + eng + ")");
@@ -1641,16 +1647,18 @@
         document.body.appendChild(overlay);
       }
       overlay.innerHTML = "";
+      const previousFocus = document.activeElement;
       const box = document.createElement("div");
-      box.style.cssText = "max-width:min(560px,90vw);max-height:80vh;overflow:auto;background:var(--bg2,#1a1b1f);border:1px solid var(--bd,#333);border-radius:8px;padding:18px 20px;box-shadow:0 12px 40px rgba(0,0,0,.5)";
+      box.style.cssText = "max-width:min(560px,90vw);max-height:80vh;overflow:auto;background:var(--bg2,#1a1b1f);border:1px solid var(--bd2,#444);border-radius:6px;padding:20px 22px";
       const text = document.createElement("div");
-      text.style.cssText = "white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.5;color:var(--txt,#f1f3f5)";
-      text.textContent = String(message ?? "");
+      text.style.cssText = "white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.5;color:var(--txt,#ececec)";
+      text.textContent = String(message ?? "").split("\n").map(tr).join("\n");
       const actions = document.createElement("div");
       actions.style.cssText = "display:flex;gap:8px;justify-content:flex-end;margin-top:16px";
       const close = (value) => {
         overlay.remove();
         document.removeEventListener("keydown", onKey, true);
+        previousFocus?.focus?.();
         resolve(value);
       };
       const onKey = (event) => {
@@ -1658,7 +1666,7 @@
       };
       for (const button of buttons) {
         const element = document.createElement("button");
-        element.className = "btn" + (button.primary ? " active" : "");
+        element.className = "btn" + (button.primary ? " pri" : "");
         element.style.minWidth = "80px";
         element.textContent = button.label;
         element.addEventListener("click", () => close(button.value));
@@ -1688,9 +1696,8 @@
     const cnt = S.gameKeys.length;
     if (!cnt) {
       g.innerHTML =
-        '<div style="padding:30px;text-align:center;color:#555;font-size:12px">' +
-        t("dropOrBrowse") +
-        "</div>";
+        '<div class="empty">' + t("dropOrBrowse") + "</div>";
+      updSB();
       return;
     }
     let html = "";
@@ -1715,8 +1722,8 @@
       const engStatus = engineSupportLabel(eng);
       const launched = S.launchedKey === k;
       const playBtn = launched
-        ? '<span style="color:var(--green);font-size:10px;padding:0 6px">\u25b6 Running</span>'
-        : "<button class=\"btn xs glPlay\" title=\"Launch game\">▶ Play</button>";
+        ? '<span style="color:var(--green);font-size:10px;padding:0 6px">Running</span>'
+        : "<button class=\"btn xs glPlay\" title=\"Launch game\">Play</button>";
       const title = lc.title || (exe ? basename(exe) : "") || k;
       html +=
         '<div class="gc' +
@@ -1729,7 +1736,7 @@
         esc(engIcon) +
         " " +
         esc(engLabel) +
-        ` <span class="${attr(engStatus.cls)}" title="${attr(engStatus.text)}" style="font-size:9px;padding:1px 4px;border-radius:3px">${engStatus.s === "partial" ? "Partial" : engStatus.s === "planned" ? "Pending" : "?"}</span>` +
+        ` <span class="${attr(engStatus.cls)}" title="${attr(engStatus.text)}" style="font-size:9px;padding:1px 4px;border-radius:3px">${engStatus.s === "partial" ? "Partial" : engStatus.s === "planned" ? "Pending" : ""}</span>` +
         '</div>' + (S.cfg.showGamePaths ? '<div class="game-path">' + esc(exe) + '</div>' : '') + '</div><div class="ga">' +
         '<button class="btn xs pri glTranslate" title="Translate game">Translate</button>' + playBtn +
         "<button class=\"btn xs glEdit\" title=\"Edit game\">Edit</button><button class=\"btn xs dgr glDel\" title=\"Remove from library\">Remove</button></div></div>";
@@ -1738,10 +1745,18 @@
     // Filter by search
     const sq = ($("glSearch")?.value || "").toLowerCase();
     if (sq) {
+      let found = false;
       qsa(".gc").forEach((c) => {
         const t = (c.querySelector(".gt")?.textContent || "").toLowerCase();
         c.style.display = t.includes(sq) ? "" : "none";
+        if (t.includes(sq)) found = true;
       });
+      if (!found) {
+        const none = document.createElement("div");
+        none.className = "empty";
+        none.textContent = tr("No game matches your search.");
+        g.appendChild(none);
+      }
     }
     const glList = $("gl-list");
     if (glList && !glList.dataset.bound) {
@@ -1786,6 +1801,13 @@
   // a job outlives the game window, so closing and reopening it shows the
   // progress again instead of losing it while the job keeps running.
   const followedJobs = new Map();
+  const cancellingJobs = new Set();
+  const JOB_STAGES = {
+    created: "Waiting to start", visual_qa: "Checking the screens", rolled_back: "Undone", inspecting: "Checking the game", analyzing: "Checking the game",
+    extracting: "Reading the texts", translating: "Translating the texts", validating: "Checking the translations",
+    applying: "Writing to the game", running: "Running", completed: "Finished", paused: "Paused",
+    rate_limited: "Paused by the translation service", cancelled: "Cancelled", failed: "Failed", skipped: "Skipped",
+  };
   // Jobs whose end was already told, so the window and the watcher below do
   // not both announce the same job.
   const announcedJobs = new Set();
@@ -1813,7 +1835,8 @@
       return { kind: "success", title: finished, text: name + say(`${applied} texts translated and written to the game${pending ? `, ${pending} pending` : ""}.`,
         `${applied} textos traduzidos e gravados no jogo${pending ? `, ${pending} pendentes` : ""}.`) + reasons };
     }
-    if (job.state === "CANCELLED") return { kind: "warn", title: say("Translation cancelled", "Tradução cancelada"), text: name + say("Nothing more was written. Texts already translated stay in the cache.", "Nada mais foi gravado. O que já foi traduzido fica guardado na memória.") };
+    if (job.state === "CANCELLED") return { kind: "warn", title: say("Translation cancelled", "Tradução cancelada"), text: name + say("Nothing more was written. Texts already translated stay in the cache.", "Nada mais foi gravado. O que já foi traduzido fica guardado na memória.")
+      + (job.previousTranslationRemoved ? say(" The game is in the original language until you translate it again.", " O jogo está no idioma original até você traduzir de novo.") : "") };
     if (job.state === "SKIPPED" || job.resultStatus === "TRANSLATION_SOURCE_ALREADY_MODIFIED") {
       return { kind: "info", title: say("Translation skipped", "Tradução pulada"), text: name + say("The game files were kept as they are.", "Os arquivos do jogo ficaram como estavam.") };
     }
@@ -2022,6 +2045,19 @@
     }
   }
 
+  // Gives each field the name written next to it, for screen readers and so
+  // that clicking the name reaches the field.
+  function linkLabels(root) {
+    for (const row of root.querySelectorAll(".ci, .f, .fi")) {
+      const label = row.querySelector("label:not([for])");
+      const field = row.querySelector("input[id], select[id], textarea[id]");
+      if (label && field && !label.contains(field)) label.htmlFor = field.id;
+    }
+    for (const field of root.querySelectorAll("input[placeholder], textarea[placeholder]")) {
+      if (!field.labels?.length && !field.hasAttribute("aria-label")) field.setAttribute("aria-label", field.placeholder);
+    }
+  }
+
   function openEdit(key, translationFirst = false) {
     const g = S.games[key];
     const lc = g?.libConf || {};
@@ -2037,15 +2073,15 @@
       : "-";
     const firstLaunch = lc.added ? new Date(lc.added).toLocaleString() : "-";
     function languageOptions(preference, includeAuto) {
-      const choices = Object.entries(LANGS).filter(([code]) => includeAuto || code !== 'auto');
+      const choices = languageList().filter(([code]) => includeAuto || code !== 'auto');
       const selected = [preference, preference.split(/[-_]/)[0], includeAuto ? 'auto' : 'pt']
         .find(value => choices.some(([code]) => code === value));
       return choices.map(([code, label]) =>
         `<option value="${attr(code)}"${code === selected ? ' selected' : ''}>${esc(label)}</option>`).join('');
     }
     m.innerHTML = `
-<div id="modal-inner">
-  <div class="mh">${translationFirst ? 'Translate ' + esc(lc.title || basename(exePath)) : key ? t("editGame") : t("addGame")}</div>
+<div id="modal-inner" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
+  <div class="mh" id="modal-title">${translationFirst ? '<span>Translate</span> <span data-no-i18n>' + esc(lc.title || basename(exePath)) + '</span>' : key ? t("editGame") : t("addGame")}</div>
   ${key ? `<section class="translation-start" aria-label="Game translation">
     <div class="translation-languages">
       <label for="mJobSource">From <select id="mJobSource">${languageOptions(S.cfg.sl || 'auto', true)}</select></label>
@@ -2055,9 +2091,9 @@
     <label class="check-row"><input id="mTranslateImages" type="checkbox"> ${esc(t("jobTranslateImages"))}</label>
     <label class="check-row"><input id="mAllowPartial" type="checkbox" checked> ${esc(t("jobAllowPartial"))}</label>
     <label class="check-row"><input id="mAllowGeneric" type="checkbox"> ${esc(t("jobAllowGeneric"))}</label>
-    <button id="mPauseImages" type="button" class="btn" title="${attr(t("jobPauseImagesHint"))}">${esc(t("jobPauseImages"))}</button>
     <div class="translation-actions">
       <button id="mTranslateJob" class="btn pri">Start translation</button>
+      <button id="mCancelJob" class="btn dgr" type="button" hidden>Cancel translation</button>
       <button id="mDryRun" class="btn">Preview text</button>
       <button id="mResumeJob" class="btn">Saved jobs</button>
       <button id="mRollbackGame" class="btn">Recovery</button>
@@ -2073,7 +2109,7 @@
       <div class="f"><label>${t("origName")}</label>
         <div style="display:flex;gap:3px">
           <input id="mTitle" value="${esc(lc.title || "")}" style="flex:1">
-          <button id="mTitleTrBtn" class="btn sm" title="Translate Title">🌐 Translate</button>
+          <button id="mTitleTrBtn" class="btn sm" title="Translate Title">Translate</button>
         </div>
       </div>
       <div class="f"><label>${t("transName")}</label><input id="mTitleTr" value="${esc(lc.titleTr || "")}"></div>
@@ -2088,13 +2124,13 @@
     <div class="mc2">
       <div class="f"><label>${t("tags")}</label><input id="mTags" value="${esc(tags)}" placeholder="Separated by comma"></div>
       <div class="f"><label>${t("note")}</label><textarea id="mNote" rows="2" style="resize:vertical;padding:3px 5px;background:var(--bg2);border:1px solid var(--bd);color:var(--txt);border-radius:3px;font-size:10px;font-family:var(--font)">${esc(lc.note || "")}</textarea></div>
-      <div class="fi"><label>${t("engineLabel")}:</label><span class="fv">${esc(ei.icon || "")} ${esc(ei.label || curEng)} ${ei.js ? "(JS)" : (curEng === "python" || curEng === "renpy" ? "(Requires testing per game)" : "(Nativo)")}</span></div>
+      <div class="fi"><label>${t("engineLabel")}:</label><span class="fv">${esc(ei.icon || "")} ${esc(ei.label || curEng)} ${ei.js ? "(JS)" : (curEng === "python" || curEng === "renpy" ? "(Requires testing per game)" : "(Native)")}</span></div>
       ${(curEng === "python" || curEng === "renpy") ? `
-      <div style="background:rgba(108,92,231,0.12);padding:8px 10px;border-radius:6px;border:1px solid rgba(108,92,231,0.3);margin:5px 0">
-        <div style="font-weight:700;color:var(--accent2);display:flex;align-items:center;gap:6px">🎭 Ren'Py Visual Novel Engine <span style="background:rgba(0,184,148,0.2);color:var(--green2);padding:2px 6px;border-radius:4px;font-size:10px">Requires testing per game</span></div>
+      <div class="engine-note">
+        <div style="font-weight:700;color:var(--accent2);display:flex;align-items:center;gap:6px">Ren'Py Visual Novel Engine <span style="background:rgba(0,184,148,0.2);color:var(--green2);padding:2px 6px;border-radius:4px;font-size:10px">Requires testing per game</span></div>
         <div style="font-size:11px;color:var(--txt);margin-top:3px">
           <div>Engine support: <b>8.x (Python 3) — check compatibility for this game</b></div>
-          <div style="color:var(--txt2);font-size:10px;margin-top:2px">Not verified: ⚠️ 6.x / ⚠️ 7.x (Python 2) — testing required</div>
+          <div style="color:var(--txt2);font-size:10px;margin-top:2px">Not verified: 6.x / 7.x (Python 2) — testing required</div>
           <div style="margin-top:2px">Method: <b>Official translation layer (additive)</b></div>
         </div>
       </div>` : ''}
@@ -2106,26 +2142,27 @@
   ${key ? '</details>' : ''}
   <div class="fb" style="display:flex;flex-wrap:wrap;justify-content:space-between;width:100%;gap:10px">
     <details class="game-tools"><summary>Advanced translation and recovery tools</summary><div>
-      <button id="mPreTranslate" class="btn sm pri">${t("mPreTranslate") || "Translate Files 🌐"}</button>
-      <button id="mTestRenpyCompat" class="btn sm" style="background:#e84393;color:#fff" title="Test sample extraction and validation for Ren'Py">Test Ren'Py compatibility 🎭</button>
-      <button id="mDiagGame" class="btn sm" title="Engine, confidence, and capability diagnostics">Diagnostics 🔍</button>
+      <button id="mPreTranslate" class="btn sm pri">${t("mPreTranslate") || "Translate Files"}</button>
+      ${curEng === "renpy" || curEng === "python" ? `<button id="mTestRenpyCompat" class="btn sm" title="Test sample extraction and validation for Ren'Py">Test Ren'Py compatibility</button>` : ""}
+      <button id="mPauseImages" type="button" class="btn sm" title="${attr(t("jobPauseImagesHint"))}">${esc(t("jobPauseImages"))}</button>
+      <button id="mDiagGame" class="btn sm" title="Engine, confidence, and capability diagnostics">Diagnostics</button>
       <button id="mLegacyRollback" class="btn sm">Legacy recovery</button>
-      <button id="mLineReview" class="btn sm" title="Read the original and the translation of each line, see why a line stayed pending, and correct it">Review and correct lines ✏️</button>
-      <button id="mUntranslatedGame" class="btn sm" style="background:#0984e3;color:#fff" title="Find untranslated texts and pending work by script/language">Untranslated texts 🔎</button>
-      <button id="mVisualQAGame" class="btn sm" style="background:#6c5ce7;color:#fff" title="Run the available automated visual QA checks">Visual QA 👁️</button>
-      <button id="mRuntimeTextsGame" class="btn sm" style="background:#e17055;color:#fff" title="Manage captured runtime texts and promote them to translation memory">Runtime texts ⚡</button>
-      <button id="mRuntimeStart" class="btn sm" style="background:#00b894;color:#fff" title="Start a runtime session with isolated staging to capture texts during play">Start runtime session ▶</button>
-      <button id="mRuntimeStop" class="btn sm dgr" style="display:none" title="End the active runtime session and confirm with the server">End session ⏹</button>
-      <button id="mRuntimeProbe" class="btn sm" style="background:#636e72;color:#fff" title="Check whether the session process is still running">Check process 🔌</button>
-      <button id="mRuntimeShot" class="btn sm" style="background:#636e72;color:#fff" title="Capture the session process window">Capture screen 📷</button>
-      <button id="mRuntimeTriad" class="btn sm" style="background:#636e72;color:#fff" title="Inspect the engine, runtime, hook, and staging selected for this game">Runtime details 🧭</button>
+      <button id="mLineReview" class="btn sm" title="Read the original and the translation of each line, see why a line stayed pending, and correct it">Review and correct lines</button>
+      <button id="mUntranslatedGame" class="btn sm" title="Find untranslated texts and pending work by script/language">Untranslated texts</button>
+      <button id="mVisualQAGame" class="btn sm" title="Run the available automated visual QA checks">Visual QA</button>
+      <button id="mRuntimeTextsGame" class="btn sm" title="Manage captured runtime texts and promote them to translation memory">Runtime texts</button>
+      <button id="mRuntimeStart" class="btn sm" title="Start a runtime session with isolated staging to capture texts during play">Start runtime session</button>
+      <button id="mRuntimeStop" class="btn sm dgr" style="display:none" title="End the active runtime session and confirm with the server">End session</button>
+      <button id="mRuntimeProbe" class="btn sm" title="Check whether the session process is still running">Check process</button>
+      <button id="mRuntimeShot" class="btn sm" title="Capture the session process window">Capture screen</button>
+      <button id="mRuntimeTriad" class="btn sm" title="Inspect the engine, runtime, hook, and staging selected for this game">Runtime details</button>
       <span id="rtSessaoBadge" style="font-size:10px;color:var(--txt3);align-self:center">No active session</span>
       <span id="rtSessaoInfo" style="font-size:9px;color:var(--txt3);align-self:center"></span>
-      <button id="mGlossaryGame" class="btn sm" style="background:#00b894;color:#fff" title="View the hierarchical glossary (Project -> Plugin -> Game -> Engine -> Global)">Hierarchical glossary 📚</button>
-      <button id="mDecryptImages" class="btn sm">${t("extractImages") || "Extract Images 📷"}</button>
-      <button id="mDecryptAudio" class="btn sm">${t("extractAudio") || "Extract Audio 🎵"}</button>
-      <button id="mPatchFonts" class="btn sm">${t("patchFonts") || "Patch Fonts PT-BR 🔤"}</button>
-      <button id="mUnpackAll" class="btn sm" style="background:var(--accent);color:#fff" title="Unpack supported archives, media, and scripts into an output folder">Unpack all 📦</button>
+      <button id="mGlossaryGame" class="btn sm" title="View the hierarchical glossary (Project -> Plugin -> Game -> Engine -> Global)">Hierarchical glossary</button>
+      <button id="mDecryptImages" class="btn sm">${t("extractImages") || "Extract Images"}</button>
+      <button id="mDecryptAudio" class="btn sm">${t("extractAudio") || "Extract Audio"}</button>
+      <button id="mPatchFonts" class="btn sm">${t("patchFonts") || "Patch Fonts PT-BR"}</button>
+      <button id="mUnpackAll" class="btn sm" title="Unpack supported archives, media, and scripts into an output folder">Unpack all</button>
       <button id="mDelCache" class="btn sm dgr">${t("deleteCache") || "Delete Cache"}</button>
       <button id="mExportCache" class="btn sm">${t("exportTexts") || "Export Texts"}</button>
     </div></details>
@@ -2134,8 +2171,18 @@
     </div>
   </div>
 </div>`;
+    const opener = document.activeElement;
     m.classList.add("on");
     m.dataset.key = key || "";
+    linkLabels(m);
+    if (key) $("modal-inner").focus(); else $("mExe")?.focus();
+    // Closing by any path gives the keyboard back to where it was.
+    const watcher = new MutationObserver(() => {
+      if (m.classList.contains("on")) return;
+      watcher.disconnect();
+      if (opener?.isConnected) opener.focus();
+    });
+    watcher.observe(m, { attributes: true, attributeFilter: ["class"] });
     const jobOptions = () => ({
       sl: $("mJobSource")?.value || S.cfg.sl || "auto",
       tl: $("mJobTarget")?.value || S.cfg.tl || "pt",
@@ -2190,7 +2237,7 @@
     $("mTestRenpyCompat")?.addEventListener("click", async () => {
       const btn = $("mTestRenpyCompat");
       btn.disabled = true;
-      btn.textContent = "Testing... ⏳";
+      btn.textContent = "Testing...";
       log("info", "Starting Ren'Py compatibility test...");
       try {
         const res = await rpc("testRenpyCompatibility", { gameKey: key, exePath });
@@ -2224,7 +2271,7 @@
         alert("Error testing Ren'Py compatibility: " + e.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Test Ren'Py compatibility 🎭";
+        btn.textContent = "Test Ren'Py compatibility";
       }
     });
 
@@ -2260,7 +2307,7 @@
         : tr(res && res.installed ? "Remove cheats (F8)" : "Install cheats (F8)");
       if (unity) cheatBtn.title = tr("Hold Ctrl in the game to walk faster; Ctrl and + or - change the speed.");
     };
-    rpc("cheatPanel", { gameKey: key, action: "status" }).then(showCheats).catch(() => {});
+    if (key) rpc("cheatPanel", { gameKey: key, action: "status" }).then(showCheats).catch(() => {});
     cheatBtn?.addEventListener("click", async () => {
       const action = cheatBtn.dataset.installed ? "remove" : "install";
       cheatBtn.disabled = true;
@@ -2352,7 +2399,7 @@
       const btn = $("mLegacyRollback");
       btn.disabled = true;
       const origText = btn.textContent;
-      btn.textContent = "Restoring... ⏳";
+      btn.textContent = "Restoring...";
       try {
         const res = await rpc("rollbackGame", { gameKey: key });
         if (res?.success === true || (res?.ok === true && (res.restored === true || res.restored > 0))) {
@@ -2382,7 +2429,7 @@
     $("mUntranslatedGame")?.addEventListener("click", async () => {
       const btn = $("mUntranslatedGame");
       btn.disabled = true;
-      btn.textContent = "Analyzing... ⏳";
+      btn.textContent = "Analyzing...";
       log("info", "Looking for untranslated texts...");
       try {
         const res = await rpc("detectUntranslated", { gameKey: key });
@@ -2392,15 +2439,15 @@
             `Total found: ${s.TOTAL || 0}\n` +
             `Translated: ${s.TRANSLATED || 0}\n` +
             `Untranslated: ${s.UNTRANSLATED || 0}\n` +
-            `Protegidos (Tokens/Tags): ${s.PROTECTED || 0}\n` +
+            `Protected (codes/tags): ${s.PROTECTED || 0}\n` +
             `Technical strings (code/IDs): ${s.TECHNICAL || 0}\n` +
             `Runtime-Only: ${s.RUNTIME_ONLY || 0}\n` +
-            `Desconhecidos: ${s.UNKNOWN || 0}\n\n` +
+            `Unknown: ${s.UNKNOWN || 0}\n\n` +
             `Pending languages detected:\n` +
             Object.entries(res.languageStats || {}).map(([l, c]) => `• ${l}: ${c}`).join('\n') +
-            (res.remaining && res.remaining.length > 0 ? `\n\nFirst pending texts:\n` + res.remaining.slice(0, 5).map(r => `• [${r.detectedLanguage || 'Desconhecido'}] "${r.original}"`).join('\n') : '');
+            (res.remaining && res.remaining.length > 0 ? `\n\nFirst pending texts:\n` + res.remaining.slice(0, 5).map(r => `• [${r.detectedLanguage || 'Unknown'}] "${r.original}"`).join('\n') : '');
           alert(msg);
-          log("info", `Detection completed: ${s.UNTRANSLATED || 0} untranslated, ${s.PROTECTED || 0} protegidos.`);
+          log("info", `Detection completed: ${s.UNTRANSLATED || 0} untranslated, ${s.PROTECTED || 0} protected.`);
         } else {
           alert("Analysis failed: " + (res?.error || "Unknown error"));
         }
@@ -2408,29 +2455,29 @@
         alert("Detection error: " + e.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Untranslated texts 🔎";
+        btn.textContent = "Untranslated texts";
       }
     });
 
     $("mVisualQAGame")?.addEventListener("click", async () => {
       const btn = $("mVisualQAGame");
       btn.disabled = true;
-      btn.textContent = "Running QA... ⏳";
+      btn.textContent = "Running QA...";
       log("info", "Starting automated visual QA checks...");
       try {
         const res = await rpc("runVisualQA", { gameKey: key });
         if (res && res.ok) {
           const r = res.report || {};
           const msg = `AUTOMATED VISUAL QA REPORT\n\n` +
-            `OVERALL STATUS: ${r.summary?.status || 'PASS'}\n` +
-            `Telas Pretas Detectadas: ${r.summary?.blackScreens || 0}\n` +
-            `Text Overflow (Cortes): ${r.summary?.overflowCount || 0}\n` +
+            `OVERALL STATUS: ${r.summary?.status || 'NOT CHECKED'}\n` +
+            `Black screens found: ${r.summary?.blackScreens || 0}\n` +
+            `Text cut off: ${r.summary?.overflowCount || 0}\n` +
             `Empty buttons: ${r.summary?.emptyButtons || 0}\n` +
             `Console/crash errors: ${r.summary?.errorsCount || 0}\n\n` +
-            `CENAS AVALIADAS:\n` +
+            `SCENES CHECKED:\n` +
             (r.scenes || []).map(sc => `• ${sc.scene}: ${sc.status}`).join('\n');
           alert(msg);
-          log("success", `Visual QA completed: status ${r.summary?.status || 'PASS'}`);
+          log(r.summary?.status === 'PASS' ? "success" : "warn", `Visual QA completed: status ${r.summary?.status || 'NOT CHECKED'}`);
         } else {
           alert("QA failed: " + (res?.error || "Unknown error"));
         }
@@ -2438,14 +2485,14 @@
         alert("Visual QA error: " + e.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Visual QA 👁️";
+        btn.textContent = "Visual QA";
       }
     });
 
     $("mRuntimeTextsGame")?.addEventListener("click", async () => {
       const btn = $("mRuntimeTextsGame");
       btn.disabled = true;
-      btn.textContent = "Checking... ⏳";
+      btn.textContent = "Checking...";
       try {
         const res = await rpc("getRuntimeTexts");
         if (res && res.ok) {
@@ -2454,7 +2501,7 @@
             alert("No runtime text captured yet.\n\nTexts appear here when a game runs with a working hook.");
           } else {
             const list = texts.slice(0, 10).map((t, idx) => `${idx + 1}. [${t.engine || 'MZ'}] "${t.original}" -> ${t.translation ? '"' + t.translation + '"' : "(Pending)"}`).join('\n');
-            const doPromote = confirm(`Total de Textos em Runtime: ${texts.length}\n\nExemplos Recentes:\n${list}\n\nPromote valid texts to permanent translation memory?`);
+            const doPromote = confirm(`Texts captured while playing: ${texts.length}\n\nRecent examples:\n${list}\n\nPromote valid texts to permanent translation memory?`);
             if (doPromote) {
               let promoted = 0;
               for (const t of texts) {
@@ -2474,7 +2521,7 @@
         alert("Runtime query error: " + e.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Runtime texts ⚡";
+        btn.textContent = "Runtime texts";
       }
     });
 
@@ -2524,7 +2571,7 @@
       const btn = $("mRuntimeStart");
       btn.disabled = true;
       const label = btn.textContent;
-      btn.textContent = "Starting session... ⏳";
+      btn.textContent = "Starting session...";
       log("info", `Starting runtime session for ${key}...`);
       try {
         // O roteador recomenda a estratégia; o log mostra a recomendação e a
@@ -2573,7 +2620,7 @@
         } else {
           // FASE 8 — sem sessionId não há sessão. Dizer isso é obrigatório:
           // o botão voltaria ao normal e o usuário acharia que o jogo abriu.
-          const motivo = res?.error || res?.reason || "resposta sem sessionId";
+          const motivo = res?.error || res?.reason || "the reply had no session";
           log("error", "Runtime session NOT started: " + motivo);
           showToast("Runtime session not started: " + motivo, "error");
         }
@@ -2633,7 +2680,7 @@
             if (st && st.ok && st.res && st.res.success) {
               log("success", `Staging removido: ${stagingDir}`);
             } else {
-              const m = st?.res?.error || st?.error || "sem confirmacao";
+              const m = st?.res?.error || st?.error || "no confirmation";
               log("warn", `Staging NAO removido (${stagingDir}): ${m}`);
               log("warn", "The isolated game copy remains on disk. It "
                 + "can be removed after the game has been closed.");
@@ -2665,13 +2712,14 @@
         const res = await rpc("runtimeProbe", { pid: runtimeSessaoAtual.pid });
         if (res && res.ok) {
           const p = res.probe || {};
-          log("info", `Probe PID ${runtimeSessaoAtual.pid}: vivo=${p.alive} `
+          log("info", `Probe PID ${runtimeSessaoAtual.pid}: running=${p.alive} `
             + `name=${p.name || '—'} threads=${p.threads ?? '—'}`);
-          showToast(`Processo vivo=${p.alive ? 'sim' : "no"}.`, p.alive ? "info" : "warn");
+          showToast(p.alive ? "The process is running." : "The process is no longer running.", p.alive ? "info" : "warn");
           if (!p.alive) {
             // O processo morreu sozinho: a sessão deixou de existir.
             log("warn", "The session process is no longer running; clearing local state.");
             runtimeSessaoAtual = null;
+            S.runtimeSessions.delete(key);
     // Estado inicial da sessão: sem sessão ativa, botão de parar oculto.
     atualizarSessaoRuntime();
           }
@@ -2714,7 +2762,7 @@
         const linhas = [
           `engine=${res.engine || '—'}`,
           `runtime=${res.runtime || res.strategy || '—'}`,
-          `hook=${res.hookPath ? "available" : 'ausente'}`,
+          `hook=${res.hookPath ? "available" : 'missing'}`,
           `staging=${res.stagingDir || '—'}`,
         ];
         log("info", "Triade: " + linhas.join(' | '));
@@ -2742,19 +2790,22 @@
     // que é.
     // ======================================================================
     async function pollJob(jobId) {
-      let failures = 0;
-      for (let attempt = 0; attempt < 3600; attempt++) {
+      let failures = 0, stopped = 0;
+      for (;;) {
         await new Promise(resolve => setTimeout(resolve, 1000));
         try {
           const res = await rpc("getJobStatus", { jobId });
           const job = res?.ok ? res.job : null;
           if (!job) return { status: 'notfound', jobId };
           failures = 0;
-          const stage = String(job.currentStage || job.state || 'Running').toLowerCase();
+          const rawStage = String(job.currentStage || job.state || 'Running').toLowerCase();
+          const stage = tr(JOB_STAGES[rawStage] || rawStage);
           // The window may have been closed and reopened: use the current one.
           const status = $("mJobStatus");
           if (status && m.classList.contains("on") && m.dataset.key === key) {
-            status.textContent = job.imagePhase === 'RUNNING'
+            status.textContent = cancellingJobs.has(jobId) && !job.applyStarted
+              ? tr("Cancelling. It stops when the current request ends.")
+              : job.imagePhase === 'RUNNING'
               ? 'Images · ' + Object.entries(job.imageTranslation || {}).map(([state, count]) => state + ': ' + count).join(' · ')
               : job.total ? `${stage} · ${job.progress}%` : stage;
           }
@@ -2763,11 +2814,13 @@
             return { status: 'skipped', job };
           }
           if (['FAILED', 'PAUSED', 'RATE_LIMITED', 'CANCELLED'].includes(job.state)) return { status: 'failed', job };
+          // No time limit, but a job the server no longer runs will never end.
+          stopped = job.active === false ? stopped + 1 : 0;
+          if (stopped >= 3) return { status: 'the job stopped without a result', jobId };
         } catch (error) {
           if (++failures >= 5) return { status: 'pollError', jobId, error: error.message };
         }
       }
-      return { status: 'timeout', jobId };
     }
 
     // Follows one job to its end and reports it. The game window may be
@@ -2786,7 +2839,7 @@
         if (fim.job) announcedJobs.add(fim.job.id);
         const finished = fim.job && ['completed', 'failed'].includes(fim.status) ? jobFinishMessage(fim.job) : null;
 
-        if (finished && (fim.status === 'completed' || finished.kind === 'success')) {
+        if (finished && (fim.status === 'completed' || finished.kind === 'success' || fim.job.state === 'CANCELLED')) {
           const status = shown();
           if (status) status.textContent = finished.text;
           log(finished.kind === 'success' ? 'success' : 'info', finished.title + ': ' + finished.text);
@@ -2811,7 +2864,8 @@
           if (status) status.textContent = message;
           showToast(message, 'info');
         } else if (fim.status === 'failed') {
-          const motivo = fim.job?.errors?.at(-1) || fim.job?.state || "No error details";
+          const motivo = String(fim.job?.errors?.at(-1) || fim.job?.state || "No error details")
+            .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (time) => new Date(time).toLocaleString());
           const status = shown();
           const partial = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(fim.job?.resultStatus);
           const canRetryPartial = fim.job?.resultStatus === 'INCOMPLETE' && fim.job?.partialAvailable === true;
@@ -2824,10 +2878,6 @@
           const title = partial ? "Translation incomplete" : "Job failed";
           log(partial ? "warn" : "error", `${title}: ${motivo}`);
           showToast(title + ": " + message, partial ? "warn" : "error");
-        } else if (fim.status === 'timeout') {
-          log("warn", `Job ${jobId} is still running; tracking stopped. `
-            + 'Use "Resume job" to inspect the saved state.');
-          showToast("Tracking timed out. The job remains saved on disk.", "warn");
         } else if (fim.status === 'notfound') {
           log("warn", `Job ${jobId} was not found by the server.`);
           showToast("The server could not find the job.", "error");
@@ -2836,6 +2886,7 @@
           showToast("Tracking interrupted: " + (fim.error || fim.status), "warn");
         }
       } finally {
+        cancellingJobs.delete(jobId);
         if (followedJobs.get(key) === jobId) followedJobs.delete(key);
         showJobRunning();
       }
@@ -2848,14 +2899,35 @@
       const running = followedJobs.has(key);
       if (!btn.dataset.idleLabel) btn.dataset.idleLabel = btn.textContent;
       btn.disabled = running;
-      btn.textContent = running ? "Translation running... ⏳" : btn.dataset.idleLabel;
+      btn.textContent = running ? "Translation running..." : btn.dataset.idleLabel;
+      const cancel = $("mCancelJob");
+      if (cancel) {
+        cancel.hidden = !running;
+        cancel.disabled = running && cancellingJobs.has(followedJobs.get(key));
+      }
     }
+
+    $("mCancelJob")?.addEventListener("click", async () => {
+      const jobId = followedJobs.get(key);
+      if (!jobId) return;
+      if (!(await customConfirm("Cancel this translation?\nNothing more will be written, and the texts already translated are kept for the next time.\nIf this game was translated before, it stays in the original language until you translate it again."))) return;
+      cancellingJobs.add(jobId);
+      showJobRunning();
+      try {
+        const res = await rpc("cancelTranslationJob", { jobId });
+        if (!res?.ok) throw new Error(res?.error || "no confirmation");
+      } catch (error) {
+        cancellingJobs.delete(jobId);
+        showJobRunning();
+        showToast("Could not cancel: " + tr(error.message), "warn");
+      }
+    });
 
     $("mTranslateJob")?.addEventListener("click", async () => {
       const btn = $("mTranslateJob");
       btn.dataset.idleLabel = btn.dataset.idleLabel || btn.textContent;
       btn.disabled = true;
-      btn.textContent = "Starting job... ⏳";
+      btn.textContent = "Starting job...";
       log("info", `Starting translation job for ${key}...`);
       try {
         const res = await rpc("startTranslationJob", { gameKey: key, options: jobOptions() });
@@ -2864,7 +2936,7 @@
           log("success", `Job ${res.jobId} created; tracking progress.`);
           await followJob(res.jobId);
         } else {
-          const motivo = res?.error || "resposta sem jobId";
+          const motivo = res?.error || "the reply had no job";
           log("error", "Job NOT started: " + motivo);
           showToast("Job not started: " + motivo, "error");
         }
@@ -2957,9 +3029,9 @@
         if (res && res.ok) {
           const terms = res.terms || [];
           const msg = `HIERARCHICAL GLOSSARY (PROJECT -> PLUGIN -> GAME -> ENGINE -> GLOBAL)\n\n` +
-            `Total de Termos Ativos: ${terms.length}\n\n` +
+            `Active terms: ${terms.length}\n\n` +
             terms.slice(0, 15).map(tm => `• [${tm.scope.toUpperCase()}] "${tm.source}" ➔ "${tm.target}"`).join('\n') +
-            (terms.length > 15 ? `\n... e mais ${terms.length - 15} termos.` : '');
+            (terms.length > 15 ? `\n... and ${terms.length - 15} more terms.` : '');
           alert(msg);
         } else {
           alert("Could not load glossary: " + (res?.error || "Error"));
@@ -2993,7 +3065,7 @@
           "></progress>
           <style>
             #translateProgress::-webkit-progress-bar { background: var(--bg5); border-radius: 4px; }
-            #translateProgress::-webkit-progress-value { background: linear-gradient(90deg, var(--accent), var(--green)); border-radius: 4px; box-shadow: 0 0 8px var(--accent); }
+            #translateProgress::-webkit-progress-value { background: var(--accent); border-radius: 4px; }
           </style>
           <div id="translateProgressMsg" style="font-size: 11px; color: var(--txt2); margin-top: 8px;">Starting extractor...</div>
         </div>
@@ -3086,13 +3158,13 @@
       const folderPath = userChoice.trim();
 
       const btn = $("mUnpackAll");
-      const origText = btn ? btn.textContent : "Unpack all 📦";
+      const origText = btn ? btn.textContent : "Unpack all";
       if (btn) {
         btn.disabled = true;
-        btn.textContent = "Unpacking... ⏳";
+        btn.textContent = "Unpacking...";
       }
 
-      log("info", "📦 Starting unpack operation at: " + folderPath);
+      log("info", "Starting unpack operation at: " + folderPath);
       try {
         const res = await rpc("unpackAll", { key, targetDir: folderPath });
         if (res && res.ok !== false) {
@@ -3110,7 +3182,7 @@
 
           log(
             "success",
-            `Unpack operation completed (${res.extracted ?? (res.count || 0)} novos, ${res.duplicates ?? 0} duplicados para ${folderPath}) [Engine: ${res.engine}]`,
+            `Unpack operation completed (${res.extracted ?? (res.count || 0)} new, ${res.duplicates ?? 0} duplicates to ${folderPath}) [Engine: ${res.engine}]`,
           );
           alert(`Unpack operation complete!\n\n${diag}`);
         } else {
@@ -3155,7 +3227,7 @@
       } else {
         log(
           "error",
-          "Export failed: " + (r.error || "sem cache para exportar"),
+          "Export failed: " + (r.error || "there is no cache to export"),
         );
       }
     });
@@ -3166,7 +3238,7 @@
       if (!destDir) return;
       const btn = $("mDecryptImages");
       const origText = btn.textContent;
-      btn.textContent = "Extracting... ⏳";
+      btn.textContent = "Extracting...";
       btn.disabled = true;
       try {
         const r = await rpc("decryptImages", {
@@ -3188,7 +3260,7 @@
           ].join("\n") + sourcesMsg + `\n\nSource:\n${r.originDir || ""}\n\nDestination:\n${destDir}`;
           log(
             "success",
-            `Images extracted (${r.extracted ?? (r.count || 0)} novos, ${r.duplicates ?? 0} duplicados para ${destDir}) [Engine: ${r.engine}]`,
+            `Images extracted (${r.extracted ?? (r.count || 0)} new, ${r.duplicates ?? 0} duplicates to ${destDir}) [Engine: ${r.engine}]`,
           );
           alert(
             `Image extraction complete!\n\n${diag}`,
@@ -3216,7 +3288,7 @@
       if (!destDir) return;
       const btn = $("mDecryptAudio");
       const origText = btn.textContent;
-      btn.textContent = "Extracting... ⏳";
+      btn.textContent = "Extracting...";
       btn.disabled = true;
       try {
         const r = await rpc("decryptImages", {
@@ -3238,7 +3310,7 @@
           ].join("\n") + sourcesMsg + `\n\nSource:\n${r.originDir || ""}\n\nDestination:\n${destDir}`;
           log(
             "success",
-            `Audio exported (${r.extracted ?? (r.count || 0)} novos, ${r.duplicates ?? 0} duplicados para ${destDir}) [Engine: ${r.engine}]`,
+            `Audio exported (${r.extracted ?? (r.count || 0)} new, ${r.duplicates ?? 0} duplicates to ${destDir}) [Engine: ${r.engine}]`,
           );
           alert(
             `Audio extraction complete!\n\n${diag}`,
@@ -3267,7 +3339,7 @@
       ) {
         const btn = $("mPatchFonts");
         const origText = btn.textContent;
-        btn.textContent = "Applying... ⏳";
+        btn.textContent = "Applying...";
         btn.disabled = true;
         try {
           const r = await rpc("patchGameFont", { gameKey: key });
@@ -3329,7 +3401,7 @@
         .map((t) => t.trim())
         .filter(Boolean);
       const now = Date.now();
-      await saveGame(k, {
+      const saved = await saveGame(k, {
         constArgs: { gameExe: $("mExe").value, engine: meng },
         libConf: {
           title: $("mTitle").value || basename($("mExe").value || "Game"),
@@ -3342,6 +3414,7 @@
           lastLaunch: lc.lastLaunch || 0,
         },
       });
+      if (!saved) return;
       m.classList.remove("on");
       renderGames();
     });
@@ -3410,7 +3483,7 @@
         return (
           '<div class="sg"><div class="sg-h" data-key="' +
           esc(k) +
-          '"><span class="sg-ico">\ud83d\udcc2</span>' +
+          '">' +
           esc(title) +
           ' <span style="color:var(--txt3);font-size:9px">(' +
           files.length +
@@ -3438,15 +3511,15 @@
                     sz +
                     " &middot; " +
                     dt +
-                    '</span><span class="sfa"><button class="btn xs svOpen" data-key="' +
+                    '</span><span class="sfa"><button class="btn xs svOpen" title="Show the file in its folder" aria-label="Show the file in its folder" data-key="' +
                     esc(k) +
                     '" data-file="' +
                     esc(f.name) +
-                    '">\ud83d\udcdd</button><button class="btn xs dgr svDel" data-key="' +
+                    '">Show in folder</button><button class="btn xs dgr svDel" title="Delete save" aria-label="Delete save" data-key="' +
                     esc(k) +
                     '" data-file="' +
                     esc(f.name) +
-                    '">\u2715</button></span></div>'
+                    '">Delete</button></span></div>'
                   );
                 })
                 .join("")
@@ -3473,24 +3546,21 @@
     qsa(".svDel").forEach((el) =>
       el.addEventListener("click", async function (e) {
         e.stopPropagation();
+        const { key, file } = this.dataset;
+        if (!(await customConfirm("Delete this save file? It cannot be recovered.\n" + file))) return;
         try {
-          await rpc("deleteSave", {
-            gameKey: this.dataset.key,
-            file: this.dataset.file,
-          });
+          if (!(await rpc("deleteSave", { gameKey: key, file }))) throw new Error("the file is in use or no longer there");
           renderSaves();
-        } catch (e) { console.warn(`app.js: ${e.message}`); }
+        } catch (error) { showToast("Could not delete the save: " + error.message, "error"); }
       }),
     );
   }
   // Open saves directory in Explorer for selected game
   $("svOpenDir")?.addEventListener("click", async () => {
-    for (const k of S.gameKeys) {
-      try {
-        await rpc("openSaveFolder", { gameKey: k });
-        break;
-      } catch (e) { console.warn(`app.js: ${e.message}`); }
-    }
+    const key = await getSelectedGameKey();
+    if (!key) return;
+    const opened = await rpc("openSaveFolder", { gameKey: key }).catch(() => false);
+    if (!opened) showToast("No save folder was found for this game.", "warn");
   });
   $("svRef")?.addEventListener("click", renderSaves);
   $("glAdd")?.addEventListener("click", () => openEdit(null));
@@ -3514,33 +3584,30 @@
     try { await saveCfg(); } catch (_) { /* the local choice is enough to switch */ }
     location.reload();
   });
-  $("cfgSL")?.addEventListener("change", saveCfg);
-  $("cfgTL")?.addEventListener("change", saveCfg);
+  $("cfgSL")?.addEventListener("change", saveCfgFromScreen);
+  $("cfgTL")?.addEventListener("change", saveCfgFromScreen);
   $("cfgEngine")?.addEventListener("change", function () {
     S.cfg.engine = this.value;
     updateEngineVisibility();
-    saveCfg();
+    saveCfgFromScreen();
   });
-  $("cfgLlmProvider")?.addEventListener("change", saveCfg);
+  $("cfgLlmProvider")?.addEventListener("change", saveCfgFromScreen);
     $("btnRefreshProviderHealth")?.addEventListener("click", refreshProviderHealth);
     setInterval(refreshProviderHealth, 15000);
     refreshProviderHealth();
-  $("cfgLlmApiKey")?.addEventListener("change", saveCfg);
-  $("cfgLlmModel")?.addEventListener("change", saveCfg);
-  $("cfgLlmBaseUrl")?.addEventListener("change", saveCfg);
-  $("cfgLlmPrompt")?.addEventListener("change", saveCfg);
-  $("cfgDeeplApiKey")?.addEventListener("change", saveCfg);
-  $("cfgDeeplUseFree")?.addEventListener("change", saveCfg);
-  $("cfgBingApiKey")?.addEventListener("change", saveCfg);
-  $("cfgBingRegion")?.addEventListener("change", saveCfg);
-  $("cfgWordWrapLimit")?.addEventListener("change", saveCfg);
+  $("cfgLlmApiKey")?.addEventListener("change", saveCfgFromScreen);
+  $("cfgLlmModel")?.addEventListener("change", saveCfgFromScreen);
+  $("cfgLlmBaseUrl")?.addEventListener("change", saveCfgFromScreen);
+  $("cfgLlmPrompt")?.addEventListener("change", saveCfgFromScreen);
+  $("cfgDeeplApiKey")?.addEventListener("change", saveCfgFromScreen);
+  $("cfgDeeplUseFree")?.addEventListener("change", saveCfgFromScreen);
+  $("cfgBingApiKey")?.addEventListener("change", saveCfgFromScreen);
+  $("cfgBingRegion")?.addEventListener("change", saveCfgFromScreen);
+  $("cfgWordWrapLimit")?.addEventListener("change", saveCfgFromScreen);
   for (const id of ["cfgUiFontSize", "cfgLibrarySort", "cfgShowPaths", "cfgReduceMotion"]) {
-    $(id)?.addEventListener("change", () => saveCfg().catch(error => {
-      if ($("settings-save-status")) $("settings-save-status").textContent = "Could not save";
-      showToast(error.message, "error");
-    }));
+    $(id)?.addEventListener("change", saveCfgFromScreen);
   }
-  $("themeAccent")?.addEventListener("change", saveCfg);
+  $("themeAccent")?.addEventListener("change", saveCfgFromScreen);
 
   // ==================== GLOSSARY ====================
   let glossaryEntries = [];
@@ -3774,7 +3841,7 @@
         } else {
           log("success", "RPG Maker overlay installed");
           showToast(
-            "RPG Maker overlay installed. 🎮",
+            "RPG Maker overlay installed.",
             "success",
           );
         }
@@ -3812,7 +3879,7 @@
         } else {
           log("success", "Excel workbook created on your Desktop.");
           showToast(
-            "Excel workbook created on your Desktop. 📊",
+            "Excel workbook created on your Desktop.",
             "success",
           );
         }
@@ -3860,7 +3927,7 @@
             `Import completed! ${r.count} translations merged into the cache.`,
           );
           showToast(
-            `Success! ${r.count} translations merged back into the cache. 📥`,
+            `Success! ${r.count} translations merged back into the cache.`,
             "success",
           );
         }
@@ -3883,7 +3950,7 @@
         }
       }
       const exePath = prompt(
-        "Caminho completo do executavel (.exe) compactado com Enigma Virtual Box:",
+        "Full path of the executable (.exe) packed with Enigma Virtual Box:",
         defaultPath,
       );
       if (!exePath) return;
@@ -3908,7 +3975,7 @@
           );
         } else {
           log("success", "EVB executable extracted to: " + r.path);
-          showToast("EVB executable extracted. 📦", "success");
+          showToast("EVB executable extracted.", "success");
         }
       } catch (e) {
         log("error", "EVB extraction error: " + e.message);
@@ -3954,7 +4021,7 @@
   $("btnSelfTest")?.addEventListener("click", async () => {
     const btn = $("btnSelfTest");
     btn.disabled = true;
-    btn.textContent = "Checking... ⏳";
+    btn.textContent = "Checking...";
     try {
       const res = await rpc("runSelfTest");
       if (res && res.success) {
@@ -3968,7 +4035,7 @@
       alert("Self-test error: " + e.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Run self-test 🛡️";
+      btn.textContent = "Run self-test";
     }
   });
 
@@ -3986,7 +4053,7 @@
         // Fallback when clipboard permissions are not granted
       }
       if (copied) {
-        showToast("Diagnostic bundle copied to clipboard. 📋", "success");
+        showToast("Diagnostic bundle copied to clipboard.", "success");
       } else {
         alert("Diagnostic bundle exported.\n" + (bundle.reportPath ? `File saved at: ${bundle.reportPath}` : `${bundle.evidenceCount || 0} evidence records collected.`));
       }
@@ -4001,7 +4068,7 @@
       const res = await rpc("evidenceList");
       if (res && res.matrix) {
         const keys = Object.keys(res.matrix);
-        alert(`Evidence matrix:\n\nEngines reviewed: ${keys.length}\n\n${keys.slice(0, 8).map(k => k + ': ' + (res.matrix[k].verified ? '✓ COMPROVADO' : 'AUDITADO')).join('\n')}`);
+        alert(`Evidence matrix:\n\nEngines reviewed: ${keys.length}\n\n${keys.slice(0, 8).map(k => k + ': ' + (res.matrix[k].verified ? '✓ PROVEN' : 'REVIEWED')).join('\n')}`);
         log("info", "Evidence matrix displayed.");
       }
     } catch (e) {
@@ -4048,6 +4115,13 @@
       e.preventDefault();
       console.log("[OpenTranslator UI] Recarregando interface...");
       window.location.href = window.location.pathname;
+    }
+    if (e.key === "Tab" && $("modal")?.classList.contains("on") && !$("app-dialog") && !document.querySelector("dialog[open]")) {
+      // The keyboard stays in the open window instead of reaching the page behind it.
+      const fields = [...$("modal").querySelectorAll("button, input, select, textarea, summary")].filter((x) => !x.disabled && x.offsetParent);
+      const first = fields[0], last = fields.at(-1), now = document.activeElement;
+      if (!$("modal").contains(now) || (e.shiftKey && (now === first || now === $("modal-inner")))) { e.preventDefault(); (e.shiftKey ? last : first)?.focus(); }
+      else if (!e.shiftKey && now === last) { e.preventDefault(); first.focus(); }
     }
     if (e.key === "Escape") {
       const m = $("modal");
@@ -4102,7 +4176,8 @@
           const originText = l.origin ? ` [${l.origin}]` : "";
           const singleLineMsg = (l.message || "").replace(/\r?\n/g, " ");
           const e = document.createElement("div");
-          e.className = "le l" + (l.level ? String(l.level)[0] : "i");
+          const level = String(l.level || "info")[0].toLowerCase();
+          e.className = "le l" + (level === "e" ? "x" : level);
           // FASE 1 / PASSO 19: l.ts e l.origin vinham do backend sem escape.
           // l.origin pode carregar texto de provider ou do jogo.
           e.innerHTML =
@@ -4196,6 +4271,7 @@
         </div>`
       ).join("");
     }
+  linkLabels($("tb-ch"));
   }
 
   async function applyHotkeys() {
@@ -4212,7 +4288,7 @@
     S.cfg = cfg;
     await saveCfg();
     await rpc("sendCheatCommand", { code: `window.__opentSpeedKey = '${cfg.cheatSpeedKey}'; window.__opentSpeedMult = ${cfg.cheatSpeedMult}; window.__opentHotkeys = ${JSON.stringify(cfg.cheatHotkeys)};` });
-    log("success", "Atalhos aplicados: Speed=" + cfg.cheatSpeedKey + " x" + cfg.cheatSpeedMult);
+    log("success", "Shortcuts applied: Speed=" + cfg.cheatSpeedKey + " x" + cfg.cheatSpeedMult);
   }
 
   setTimeout(initHotkeyUI, 500);
@@ -4571,7 +4647,7 @@
         renderRenpyVariables(latestRenpyVariables);
 
         showToast(`[Targeted Audit] '${key}' -> ${finalVal}`, "success");
-        log("info", `🔍 [Targeted Audit] Monitoring '${key}' (${type}) -> Value requested: ${finalVal}`);
+        log("info", `[Targeted Audit] Monitoring '${key}' (${type}) -> Value requested: ${finalVal}`);
         log("success", `[Ren'Py Memory] Variable '${key}' (${type}) defined as ${finalVal}`);
       }
     }
@@ -4788,7 +4864,7 @@
         <p class="compat-version">${esc(tr(profile.versions))}</p>
         <dl><dt>${esc(tr("Available in the application"))}</dt><dd>${esc(tr(profile.coverage))}</dd><dt>${esc(tr("Cheats"))}</dt><dd>${esc(tr(profile.cheats))}</dd><dt>${esc(tr("Known issues for this game type"))}</dt><dd>${esc(tr(profile.commonIssue))}</dd><dt>${esc(tr("Proven so far"))}</dt><dd>${esc(compatProof(profile))}</dd></dl>
         <details><summary>${esc(tr("Remaining work and verification"))}</summary><ul>${(profile.missing || []).map(item => `<li>${esc(tr(item))}</li>`).join("")}</ul>
-        <div class="compat-sources">${(profile.sources || []).filter(url => /^https:\/\//.test(url)).map((url, index) => `<a href="${attr(url)}" target="_blank" rel="noopener noreferrer">${esc(tr("Source"))} ${index + 1} ↗</a>`).join(" ")}</div></details>
+        <div class="compat-sources">${(profile.sources || []).filter(url => /^https:\/\//.test(url)).map((url, index) => `<a href="${attr(url)}" target="_blank" rel="noopener noreferrer">${esc(tr("Source"))} ${index + 1}</a>`).join(" ")}</div></details>
       </article>`;
     }).join("") : `<p class="empty-state">${esc(tr("No engine matches your search."))}</p>`;
     const reviewed = compatibilityReviewedAt ? ` • ${tr("Reviewed")} ${window.OT_I18N?.formatDate(compatibilityReviewedAt) ?? compatibilityReviewedAt}` : "";
@@ -4811,7 +4887,7 @@
   $("btnRunBenchmark")?.addEventListener("click", async () => {
     const btn = $("btnRunBenchmark");
     btn.disabled = true;
-    btn.innerHTML = `<span>⏳</span> <span>Measuring speed...</span>`;
+    btn.innerHTML = "Measuring speed...";
     showToast("Starting concurrency benchmark...", "info");
 
     try {
@@ -4851,13 +4927,13 @@
         // FASE 8 — a ausência de resultado não é sucesso. Antes, um retorno
         // sem `result` caía fora do `if` e não mostrava NADA: o botão voltava
         // ao normal e o usuário ficava sem saber se rodou.
-        showToast("The benchmark returned no results: " + (res?.error || "resposta vazia"), "error");
+        showToast("The benchmark returned no results: " + (res?.error || "empty reply"), "error");
       }
     } catch (err) {
       showToast("Benchmark failed: " + err.message, "error");
     } finally {
       btn.disabled = false;
-      btn.innerHTML = `<span>⚡</span> <span>Measure speed now</span>`;
+      btn.innerHTML = "Measure speed now";
     }
   });
 
