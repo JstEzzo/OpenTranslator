@@ -1,5 +1,7 @@
 # Observação de jogos
 
+**Só para investigar defeito.** Não faz parte de uma tradução normal: lá bastam `verify`, `sobras` e `smoke`. Se um passo daqui se repetir, transforme-o em comando do OpenTranslator, com teste.
+
 Para menu rasterizado, primeiro associe o bitmap à cena e à pilha de carregamento. A seguir, use o [fluxo de localização gráfica](visual-localization.md). Em uma cópia SceneCustomMenu, o probe pode testar a ação de opções com `OPENT_RPG_NAV_OPTIONS=1`. Ele consulta os controles ativos e chama uma única ação já configurada para `Scene_Options`. Confira `navigation.status` e a cena capturada. Um timeout ou ausência de controle não autoriza cliques repetidos nem ações no desktop.
 
 Use uma instalação isolada e um perfil sem saves reais ou sincronização. Registre executável, diretório de trabalho, PID, instante de criação e título da janela. Na CLI, `observe --game PASTA --pid PID --executable ARQUIVO --started-utc ISO --evidence-dir PASTA_NOVA` verifica identidade e captura a janela principal com PrintWindow no Windows. A captura não usa o desktop inteiro. Uma imagem preta, janela minimizada ou renderer incompatível pede uma captura nativa da engine. PrintWindow devolve bytes e dimensões, sem comprovar conteúdo.

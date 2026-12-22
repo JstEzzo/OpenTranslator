@@ -12,7 +12,7 @@ Current profile descriptions are maintained in [config/engineCompatibility.json]
 | Electron / HTML5 | Application version and configuration matter | PARTIAL | Accessible files and runtime bridge |
 | GameMaker | Studio and recent versions need compatible tools | PARTIAL | External text; data.win needs specific integration |
 | GDevelop | Project and export structures vary | PARTIAL | TextObject entries in JSON |
-| Godot | Versions 3 and 4; import formats vary | PARTIAL | Resource bridge, CSV/PO, and compatible packages |
+| Godot | Versions 2, 3 and 4 ([per version](GODOT_VERSOES.md)); import formats vary | PARTIAL | Resource bridge, CSV/PO, and compatible packages |
 | Kirikiri 2 / Z | Separate Kirikiri 2, Z, x86, and x64 profiles | INCOMPLETE | Native hook selection; dedicated parser incomplete |
 | Pixel Game Maker MV | No verified version matrix | INCOMPLETE | Specific hook; incomplete integration |
 | Ren’Py | 6/7 use Python 2; 8 uses Python 3 | PARTIAL | Scripts and translation layer |

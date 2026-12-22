@@ -1,4 +1,6 @@
-# Localização gráfica offline
+# Localização gráfica
+
+**Caminho normal: a aba Traduzir imagens do aplicativo.** Os comandos `python resources/...` do fim desta página são só para investigar defeito do OCR ou da prévia.
 
 Para uma região invertida ou espelhada, escolha **Corrigir orientação** no recorte e use **Reler recortes**. O OCR lê o recorte corrigido e a prévia devolve a tipografia à orientação original. Colunas CJK verticais consecutivas reconhecidas são ordenadas da direita para a esquerda. Confirme manualmente a ordem em layouts mistos, recortes sobrepostos e textos inclinados. Em fundo complexo, compare **Reconstruir contornos do fundo** com o preenchimento padrão na mesma escala e revise vestígios antes de aplicar.
 
@@ -6,7 +8,7 @@ Ao validar pelo aplicativo, confirme que o atalho inicia a instalação cujo ser
 
 Na interface, abra **Traduzir imagens**, informe o caminho local de um PNG ou pasta, ou escolha jogo da biblioteca e detecte os recursos. Selecione cada candidato, execute OCR, corrija recortes e traduções, marque regiões ignoradas e gere a prévia. Compare lado a lado com zoom compartilhado, máscara e diferenças. Exporte em novo arquivo. Para aplicar a um recurso de jogo, confirme a revisão visual. A reversão protege o hash original e recusa arquivos modificados externamente.
 
-A chave **Traduzir imagens automaticamente** inicia desligada. Quando ligada, o job percorre a fila elegível em lotes de até 12 PNGs, usa OCR e Marian locais e só gera prévias quando as saídas e a confiança permitem. **Pausar após o lote** conserva resultados e **Processar / retomar fila** continua com os hashes pendentes. Reabra a fila após reiniciar o aplicativo. Imagens novas exigem revisão visual. Uma prévia já aprovada, restaurada e ainda idêntica aos hashes validados pode ser reaplicada depois de uma tradução textual verificada. Falhas por arquivo aparecem na fila e o restante do lote continua.
+A chave **Traduzir imagens automaticamente** inicia desligada. Quando ligada, o job percorre a fila elegível em lotes de até 12 PNGs, usa OCR local e o tradutor configurado e só gera prévias quando as saídas e a confiança permitem. **Pausar após o lote** conserva resultados e **Processar / retomar fila** continua com os hashes pendentes. Reabra a fila após reiniciar o aplicativo. Imagens novas exigem revisão visual. Uma prévia já aprovada, restaurada e ainda idêntica aos hashes validados pode ser reaplicada depois de uma tradução textual verificada. Falhas por arquivo aparecem na fila e o restante do lote continua.
 
 Para cruzar referências de MV/MZ, selecione o jogo e use **Vincular rastro ao jogo** com o JSON autorizado produzido pelo probe. Compare categoria, nome exato, cena, pilha e hash do rastro. A associação de um arquivo importado depende de seleção humana do jogo correspondente. Referências estáticas continuam visíveis para cenas não visitadas. O OCR em bitmap e um texto igual desenhado na cena são evidências diferentes. Quando as duas pistas coincidirem com uma entrada estruturada, confira a fonte em JSON ou eventos antes de gerar a prévia do bitmap.
 
@@ -23,3 +25,11 @@ Use **Comparar PNG anterior** para incluir uma versão de mesmas dimensões, al�
 | Overlay em execução | Adequado quando há camada de texto própria ou fundo limpo. Exige integração com escala, estado do controle e renderer. Para texto rasterizado, ainda precisa eliminar o glifo anterior. | Introduz dependência por engine e por versão. Não foi implementado nesta revisão. |
 
 No caso SceneCustomMenu verificado, os quatro rótulos foram reconhecidos em japonês e português com recortes de linha única. A detecção automática fragmentou alguns rótulos estilizados. A conferência comprovou que os pixels se mantiveram idênticos fora dos recortes e que o canal alfa permaneceu idêntico. Inspecione também os recortes, pois a reconstrução por inpainting pode deixar marcas locais. Para navegar na janela personalizada, o probe confirmou a ação de opções pelo índice ativo, sem enviar entrada ao desktop.
+
+## Pasta solta de imagens
+
+Para uma pasta de imagens fora de um jogo (JPG, PNG, WebP, BMP): `.\opentranslator.cmd imagens-pasta --input PASTA`. Sai em `PASTA PT-BR`, sem alterar os originais; a saída tem só contagens.
+
+Autoverificação do `imagens-pasta`: depois de apagar o texto antigo de cada página, o próprio programa relê a região. Se o inglês ainda é legível, apaga com mais força; se ainda sobra, deixa aquele trecho como o original. Textos desenhados um sobre o outro viram um bloco só. O resultado traz só contagens (`selfFixed`, `selfLeft`, `merged`) e a lista `review` com as páginas que merecem uma olhada.
+
+Comando único do `imagens-pasta`: `imagens-pasta --input PASTA`. Cada subpasta (`cap1`) ganha uma irmã `cap1 traduzido` dentro de PASTA (com `--output-dir` tudo vai para lá). As pastas `traduzido` nunca são lidas como entrada. Uma página já traduzida antes é mantida se a nova tentativa voltar ao original (`kept` no resultado), então repetir o comando nunca piora. O resultado traz `seconds` com o tempo total. Não monte scripts em volta: o comando já faz tudo.
