@@ -28,6 +28,20 @@ class CodeProtector {
     ];
 
     const enginePatterns = {
+      // Scenario tags of Kirikiri/TyranoScript; a quoted value may hold a "]".
+      kag: [
+        { type: "KAG_TAG", regex: /\[(?:"[^"\n]*"|'[^'\n]*'|`[^`\n]*`|\[[^\]\n]*\]|[^\]"'`\n])*\]/g }
+      ],
+      choicescript: [
+        { type: "CS_VALUE", regex: /[@$]!{0,2}\{[^{}]*\}/g },
+        { type: "CS_STYLE", regex: /\[\/?[binc]\/?\]/g }
+      ],
+      vnmaker: [
+        { type: "VNM_CODE", regex: /\{[^{}\n]*\}/g }
+      ],
+      srpg: [
+        { type: "SRPG_CODE", regex: /\\[A-Za-z]+(?:\[[^\]\n]*\])?/g }
+      ],
       pixelgamemaker: [
         { type: "PGMMV_CONTROL", regex: /\\[A-Za-z]+(?:\[[^\]\r\n]*\])?/g }
       ],

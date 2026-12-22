@@ -203,6 +203,8 @@ const ADOTADOS = [
   ['src/engines/gamemaker/gameMakerAdapter.js', 'GameMakerAdapter'],
   ['src/engines/gdevelop/gdevelopAdapter.js', 'GdevelopAdapter'],
   ['src/engines/unreal/unrealAdapter.js', 'UnrealAdapter'],
+  // One class for five formats; proven in scriptEngines.test.js.
+  ['src/engines/script/documentAdapter.js', 'DocumentAdapter', { create: Mod => new Mod.DocumentAdapter('x', 'x', {}), contractName: 'contract' }],
   // Declares its plan and hashes itself; proven in rpgMakerTransaction.test.js.
   ['src/engines/rpgmaker/rpgMakerAdapter.js', 'RpgMakerAdapter', { ownContract: true }],
 ];
@@ -229,15 +231,15 @@ for (const [rel, nomeClasse, extra = {}] of ADOTADOS) {
     } catch (e) {
       Mod = Mod || require(path.join(RAIZ, rel));
     }
-    const inst = new Mod();
+    const inst = extra.create ? extra.create(Mod) : new Mod();
     if (inst.transactional !== true) {
       falhasAdocao.push(`${nomeClasse}: transactional !== true`);
       continue;
     }
     const src = fs.readFileSync(path.join(RAIZ, rel), 'utf8');
     const proprio = extra.ownContract === true && typeof inst.planApply === 'function' && /fileHashes:/.test(src);
-    const temFinish = proprio || /ac\.finish\(/.test(src);
-    const temWrote = proprio || /ac\.wrote\(/.test(src);
+    const temFinish = proprio || new RegExp(`${extra.contractName || 'ac'}\\.finish\\(`).test(src);
+    const temWrote = proprio || new RegExp(`${extra.contractName || 'ac'}\\.wrote\\(`).test(src);
     const temStart = proprio || /startApplyContract\(gameDir/.test(src);
     if (!temFinish || !temWrote || !temStart) {
       falhasAdocao.push(`${nomeClasse}: finish=${temFinish} wrote=${temWrote} start=${temStart}`);

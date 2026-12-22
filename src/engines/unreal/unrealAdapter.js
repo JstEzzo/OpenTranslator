@@ -21,6 +21,7 @@ const { rollbackResult } = require('../rollbackResult.js');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
 const { startApplyContract } = require('../../core/applyContract');
 const { PartialReport } = require('../../core/partialApply');
+const Documents = require('../script/documentAdapter');
 
 class UnrealAdapter extends BaseEngineAdapter {
   constructor() {
@@ -37,6 +38,7 @@ class UnrealAdapter extends BaseEngineAdapter {
     this.codeProtector = new CodeProtector({ engine: "unreal" });
     this.backupManager = new BackupManager({ backupDirName: ".opent_unreal_backup" });
     this.handler = new UnrealHandler();
+    this.pakFormat = require('./pakFormat').makeFormat(gameDir => this.handler._findPakFiles(gameDir));
   }
 
   getDetailedDeclaration() {
@@ -77,11 +79,7 @@ class UnrealAdapter extends BaseEngineAdapter {
     const allTexts = [];
     const acc = new PartialReport();
     const locFiles = this.handler._findLocresFiles(gameDir);
-    if (!locFiles.length) {
-      return { success: false, texts: [], count: 0, universeComplete: false,
-        code: this.handler._findPakFiles(gameDir).length ? 'UNREAL_PAK_REQUIRES_EXTRACTION' : 'UNREAL_LOCALIZATION_NOT_FOUND',
-        error: 'Localizacao Unreal nao extraida. Pacotes .pak nao podem ser tratados como jogo sem texto.' };
-    }
+    if (!locFiles.length) return Documents.extractDocument(this.pakFormat, gameDir, options, this.codeProtector, this.id);
     for (const locFile of locFiles) {
       const relFile = path.relative(gameDir, locFile).replace(/\\/g, '/');
       try {
@@ -105,7 +103,16 @@ class UnrealAdapter extends BaseEngineAdapter {
     return { valid: true, errors: [], warnings: [] };
   }
 
+  // An empty plan keeps the direct apply of loose .locres files.
+  planApply(gameDir, texts, translations, options = {}) {
+    if (texts[0]?.format !== this.pakFormat.id) return [];
+    return Documents.prepare(this.pakFormat, gameDir, texts, translations, options, this.codeProtector, this.id).outputs.map(output => output.relative);
+  }
+
   async apply(gameDir, texts, translations, options = {}) {
+    if (texts[0]?.format === this.pakFormat.id) {
+      return Documents.applyDocument(this.pakFormat, gameDir, texts, translations, options, this.codeProtector, this.id, this.backupManager);
+    }
     // FASE 10 / D1 — o contrato de apply. O plano de arquivos vem dos textos.
     const ac = startApplyContract(gameDir, texts);
     const byFile = new Map();

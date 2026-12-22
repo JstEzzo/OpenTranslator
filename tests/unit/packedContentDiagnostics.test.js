@@ -6,7 +6,7 @@ global.DATA_DIR=path.join(base,'state');global.ROOT=path.resolve(__dirname,'../.
  const GM=require('../../src/engines/gamemaker/gameMakerAdapter');
  const dir=path.join(base,'gamemaker');fs.mkdirSync(dir);fs.writeFileSync(path.join(dir,'options.ini'),'[Windows]\nSleepMargin=10\nUsex64=True\n');fs.writeFileSync(path.join(dir,'data.win'),'FORM');
  const gm=new GM();const r=await gm.extract(dir);
- assert.strictEqual(r.success,false);assert.strictEqual(r.status,'UNSUPPORTED_PACKED_DATA');assert.strictEqual(r.count,0);
+ assert.strictEqual(r.success,false);assert.strictEqual(r.status,'GAMEMAKER_DATA_UNREADABLE');assert.strictEqual(r.count,0);
  assert.strictEqual(gm.getCapabilities(dir).nativeLocalization,false);
  fs.writeFileSync(path.join(dir,'lang.json'),JSON.stringify({greeting:'Hello traveler'}));
  const localized=await gm.extract(dir);assert.strictEqual(localized.success,true);assert.strictEqual(localized.count,1);assert.strictEqual(localized.texts[0].clean,'Hello traveler');

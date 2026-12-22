@@ -34,7 +34,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('ok ' + na
   });
   await test('packed-only Unreal game is not reported as nothing to translate', async () => {
     const dir=path.join(temp,'packed');fs.mkdirSync(path.join(dir,'Content','Paks'),{recursive:true});fs.writeFileSync(path.join(dir,'Content','Paks','game.pak'),'fixture');
-    const r=await new Adapter().extract(dir);assert.strictEqual(r.success,false);assert.strictEqual(r.code,'UNREAL_PAK_REQUIRES_EXTRACTION');
+    const r=await new Adapter().extract(dir);assert.strictEqual(r.success,false);assert.strictEqual(r.code,'UNREAL_PAK_UNREADABLE');
   });
   await test('extract discovers Content/Localization and IDs differ across cultures', async () => {
     const dir=path.join(temp,'loose');

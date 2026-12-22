@@ -19,6 +19,8 @@ const { rollbackResult } = require('../rollbackResult.js');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
 const { startApplyContract } = require('../../core/applyContract');
 const { PartialReport } = require('../../core/partialApply');
+const DataWin = require('./dataWinFormat');
+const Documents = require('../script/documentAdapter');
 
 // Which files failed and why, in the fields the pipeline, CLI and UI read.
 function withFailedFiles(accApply, report) {
@@ -74,7 +76,7 @@ class GameMakerAdapter extends BaseEngineAdapter {
     const hasExternalL10n = files.some(isLocalizationFile);
 
     return {
-      staticFiles: hasExternalL10n,
+      staticFiles: hasExternalL10n || hasDataWin,
       nativeLocalization: hasExternalL10n,
       archives: false,
       runtimeHook: false,
@@ -82,7 +84,7 @@ class GameMakerAdapter extends BaseEngineAdapter {
       frameworkState: false,
       ocr: true,
       backupSupported: true,
-      strategy: hasExternalL10n ? "GameMaker External UTF-8 Localization" : (hasDataWin ? "Packed data requires an external localization tool" : "OCR Fallback")
+      strategy: hasExternalL10n ? "GameMaker External UTF-8 Localization" : (hasDataWin ? "GameMaker packed strings (data.win)" : "OCR Fallback")
     };
   }
 
@@ -162,8 +164,9 @@ class GameMakerAdapter extends BaseEngineAdapter {
       }
     }
 
-    if (allTexts.length === 0 && fs.existsSync(path.join(gameDir, 'data.win'))) {
-      return { success: false, status: 'UNSUPPORTED_PACKED_DATA', error: 'Packed GameMaker data.win requires an external localization tool; runtime options are not game dialogue.', texts: [], count: 0 };
+    // Without language files, the texts are inside the packed data file.
+    if (allTexts.length === 0 && accApply.failures.length === 0 && DataWin.FILES.some(name => fs.existsSync(path.join(gameDir, name)))) {
+      return Documents.extractDocument(DataWin, gameDir, options, this.codeProtector, this.id);
     }
     return accApply.report({
       texts: allTexts,
@@ -175,7 +178,20 @@ class GameMakerAdapter extends BaseEngineAdapter {
     return { valid: true, errors: [], warnings: [] };
   }
 
+  // An empty plan keeps the direct apply of the loose language files.
+  planApply(gameDir, texts, translations, options = {}) {
+    if (texts[0]?.format !== DataWin.id) return [];
+    return Documents.prepare(DataWin, gameDir, texts, translations, options, this.codeProtector, this.id).outputs.map(output => output.relative);
+  }
+
+  refusedTranslation(text, translated) {
+    return text.format === DataWin.id ? Documents.refusal(DataWin, text.original, translated) : [];
+  }
+
   async apply(gameDir, texts, translations, options = {}) {
+    if (texts[0]?.format === DataWin.id) {
+      return Documents.applyDocument(DataWin, gameDir, texts, translations, options, this.codeProtector, this.id, this.backupManager);
+    }
     // FASE 10 / D1 — o contrato de apply. Este adapter tem DOIS sítios de
     // escrita (JSON e TXT); ambos declaram o hash, porque os dois arquivos
     // precisam estar no backup para o rollback alcançar ambos.

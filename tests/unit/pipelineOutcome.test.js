@@ -48,9 +48,14 @@ function zeroGame(name) {
   fs.writeFileSync(path.join(dir, 'payload.bin'), Buffer.from([0, 1, 2, 3, 4]));
   return dir;
 }
-function cli(args) {
+// Every detected engine has an adapter today. The rule for one without it is
+// kept alive by taking the TyranoScript adapter away, here and in the CLI.
+const without = path.join(root, 'without-adapter.js');
+fs.writeFileSync(without, `require(${JSON.stringify(path.join(repo, 'src/core/engineRegistry'))}).adapters.delete('tyrano');`);
+require(without);
+function cli(args, preload = []) {
   const data = fs.mkdtempSync(path.join(root, 'cli-data-'));
-  const res = spawnSync(process.execPath, [path.join(repo, 'src/cli/main.js'), ...args],
+  const res = spawnSync(process.execPath, [...preload, path.join(repo, 'src/cli/main.js'), ...args],
     { cwd: repo, encoding: 'utf8', env: { ...process.env, OPENT_DATA_DIR: data }, timeout: 120000, windowsHide: true });
   let json = null;
   try { json = JSON.parse(res.stdout); } catch (_) { /* reported below */ }
@@ -70,7 +75,7 @@ function cli(args) {
     assert.equal(result.adapterResolution.detectedEngine, 'tyrano');
     assert.equal(result.adapterResolution.adapterId, 'generic');
     assert.equal(result.adapterResolution.genericFallback, true);
-    assert.match(result.error, /\.ks/);
+    assert.match(result.error, /Engine scripts and archives/);
     assert.deepEqual(snapshot(dir), before, 'nothing may be written');
   });
 
@@ -115,7 +120,7 @@ function cli(args) {
   await check('CLI translate: engine without adapter gives outcome UNSUPPORTED_ENGINE, exit 5, nothing written', async () => {
     const dir = tyranoGame('tyrano-cli');
     const before = snapshot(dir);
-    const res = cli(['translate', '--game', dir, '--provider', 'google', '--json']);
+    const res = cli(['translate', '--game', dir, '--provider', 'google', '--json'], ['--require', without]);
     assert.equal(res.code, 5, res.stdout + res.stderr);
     assert.equal(res.json.outcome, 'UNSUPPORTED_ENGINE');
     assert.equal(res.json.adapterResolution.adapterId, 'generic');
@@ -152,7 +157,7 @@ function cli(args) {
     const zero = cli(['dry-run', '--json', '--game', zeroGame('zero-dry-cli')]);
     assert.equal(zero.json.outcome, 'ZERO_TEXTS');
     assert.equal(zero.code, 5);
-    const tyrano = cli(['dry-run', '--json', '--game', tyranoGame('tyrano-dry-cli')]);
+    const tyrano = cli(['dry-run', '--json', '--game', tyranoGame('tyrano-dry-cli')], ['--require', without]);
     assert.equal(tyrano.json.adapterResolution.genericFallback, true, tyrano.stdout);
   });
 

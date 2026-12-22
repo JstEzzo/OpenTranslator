@@ -41,6 +41,33 @@ class EngineDetector {
     return found;
   }
 
+  static detectScriptEngine(gameDir, rootFiles) {
+    const capabilities = { staticFiles: true, nativeLocalization: false, archives: false, runtimeHook: false, dom: false, frameworkState: false, ocr: true, backupSupported: true };
+    const tyrano = require('../engines/script/tyranoFormat').locate(gameDir);
+    if (tyrano) {
+      return { engine: "tyrano", engineVersion: "TyranoScript", capabilities: { ...capabilities, dom: true, archives: tyrano.archive !== undefined },
+        evidence: [`TyranoScript: pasta tyrano e data/scenario em ${tyrano.archive || tyrano.folder || "raiz do jogo"}`] };
+    }
+    const scenes = require('../engines/script/choiceScriptFormat').locate(gameDir);
+    if (scenes) {
+      return { engine: "choicescript", engineVersion: "ChoiceScript", capabilities, evidence: [`ChoiceScript: ${scenes}/startup.txt`] };
+    }
+    const { visualNovelMaker, srpgStudio } = require('../engines/script/jsonFormats');
+    const data = visualNovelMaker.locate(gameDir);
+    if (data) {
+      return { engine: "vnmaker", engineVersion: "Visual Novel Maker", capabilities, evidence: [`Visual Novel Maker: documentos em ${data}`] };
+    }
+    if (srpgStudio.folders(gameDir).length) {
+      return { engine: "srpg", engineVersion: "SRPG Studio", capabilities, evidence: ["SRPG Studio: projeto com a pasta Localization em JSON"] };
+    }
+    if (rootFiles.includes("data.dts") && rootFiles.some(name => name.endsWith(".exe"))) {
+      return { engine: "srpg", engineVersion: "SRPG Studio", protectedArchive: "data.dts", capabilities: { ...capabilities, staticFiles: false, archives: true, backupSupported: false },
+        evidence: ["SRPG Studio: pacote data.dts encontrado"],
+        warnings: ["Pacote SRPG Studio criptografado. O OpenTranslator não contorna proteções; o projeto do jogo pode ser traduzido pela pasta Localization."] };
+    }
+    return null;
+  }
+
   /**
    * Executa a análise completa de um diretório e executável do jogo.
    * @param {string} targetPath - Caminho do executável ou do diretório do jogo
@@ -263,6 +290,12 @@ class EngineDetector {
       evidence.push('Cocos Creator web build inside Electron resources/app/game');
       return {engine:'cocos_creator',engineVersion:'Cocos Creator web build',architecture,confidence:0.99,evidence,warnings,
         capabilities:{staticFiles:true,nativeLocalization:true,archives:false,runtimeHook:false,dom:true,frameworkState:true,ocr:true,backupSupported:true}};
+    }
+    // Script engines with a signature of their own; TyranoScript games are
+    // often Electron applications, so this comes before Electron.
+    const scriptEngine = EngineDetector.detectScriptEngine(gameDir, rootFilesLower);
+    if (scriptEngine) {
+      return { architecture, confidence: 0.96, ...scriptEngine, evidence: evidence.concat(scriptEngine.evidence), warnings: warnings.concat(scriptEngine.warnings || []) };
     }
     const hasAsar = fs.existsSync(path.join(gameDir, "resources", "app.asar")) || fs.existsSync(path.join(gameDir, "app.asar"));
     const hasElectronSigs = rootFilesLower.some(f => f === "resources.pak" || f === "v8_context_snapshot.bin" || f === "license.electron.txt");

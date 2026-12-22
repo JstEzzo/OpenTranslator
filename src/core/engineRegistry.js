@@ -57,7 +57,7 @@ class EngineRegistry {
   /**
    * Audit 2026-12-06 (A-09): which adapter really handles a detected engine,
    * and whether that is the generic scanner standing in for an engine that has
-   * no adapter of its own (tyrano, krkr, krkrz today).
+   * no adapter of its own.
    */
   describeResolution(detectionResult, adapter = this.resolveAdapter(detectionResult)) {
     const detectedEngine = (detectionResult && detectionResult.engine) || 'unknown';
@@ -73,7 +73,7 @@ class EngineRegistry {
 }
 
 const GENERIC_FALLBACK_COVERAGE = 'Generic scan of loose .txt and .json files only. Engine scripts and archives '
-  + '(for example TyranoScript .ks or Kirikiri .xp3) are not read, and the files found are not known to be shown in the game.';
+  + 'are not read, and the files found are not known to be shown in the game.';
 
 const defaultRegistry = new EngineRegistry();
 
@@ -92,6 +92,8 @@ const RgssAdapter = require('../engines/rpgmaker/rgssAdapter');
 const GDevelopAdapter = require('../engines/gdevelop/gdevelopAdapter');
 const ElectronAdapter = require('../engines/electron/electronAdapter');
 const GenericAdapter = require('../engines/generic/genericAdapter');
+const { DocumentAdapter } = require('../engines/script/documentAdapter');
+const { visualNovelMaker, srpgStudio } = require('../engines/script/jsonFormats');
 
 defaultRegistry.register(new RenpyAdapter());
 defaultRegistry.register(new RpgMakerAdapter());
@@ -107,6 +109,13 @@ defaultRegistry.register(new Cocos2dxAdapter());
 defaultRegistry.register(new WolfAdapter());
 defaultRegistry.register(new GDevelopAdapter());
 defaultRegistry.register(new ElectronAdapter());
+defaultRegistry.register(new DocumentAdapter('tyrano', 'TyranoScript / TyranoBuilder', require('../engines/script/tyranoFormat'),
+  { versions: ['UTF-8 scenarios, loose or in app.asar'], packagedResources: true }));
+defaultRegistry.register(new DocumentAdapter('krkr', 'Kirikiri 2 / Z (KAG)', require('../engines/script/kirikiriFormat'),
+  { versions: ['KAG3 with patch.xp3 loading'], packagedResources: true }));
+defaultRegistry.register(new DocumentAdapter('choicescript', 'ChoiceScript', require('../engines/script/choiceScriptFormat'), { versions: ['Scene files (.txt)'] }));
+defaultRegistry.register(new DocumentAdapter('vnmaker', 'Visual Novel Maker', visualNovelMaker, { versions: ['Readable JSON data folder'] }));
+defaultRegistry.register(new DocumentAdapter('srpg', 'SRPG Studio', srpgStudio, { versions: ['Project with exported Localization JSON'] }));
 defaultRegistry.register(new GenericAdapter());
 
 module.exports = defaultRegistry;

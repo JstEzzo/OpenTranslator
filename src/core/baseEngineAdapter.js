@@ -258,7 +258,7 @@ class BaseEngineAdapter {
       readiness = "READY_PARTIAL";
       externalTools.push({
         tool: "Il2CppDumper / Unity Hook",
-        reason: "Compilação C++ nativa IL2CPP requer módulo OCR ou injeção em memória"
+        reason: "Frases do código IL2CPP são lidas dos metadados sem criptografia; texto montado durante o jogo requer OCR ou injeção em memória"
       });
     } else if (this.id === "wolf" && caps.archives && !caps.nativeLocalization) {
       readiness = "REQUIRES_EXTERNAL_TOOL";
@@ -267,11 +267,9 @@ class BaseEngineAdapter {
         reason: "Pacote data.wolf criptografado requer descompactação via UberWolfCli para tradução estática direta"
       });
     } else if (this.id === "unreal" && caps.archives && !caps.staticFiles) {
-      readiness = "REQUIRES_EXTERNAL_TOOL";
-      externalTools.push({
-        tool: "UnrealPak / AES Key",
-        reason: "Arquivos .pak compilados requerem chave AES se não houver pasta Content/Localization descompactada"
-      });
+      // The .locres inside plain .pak files is read; the extraction says why
+      // when a package is encrypted, signed or compressed with Oodle.
+      readiness = "READY_PARTIAL";
     } else if (this.id === "generic") {
       readiness = "READY_PARTIAL";
     }

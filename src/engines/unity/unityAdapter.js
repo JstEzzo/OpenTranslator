@@ -18,6 +18,7 @@ const BaseEngineAdapter = require("../../core/baseEngineAdapter");
 const CodeProtector = require("../../core/codeProtector");
 const BackupManager = require("../../core/backupManager");
 const { rollbackResult } = require('../rollbackResult.js');
+const Il2cpp = require('./il2cppFormat');
 const { PartialReport } = require('../../core/partialApply');
 
 class UnityAdapter extends BaseEngineAdapter {
@@ -199,6 +200,15 @@ class UnityAdapter extends BaseEngineAdapter {
         }
       }
 
+      // IL2CPP has no managed assembly: the texts of its code are in the metadata.
+      let metadata = null;
+      if (isIl2cpp && options.includeManagedLiterals !== false) {
+        metadata = Il2cpp.open(root);
+        rawTexts = rawTexts.concat(metadata.units.map(unit => ({ id: `il2cpp_${unit.key}`, file: unit.file, key: unit.key,
+          original: unit.value, clean: unit.value, format: Il2cpp.id })));
+        if (metadata.error) diagnostics = { ...diagnostics, il2cppMetadata: { code: metadata.code, error: metadata.error } };
+      }
+
       if (!rawTexts.length) {
         let error = 'The Unity extractor found no supported text. The game may store dialogue in bundles, compiled resources or runtime UI.';
         let status = 'STATIC_TEXT_NOT_EXPOSED';
@@ -319,7 +329,8 @@ const root = this.resolveUnityRoot(gameDir);
 
     // 3. Separa itens de Managed Assembly (Cecil) e Assets (UnityPy)
     const managedItems = itemsToInject.filter(it => it.format === "managed_ldstr");
-    const assetItems = itemsToInject.filter(it => it.format !== "managed_ldstr");
+    const literalItems = itemsToInject.filter(it => it.format === Il2cpp.id);
+    const assetItems = itemsToInject.filter(it => it.format !== "managed_ldstr" && it.format !== Il2cpp.id);
     const modifiedFiles = [];
     let totalInjected = 0;
 
@@ -351,6 +362,22 @@ const root = this.resolveUnityRoot(gameDir);
           }
         }
       }
+    }
+
+    if (literalItems.length > 0) {
+      const metadata = Il2cpp.open(root);
+      const units = new Map(metadata.units.map(unit => [unit.key, unit]));
+      const changes = new Map(literalItems.map(item => {
+        const unit = units.get(item.key);
+        if (!unit || unit.value !== item.original) throw new Error('The IL2CPP metadata changed since extraction; extract again.');
+        return [unit, item.translation];
+      }));
+      for (const { relative, bytes } of metadata.plan(changes)) {
+        fs.writeFileSync(path.join(root, relative), bytes);
+        if (!fs.readFileSync(path.join(root, relative)).equals(bytes)) throw new Error('The IL2CPP metadata was not written correctly.');
+        modifiedFiles.push(path.join(root, relative));
+      }
+      totalInjected += changes.size;
     }
 
     // Injeta Assets normais
