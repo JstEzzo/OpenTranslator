@@ -1,6 +1,6 @@
 # Static RPC reference
 
-Operations exported by `src/services/rpcHandlers.js`. Signatures describe source parameters, not complete implementation or verified runtime results. Check each operation body and the session/transport policies in `src/services/httpServer.js` and `src/security/sessionGuard.js`. `tests/unit/docsMatchCode.test.js` fails when an operation is missing here.
+Operations exported by `src/services/rpcHandlers.js`. Signatures describe source parameters, not complete implementation or verified runtime results. Check each operation body and the session/transport policies in `src/services/httpServer.js` and `src/security/sessionGuard.js`. `tests/unit/project/docsMatchCode.test.js` fails when an operation is missing here.
 
 | Method | Source parameters | Async |
 | --- | --- | --- |
@@ -63,6 +63,7 @@ Operations exported by `src/services/rpcHandlers.js`. Signatures describe source
 | `promoteRuntimeText` | `params = {}` | no |
 | `resolveShortcut` | `{ shortcutPath }` | no |
 | `restoreOriginalData` | `{ gameKey }` | yes |
+| `cancelTranslationJob` | `params = {}` | no |
 | `resumeTranslationJob` | `params = {}` | no |
 | `rollbackGame` | `params = {}` | yes |
 | `routerRecommend` | `params = {}` | yes |

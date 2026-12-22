@@ -4,7 +4,7 @@ This guide describes the current source layout and its limits. It is not a certi
 
 ## Product model
 
-OpenTranslator is a Windows desktop application composed of a C# launcher, a local Node.js backend, a browser interface, engine adapters, and optional Python/native tools. The interface opens in Portuguese when the browser language is Portuguese and in English otherwise; Settings can fix either one. The native launcher is in English. Game source/target languages remain separate configuration values.
+OpenTranslator is a Windows desktop application composed of a C# launcher, a local Node.js backend, a browser interface, engine adapters, and optional Python/native tools. The interface opens in Portuguese when the browser language is Portuguese and in English otherwise; Settings can fix either one. The launcher follows the Windows language in the same way. Game source/target languages remain separate configuration values.
 
 ## Startup
 
@@ -19,7 +19,7 @@ Default ports are 8080 for HTTP/RPC and 16005 for game integrations. Changing on
 | `server.js` | Backend initialization and lifecycle |
 | `launcher/` | Native Windows launcher source |
 | `ui/` | Browser interface, styles, fonts, and overlays |
-| `src/core/` | Detection, orchestration, contracts, memory, jobs, backups |
+| `src/core/` | Orchestration at its root; one folder per subject: `detection`, `providers`, `quality`, `backup`, `jobs`, `images`, `running` |
 | `src/engines/` | Engine-specific readers, writers, and bridges |
 | `src/services/` | HTTP/RPC, cache, translation, and supporting services |
 | `src/translation/` | Translation providers, rotation and text processing |
@@ -66,7 +66,7 @@ Mono, IL2CPP, Python 2/3, RGSS generations, Godot imports, ASAR variants, Wolf v
 
 The library supports adding a game path, ordering by title/recency, and optional path display. Reading settings include 14/16/18/20 px UI text, reduced animation, and accent color. These settings change the application interface, not every game's font.
 
-"Review and correct lines" in the translation panel (`src/core/lineReview.js`) shows the original, the translation and the reason a line is pending, checks a correction and reapplies it with a backup. There is no bulk editor or undo history; the older `translationEditorCore.js` was removed.
+"Review and correct lines" in the translation panel (`src/core/quality/lineReview.js`) shows the original, the translation and the reason a line is pending, checks a correction and reapplies it with a backup. There is no bulk editor or undo history; the older `translationEditorCore.js` was removed.
 
 The compatibility view distinguishes known issues, available integration, and remaining work. Never replace partial support with a global PASS label without evidence for the specific game/version.
 

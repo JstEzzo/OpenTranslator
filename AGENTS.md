@@ -12,15 +12,13 @@ Rode os comandos na pasta raiz do projeto. O pedido atual do dono vale mais que 
 - Não use jogos, saves nem arquivos pessoais originais como teste. Use jogos inventados ou uma cópia temporária.
 - Antes de gravar em um jogo, confirme qual é a pasta, tenha um backup conferido e teste em uma cópia temporária.
 - Não envie arquivos de jogos, saves, configurações, senhas ou chaves para fora, nem os coloque no repositório.
-- Não contorne criptografia, assinatura, DRM, anticheat ou CAPTCHA. Diga que o jogo está bloqueado e pare.
 
 ### Proteções do programa
 
 - Não remova checagens de backup, restauração, caminho ou dono do processo para fazer uma operação "funcionar".
 - Guarde as sessões de recuperação que falharam. Para restaurar, use a sessão escolhida; nunca troque por outra em silêncio.
-- Só encerre um processo depois de provar que ele é do OpenTranslator, com `src/core/ownedProcessRegistry.js`. Nome parecido ou porta ocupada não é prova.
+- Só encerre um processo depois de provar que ele é do OpenTranslator, com `src/core/running/ownedProcessRegistry.js`. Nome parecido ou porta ocupada não é prova.
 - Não troque programas de terceiros, não desligue proteções do Windows e não instale serviços ou dependências sem conferir a origem.
-- Não edite o `OpenTranslator.exe`. Mude `launcher/OpenTranslatorLauncher.cs` e gere uma pasta nova com `tools/package_release.js`.
 
 ### Git
 
@@ -41,7 +39,7 @@ Use o Node 24 no Windows x64, a mesma versão de `.github/workflows/verify.yml`.
 |---|---|---|
 | Instalar dependências | `npm ci` | Apaga e recria `node_modules` |
 | Abrir o servidor | `npm start` | Fica rodando e cria arquivos em `data/`; use `node server.js --no-browser` para não abrir o navegador |
-| Um teste | `node --require ./tests/stateBootstrap.js tests/unit/lineReview.test.js` | Troque o caminho; o `--require` mantém o teste longe dos dados reais |
+| Um teste | `node --require ./tests/stateBootstrap.js tests/unit/quality/lineReview.test.js` | Troque o caminho; o `--require` mantém o teste longe dos dados reais |
 | Um grupo de testes | `npm run test:unit` ou `npm run test:security` | |
 | Erros de escrita no código | `npm run lint` | Não executa o programa |
 | Sucesso declarado sem prova | `npm run audit:success` | |
@@ -63,15 +61,17 @@ Use o Node 24 no Windows x64, a mesma versão de `.github/workflows/verify.yml`.
 | Comunicação entre tela e servidor | `src/services/httpServer.js` (acesso) e `src/services/rpcHandlers.js` (operações) |
 | Linha de comando | `opentranslator.cmd`, `src/cli/main.js` |
 | Etapas da tradução | `src/core/translationPipeline.js` |
-| Reconhecer o tipo de jogo | `src/core/engineDetector.js`, `src/core/engineRegistry.js` |
+| Reconhecer o tipo de jogo | `src/core/detection/engineDetector.js`, `src/core/detection/engineRegistry.js` |
 | Leitores de cada tipo de jogo | `src/engines/` |
-| Serviços de tradução | `src/translation/`, `src/core/providerGateway.js`, `src/core/providerHttp.js` |
-| Códigos do jogo dentro do texto | `src/core/codeProtector.js` |
-| Qualidade do texto | `src/core/qaEngine.js`, `src/core/translationQuality.js` |
-| Backup, gravação e conferência | `src/core/backupManager.js`, `applyContract.js`, `applyTransaction.js`, `applyVerifier.js` |
-| Traduções já feitas | `src/services/cache.js`, `src/core/translationMemory.js` |
+| Serviços de tradução | `src/translation/`, `src/core/providers/providerGateway.js`, `src/core/providers/providerHttp.js` |
+| Códigos do jogo dentro do texto | `src/core/quality/codeProtector.js` |
+| Qualidade do texto | `src/core/quality/qaEngine.js`, `src/core/quality/translationQuality.js` |
+| Backup, gravação e conferência | `src/core/backup/backupManager.js`, `applyContract.js`, `applyTransaction.js`, `applyVerifier.js` |
+| Traduções já feitas | `src/services/cache.js`, `src/core/quality/translationMemory.js` |
 | Compatibilidade mostrada na tela | `config/engineCompatibility.json` |
-| Componentes que acompanham o programa | `resources/`, `loaders/`, `Tool/`, `third-party/`, `bin/` |
+| Componentes que acompanham o programa | `resources/`, `loaders/`, `third-party/`, `bin/` |
+
+O mapa completo está em [Todos os arquivos](docs/ARQUIVOS.md), o guia mais importante do projeto. Antes de criar um arquivo, procure nele se já existe um para o mesmo assunto; se existir, edite esse. Sempre que criar, editar, mover ou apagar um arquivo, atualize a ficha dele. Um teste falha se faltar algum.
 
 `data/`, `gameLib/` e `scratch/` guardam dados de uso, dados pessoais e rascunhos. Não são código e não entram no pacote.
 
@@ -89,8 +89,8 @@ Use o Node 24 no Windows x64, a mesma versão de `.github/workflows/verify.yml`.
 ## 5. Adicionar suporte a um tipo de jogo
 
 1. Ensine o `engineDetector.js` a reconhecer o formato por sinais próprios dele. Reconhecer não é o mesmo que traduzir.
-2. Crie o leitor em `src/engines/`, seguindo `src/core/baseEngineAdapter.js`. Para arquivos lidos como lista de textos e gravados inteiros, use `src/engines/script/documentAdapter.js`, que já cuida de backup, conferência e restauração.
-3. Registre em `src/core/engineRegistry.js`. Veja os nomes existentes antes de mudar um.
+2. Crie o leitor em `src/engines/`, seguindo `src/core/detection/baseEngineAdapter.js`. Para arquivos lidos como lista de textos e gravados inteiros, use `src/engines/script/documentAdapter.js`, que já cuida de backup, conferência e restauração.
+3. Registre em `src/core/detection/engineRegistry.js`. Veja os nomes existentes antes de mudar um.
 4. Informe por `applyContract.js` os arquivos que serão gravados, inclusive os novos, e o hash de cada um.
 5. Teste com um jogo inventado: extrair, recusar arquivo que mudou, conferir o conteúdo gravado e restaurar byte a byte.
 6. Atualize `config/engineCompatibility.json`, as frases em `ui/i18n.js` e o [guia de engines](docs/engines/ENGINE_SUPPORT_MATRIX.md), só com o que foi provado.
@@ -101,7 +101,7 @@ Use o Node 24 no Windows x64, a mesma versão de `.github/workflows/verify.yml`.
 2. Confira se jogo, engine, pasta e serviço de tradução chegam certos ao fim. Nunca escolha outro em silêncio.
 3. Se der erro, libere o botão, o aviso de espera e os temporizadores, como no caso de sucesso.
 4. Escreva o texto da tela em inglês e coloque a versão em português em `ui/i18n.js`.
-5. Acrescente um teste, como `tests/unit/uiControlContracts.test.js`.
+5. Acrescente um teste, como `tests/unit/screen/uiControlContracts.test.js`.
 
 ## 7. Testes e provas
 
@@ -126,4 +126,4 @@ Use o Node 24 no Windows x64, a mesma versão de `.github/workflows/verify.yml`.
 - [Linha de comando](docs/engines/OPENTRANSLATOR_CLI.md)
 - [O que foi provado em cada engine](docs/engines/ENGINE_SUPPORT_MATRIX.md)
 - [O que entra no pacote](docs/PRODUCTION_MANIFEST.md)
-- [Registros da auditoria antiga](docs/skill-audits/00-inventario-inicial.md), que parou antes do fim
+- [Pendências da auditoria antiga](docs/auditoria/pendencias-antigas.md), que parou antes do fim

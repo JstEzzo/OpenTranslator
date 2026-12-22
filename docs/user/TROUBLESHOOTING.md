@@ -8,7 +8,7 @@ Default ports are 8080 and 16005. Close a conflicting application through its no
 
 ## Interface language
 
-The interface opens in Portuguese when the browser language is Portuguese and in English otherwise; Settings can fix either one. The native launcher is always in English. Game source and target languages remain independently configurable. Refresh an already open browser page after updating; keep the new frontend files together.
+The interface opens in Portuguese when the browser language is Portuguese and in English otherwise; Settings can fix either one. The launcher follows the Windows language in the same way. Game source and target languages remain independently configurable. Refresh an already open browser page after updating; keep the new frontend files together.
 
 ## Missing translation or cheats
 

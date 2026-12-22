@@ -56,7 +56,7 @@ Current profile descriptions are maintained in [config/engineCompatibility.json]
 | Visual Novel Maker | invented game | invented game | invented game | not proven | invented game |
 | Wolf RPG Editor | not proven | not proven | not proven | not proven | invented game |
 
-A write cut short is also tested by killing the application inside each file it writes ([writeCrash](../../tests/unit/writeCrash.test.js)). On 2026-12-22 the same was done on temporary copies of an MV, an MZ and a GameMaker game: every file came back identical.
+A write cut short is also tested by killing the application inside each file it writes ([writeCrash](../../tests/unit/backup/writeCrash.test.js)). On 2026-12-22 the same was done on temporary copies of an MV, an MZ and a GameMaker game: every file came back identical.
 
 ## Known issues and remaining work
 

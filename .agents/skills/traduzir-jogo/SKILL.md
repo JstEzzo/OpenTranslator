@@ -72,7 +72,7 @@ Códigos de saída: `0` ok, `3` parcial ou não verificado, `4` falhou, `130` ca
 | `INCOMPLETE_RATE_LIMITED` | O Google bloqueou. Espere (minutos a horas) e retome com `--resume ID_DO_JOB`; o que já foi traduzido fica no cache. |
 | `LOCAL_PROVIDER_UNAVAILABLE` | O comando usou o provedor offline, que está desativado. Rode de novo com `--provider google`. |
 
-**Não leia os textos do jogo** (regra do CLAUDE.md): para saber se a tradução ficou boa, pergunte ao dono. O QA rejeita saídas com frases a menos (`MISSING_SENTENCE`) ou marcadores quebrados; muitos casos do mesmo tipo indicam defeito do OpenTranslator: corrija em `src/core/translationQuality.js`.
+**Não leia os textos do jogo** (regra do CLAUDE.md): para saber se a tradução ficou boa, pergunte ao dono. O QA rejeita saídas com frases a menos (`MISSING_SENTENCE`) ou marcadores quebrados; muitos casos do mesmo tipo indicam defeito do OpenTranslator: corrija em `src/core/quality/translationQuality.js`.
 
 Quando houver autorização para abrir o jogo, confira título, opções e um diálogo seguindo o [roteiro de execução](references/runtime-verification.md) e a [observação de jogos](references/game-observation.md).
 

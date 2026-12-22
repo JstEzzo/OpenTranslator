@@ -50,6 +50,6 @@ procurado na pasta em que o jogo foi iniciado; abrir por duplo clique funciona.
 
 ## Como repetir o teste nos motores
 
-`tests/unit/godotVersions.test.js` usa arquivos que os motores oficiais gravaram. Com
+`tests/unit/engines/godotVersions.test.js` usa arquivos que os motores oficiais gravaram. Com
 `OT_GODOT_DIR=<pasta com 2.1.6, 3.6.2, 4.0.4 e 4.4.1>` ele abre cada motor e confere o texto mostrado;
 `OT_GODOT_WRITE=1` grava os arquivos de novo.

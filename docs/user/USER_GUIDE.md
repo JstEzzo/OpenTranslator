@@ -2,9 +2,9 @@
 
 ## Start the application
 
-Extract the entire Windows x64 portable ZIP and open `OpenTranslator.exe`. The interface opens in Portuguese when the browser language is Portuguese and in English otherwise; Settings can fix either one. The native launcher is in English. This does not change the target language selected for game translation.
+Extract the entire Windows x64 portable ZIP and open `OpenTranslator.exe`. The interface opens in Portuguese when the browser language is Portuguese and in English otherwise; Settings can fix either one. The launcher follows the Windows language in the same way. This does not change the target language selected for game translation.
 
-The launcher checks files, runtime dependencies, permissions, local ports, HTTP, frontend assets, and RPC. It opens the application once and normally moves its diagnostic panel to the Windows tray. Use **Exit OpenTranslator** from the launcher/tray for a clean shutdown.
+The launcher checks files, runtime dependencies, permissions, local ports, HTTP, frontend assets, and RPC. A normal start shows only the application; the launcher stays in the Windows tray and shows its own window only when something fails. Use **Exit OpenTranslator** (**Fechar tudo** in Portuguese) in the tray for a clean shutdown.
 
 ## Add and translate a game
 

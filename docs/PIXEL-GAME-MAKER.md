@@ -12,6 +12,6 @@ The adapter's resource API inventories referenced images, decodes supported reso
 
 Diagnostics explicitly report bitmap fonts, enabled custom plugins and image resources. These are completeness limitations, not automatically confirmed translation support. A game does not become fully compatible by being registered in the library, and the adapter does not register games automatically.
 
-Run `node tests/unit/pixelGameProject.test.js` for codec, extraction, application, stale-source refusal and rollback checks.
+Run `node tests/unit/engines/pixelGameProject.test.js` for codec, extraction, application, stale-source refusal and rollback checks.
 
 The former comparison script `audit_pixel_project.js` was removed; use `opentranslator.cmd verify` and `leftovers` instead.
