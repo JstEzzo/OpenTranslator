@@ -18,9 +18,38 @@ const LEADING_LOOKALIKES = new Map([
 function keepLeadingSymbol(original, translated) {
   const symbol = String(original).trimStart()[0];
   const ascii = LEADING_LOOKALIKES.get(symbol);
-  if (!ascii) return translated;
+  if (!ascii) return restoreLeadingMarker(original, translated);
   const lead = translated.match(/^\s*/)[0], rest = translated.slice(lead.length);
   return ascii.test(rest) ? lead + symbol + rest.replace(ascii, '') : translated;
+}
+
+// Audit 2026-12-21: an answer that only lost the leading ASCII marker
+// ("%name", "#speed") was thrown away whole. The marker is put back when its
+// place is certain: it opens the original and occurs nowhere else, or it wraps
+// the whole original ("*sigh*"). Anything else still fails the check.
+const LEADING_MARKER = /^\s*([%#$!*@&^~=+|]+)(?=[^\s%#$!*@&^~=+|])/;
+function leadingMarker(original) { return String(original).match(LEADING_MARKER)?.[1] || null; }
+// "%1" is a value the game fills in and "+10" a number: the translation may
+// move them inside the sentence, as long as they are kept.
+function movedValue(original, translated) {
+  const value = String(original).match(/^\s*([%+]\d+)(?!\d)/)?.[1];
+  return Boolean(value) && new RegExp('\\' + value + '(?!\\d)').test(String(translated));
+}
+function restoreLeadingMarker(original, translated) {
+  const marker = leadingMarker(original);
+  if (!marker || !translated.trim() || /^\s*[%+]\d/.test(original)) return translated;
+  const lead = translated.match(/^\s*/)[0], rest = translated.slice(lead.length);
+  if (rest.startsWith(marker)) return translated;
+  const wide = rest.slice(0, marker.length);
+  if (wide.normalize('NFKC') === marker) return lead + marker + rest.slice(marker.length);
+  const body = String(original).trim().slice(marker.length);
+  const symbols = new Set(marker);
+  const has = text => [...text].some(char => symbols.has(char));
+  if (!has(body)) return has(rest) ? translated : lead + marker + rest;
+  if (!body.endsWith(marker) || has(body.slice(0, -marker.length))) return translated;
+  const text = rest.trimEnd(), tail = rest.slice(text.length);
+  if (!has(text)) return lead + marker + text + marker + tail;
+  return text.endsWith(marker) && !has(text.slice(0, -marker.length)) ? lead + marker + rest : translated;
 }
 
 // Audit 2026-12-14: game codes (\C[2], \I[5], \{, %2) in text that no code
@@ -145,8 +174,8 @@ function inspect(original, translated, targetLanguage) {
   // Audit 2026-12-13: a leading marker symbol ("%target", "#speed", "$self")
   // is read by plugins (SelfVariable decides a variable's kind from it).
   // A translation that drops it broke a game ("EventId(0) is invalid").
-  const marker = String(original).match(/^\s*([%#$!*@&^~=+|]+)(?=[^\s%#$!*@&^~=+|])/);
-  if (marker && !String(translated).trimStart().startsWith(marker[1])) issues.push('LOST_LEADING_MARKER');
+  const marker = leadingMarker(original);
+  if (marker && !String(translated).trimStart().startsWith(marker) && !movedValue(original, translated)) issues.push('LOST_LEADING_MARKER');
   let allowed = Math.max(...[1,2,3,4].map(width => repetitions(source,width)));
   for (const token of source) {
     const characters = Array.from(token);

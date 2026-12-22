@@ -21,5 +21,15 @@ check('Japanese outside placeholders still counts as untranslated', () => {
   assert.equal(isTranslated('ミナの部屋', 'Quarto da ミナ', { targetLang: 'pt' }).covered, false);
   assert.equal(isTranslated('{ミナ}', '{ミナ}', { targetLang: 'pt' }).covered, false);
 });
+check('a face or a name in another script does not make an English line Japanese', () => {
+  for (const [source, answer, covered] of [
+    ['Is this our lucky day...?(*ﾟーﾟ)', 'Este é o nosso dia de sorte...?(*ﾟーﾟ)', true],
+    ["Let's go and find NPC君 today.", 'Vamos procurar o NPC君 hoje.', true],
+    ['We all came here (´ω`)', 'Todos nós viemos aqui (´ω`)', true],
+    ['Is this our lucky day...?(*ﾟーﾟ)', 'Is this our lucky day...?(*ﾟーﾟ)', false],
+    ["Let's go and find NPC君 today.", '今日はNPC君を探しに行こう。', false],
+    ['HP を回復する', 'HP を回復', false],
+  ]) assert.equal(isTranslated(source, answer, { targetLang: 'pt' }).covered, covered, source + ' -> ' + answer);
+});
 console.log(`pass=${passes} fail=${failures}`);
 process.exitCode = failures ? 1 : 0;

@@ -223,7 +223,7 @@ function extract(root, options = {}) {
               Annotations.walkValue(value, declared?.get(name), name, keys.concat(index, 'parameters', 3, name), structs,
                 (text, textKeys, field, type, siblings) => {
                   if (!Annotations.isDisplayField({ top: name, field, type, command: true, siblings: field === name ? argNames : siblings }) ||
-                      Annotations.looksTechnical(text) || isKey(text)) return;
+                      Annotations.looksTechnical(text) || Annotations.isSettingValue(text) || isKey(text)) return;
                   add(text, textKeys, 'field', {category:'event.pluginText',
                     context:'Plugin command text: ' + command.parameters[0] + ' ' + command.parameters[1] + ' ' + field});
                 });

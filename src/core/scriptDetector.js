@@ -234,6 +234,23 @@ function keepsWhenEchoed(text) {
   return classifyIdentity(visible).identitySafe;
 }
 
+// Audit 2026-12-15: on Summertime Saga Bing gave back 5650 texts unchanged
+// (names, interjections, one-word labels) and each waited for a second
+// opinion; with Google paused only Papago answered, at about a text a second,
+// and the job would have taken two more hours. One word in Latin letters that
+// a service gives back unchanged needs no second opinion: a word the service
+// knows it translates. A text in another script still does (an unchanged
+// Japanese line is a failure, not a name).
+function settlesOnOneEcho(text) {
+  const visible = String(text == null ? '' : text).replace(/⟦[^⟧]*⟧/g, ' ').replace(/\\[A-Za-z]+\[[^\]]*\]|\\[^A-Za-z0-9\s]/g, ' ')
+    .replace(/\[[^\]]*\]|\{[^}]*\}/g, ' ').replace(/\s+/g, ' ').trim();
+  if (hasNonLatinScript(visible)) return false;
+  const words = visible.match(/\p{L}[\p{L}'’-]*/gu) || [];
+  // Two words with no sign of a sentence (a name, "Mmm... yeah...") settle
+  // too: Bing gave back the same text alone and with English as the source.
+  return words.length <= 1 || keepsWhenEchoed(visible);
+}
+
 function classifyIdentity(text) {
   const clean = String(text == null ? '' : text).trim();
   if (!clean) return { identitySafe: true, reason: 'vazio' };
@@ -262,6 +279,16 @@ function classifyIdentity(text) {
  * @returns {{covered:boolean, reason:string, originalScript:string|null,
  *            translationScript:string|null}}
  */
+// Audit 2026-12-19: an English line with a face "(*ﾟーﾟ)" or one Chinese name
+// was called Japanese or Chinese for those few characters, and its correct
+// translation, which keeps them, was refused as "still in the source script".
+// A line of three or more words that is mostly Latin letters is Latin text.
+const FOREIGN_LETTERS = /[\u0370-\u05ff\u0600-\u077f\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af\uff66-\uff9f]/g;
+function mostlyLatin(text) {
+  const latin = (text.match(/\p{Script=Latin}/gu) || []).length, foreign = (text.match(FOREIGN_LETTERS) || []).length;
+  return latin > foreign * 2 && (text.match(/\p{Script=Latin}{2,}/gu) || []).length >= 3;
+}
+
 function isTranslated(original, translation, opts = {}) {
   const targetLang = (opts.targetLang || 'pt').toLowerCase();
   const targetIsLatin = /^pt|^en|^es|^fr|^de|^it|^nl|^pl|^tr|^id|^vi|^sv|^da|^no|^fi/.test(targetLang);
@@ -275,8 +302,14 @@ function isTranslated(original, translation, opts = {}) {
     const rest = value.replace(/\{[^{}\n]*\}|\u27e6[^\u27e7]*\u27e7|\[[^\[\]\n]*\]|<[^<>\n]*>/g, ' ');
     return /\p{L}/u.test(rest) ? rest : value;
   };
-  const orig = visible(String(original == null ? '' : original));
-  const tr = typeof translation === 'string' ? visible(translation) : '';
+  let orig = visible(String(original == null ? '' : original));
+  let tr = typeof translation === 'string' ? visible(translation) : '';
+  if (mostlyLatin(orig)) {
+    // Only letters the original itself has are forgiven in the translation.
+    const own = new Set(orig.match(FOREIGN_LETTERS) || []);
+    const rest = tr.replace(FOREIGN_LETTERS, letter => own.has(letter) ? '' : letter);
+    if (own.size && /\p{L}/u.test(rest) && rest.search(FOREIGN_LETTERS) < 0) { orig = orig.replace(FOREIGN_LETTERS, ''); tr = rest; }
+  }
 
   const originalScript = dominantScript(orig);
 
@@ -461,7 +494,16 @@ function assignSourceLanguages(texts) {
     const v = visible(t.clean || t.original);
     const kana = count(v, KANA), han = count(v, HAN), hangul = count(v, HANGUL);
     let lang = null;
-    if (hangul && hangul >= kana + han) lang = 'ko';
+    // The adapter read the language from the game itself (a string table's
+    // locale code): no guess is better than that.
+    const declared = /^([a-z]{2,3})(?:[-_]([a-z0-9]{2,8}))?$/i.exec(String(t.sourceLanguage || ''));
+    // (A line left in another script inside a Latin table is still guessed.)
+    // One that is mostly Latin letters (a Japanese name in an English line) is not.
+    const foreign = kana + han + hangul;
+    if (declared && (!foreign || /^(ja|zh|ko)$/i.test(declared[1]) || count(v, /\p{Script=Latin}/gu) > foreign * 2)) {
+      const base = declared[1].toLowerCase();
+      lang = base !== 'zh' ? base : /^(tw|hk|hant)$/i.test(declared[2] || '') ? 'zh-TW' : 'zh-CN';
+    } else if (hangul && hangul >= kana + han) lang = 'ko';
     else if (kana || han) lang = gameIsJapanese || kana > han ? 'ja' : 'zh-CN';
     if (lang) { t.sl = lang; counts[lang] = (counts[lang] || 0) + 1; }
   }
@@ -471,6 +513,7 @@ function assignSourceLanguages(texts) {
 module.exports = {
   assignSourceLanguages,
   keepsWhenEchoed,
+  settlesOnOneEcho,
   looksLikeTargetLanguage,
   languageMarkerCounts,
   SCRIPT_PATTERNS,

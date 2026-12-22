@@ -22,6 +22,15 @@ check('copies go outside the game and only the last ones stay', () => {
   assert.strictEqual(fs.readFileSync(path.join(last.dir, 'www', 'save', 'file1.rpgsave'), 'utf8'), 'one');
   assert.strictEqual(fs.readdirSync(path.dirname(last.dir)).length, SaveBackup.KEEP);
 });
+check('a save that changed or vanished is named, the others are not', () => {
+  const g = path.join(tmp, 'compare'); fs.mkdirSync(path.join(g, 'save'), { recursive: true });
+  for (const n of [1, 2, 3]) fs.writeFileSync(path.join(g, 'save', `file${n}.rmmzsave`), 'save ' + n);
+  const before = SaveBackup.snapshot(g);
+  assert.deepStrictEqual(SaveBackup.compare(g, before), { count: 3, changed: [] });
+  fs.writeFileSync(path.join(g, 'save', 'file2.rmmzsave'), 'other');
+  fs.rmSync(path.join(g, 'save', 'file3.rmmzsave'));
+  assert.deepStrictEqual(SaveBackup.compare(g, before).changed.map(f => path.basename(f)), ['file2.rmmzsave', 'file3.rmmzsave']);
+});
 check('a game without saves copies nothing', () => {
   const empty = path.join(tmp, 'empty'); fs.mkdirSync(empty);
   assert.strictEqual(SaveBackup.backup(empty, data).copied, 0);

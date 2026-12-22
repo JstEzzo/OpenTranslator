@@ -37,3 +37,17 @@ input,select,textarea{font-size:14px;min-height:38px;border-radius:7px}#drop-zon
 .backup-session p,.backup-session li{overflow-wrap:anywhere}
 .backup-session ul{margin:8px 0 10px;padding-left:20px;max-height:180px;overflow:auto}
 .compat-filters{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}.compat-filters #compat-search{flex:1;min-width:240px;margin-bottom:0}#compat-status{background:var(--bg3);color:var(--txt);border:1px solid var(--bd);border-radius:8px;font-size:15px;padding:0 12px;min-height:46px}.compat-legend{list-style:none;margin:0 0 24px;padding:0;display:grid;gap:8px;font-size:14px;color:var(--txt2);line-height:1.5}.compat-legend li{display:flex;gap:10px;align-items:baseline}.compat-legend .compat-badge{flex:none}.compat-badge.partial{color:#a6e3b5;background:#1f3a2a}.compat-badge.pending{color:#f3d48b;background:#3b3422}
+.line-review{width:min(900px,94vw);max-height:90vh;margin:auto;padding:22px;border:1px solid var(--bd);border-radius:12px;background:var(--bg2);color:var(--txt)}
+.line-review[open]{display:flex;flex-direction:column;gap:12px}
+.line-review::backdrop{background:rgba(0,0,0,.6)}
+.line-review .section-description,.line-review p{margin:0}
+.line-review-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.line-review-bar input[type=search]{flex:1 1 220px;min-height:36px}
+.line-review-rows{overflow-y:auto;min-height:120px;display:flex;flex-direction:column;gap:10px}
+.line-review-row{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--bd);border-radius:8px}
+.line-review-row textarea{width:100%;resize:vertical;box-sizing:border-box}
+.line-review-source{white-space:pre-wrap;overflow-wrap:anywhere}
+.line-review-place,.line-review-note{color:var(--txt2);font-size:13px;overflow-wrap:anywhere}
+.update-notice{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9000;display:flex;flex-wrap:wrap;gap:12px;align-items:center;max-width:92vw;padding:12px 18px;border:1px solid var(--bd);border-radius:10px;background:var(--bg2);color:var(--txt)}
+.line-review input,.line-review select,.line-review textarea{padding:8px 10px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--txt);font:inherit}
+.line-review button:disabled{opacity:.45;cursor:not-allowed}

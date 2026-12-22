@@ -26,7 +26,12 @@ function listSaves(gameDir) {
       if (entry.isFile() && ROOT_FILE.test(entry.name)) files.push(entry.name);
     }
   } catch {}
-  return [...new Set(files)];
+  // On Windows "save" and "Save" are one folder: each file is listed once.
+  const seen = new Set();
+  return files.filter(rel => {
+    const real = fs.realpathSync.native(path.join(gameDir, rel));
+    return !seen.has(real) && seen.add(real);
+  });
 }
 
 function backup(gameDir, dataDir, now = new Date()) {
@@ -46,4 +51,15 @@ function backup(gameDir, dataDir, now = new Date()) {
   return { copied: files.length, dir };
 }
 
-module.exports = { backup, listSaves, KEEP };
+// The saves as they are now, and what changed since (a translation or an undo
+// must never change one).
+function snapshot(gameDir) {
+  return new Map(listSaves(gameDir).map(rel => [rel, crypto.createHash('sha256').update(fs.readFileSync(path.join(gameDir, rel))).digest('hex')]));
+}
+function compare(gameDir, before) {
+  const now = snapshot(gameDir);
+  const changed = [...before].filter(([rel, hash]) => now.get(rel) !== hash).map(([rel]) => rel);
+  return { count: before.size, changed };
+}
+
+module.exports = { backup, listSaves, snapshot, compare, KEEP };

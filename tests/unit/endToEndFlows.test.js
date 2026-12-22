@@ -145,15 +145,21 @@ async function test(name, fn) {
     assert.match(fs.readFileSync(path.join(game, 'data', 'System.json'), 'utf8'), /PT A quiet harbor town/);
   });
 
-  await test('CLI repeated run: everything from cache, files untouched', () => {
+  // Audit 2026-12-15: a new translation first undoes the earlier one, so it
+  // starts from the original; its own backup then holds the original bytes.
+  let secondBackup;
+  await test('CLI repeated run: the first translation undone, everything from cache, same files', () => {
     const r = cli([...tr, '--game', game]);
     assert.equal(r.json.counts.cacheHits, 3);
     assert.equal(r.json.counts.translatedNow, 0);
+    assert.deepEqual(r.json.restoredPreviousTranslations, [firstBackup.sessionId]);
+    secondBackup = r.json.backups[0];
+    assert.notEqual(secondBackup.sessionId, firstBackup.sessionId);
     assert.deepEqual(snapshot(game), applied);
   });
 
-  await test('CLI rollback of the first session: every file back to the original bytes', () => {
-    const r = cli(['rollback', '--game', game, '--session', firstBackup.sessionId, '--store', firstBackup.store, '--json']);
+  await test('CLI rollback of the latest session: every file back to the original bytes', () => {
+    const r = cli(['rollback', '--game', game, '--session', secondBackup.sessionId, '--store', secondBackup.store, '--json']);
     assert.equal(r.code, 0, r.stdout + r.stderr);
     assert.deepEqual(snapshot(game), original, 'same files, same bytes, nothing extra');
   });
@@ -176,6 +182,62 @@ async function test(name, fn) {
     assert.deepEqual(snapshot(g), before);
     const leftovers = fs.readdirSync(path.join(g, 'data')).filter(f => /\.tmp$/.test(f));
     assert.deepEqual(leftovers, [], 'no temporary file left in data/');
+  });
+
+  // Audit 2026-12-19: one command does the checks, and the folder is enough.
+  await test('CLI one command: --conferir and --imagens, verify and rollback with the folder alone', () => {
+    const g = makeGame('OneCommand');
+    fs.mkdirSync(path.join(g, 'img', 'pictures'), { recursive: true });
+    const picture = path.join(g, 'img', 'pictures', 'sign.png');
+    fs.writeFileSync(picture, 'original picture');
+    const before = snapshot(g);
+    process.env.OPENT_IMAGE_PYTHON = path.join(temp, 'no-python.exe'); // no OCR in this test
+    const r = cli([...tr, '--game', g, '--conferir', '--imagens']);
+    assert.equal(r.json.check.ok, true, JSON.stringify(r.json.check).slice(0, 400));
+    assert.deepEqual([r.json.check.verify.content.present, r.json.check.verify.content.checked], [3, 3]);
+    assert.equal(r.json.check.smokeSkipped, true, 'no executable: the opening test is skipped and said so');
+    assert.equal(r.json.images.phase, 'BLOCKED');
+    assert.equal(r.json.images.counts.PENDING, 1);
+    const text = cli([...tr.filter(arg => arg !== '--json'), '--game', g, '--conferir', '--imagens', '--keep-current']);
+    for (const part of [/Conferência: /, /Textos relidos agora/, /Teste não feito: /, /OCR\) não está disponível/]) assert.match(text.stdout, part);
+    delete process.env.OPENT_IMAGE_PYTHON;
+
+    const checked = cli(['verify', '--game', g, '--json']);
+    assert.equal(checked.json.game, fs.realpathSync(g));
+    assert.ok(checked.json.jobId);
+
+    // A translated picture, as the app leaves it after the approval.
+    const sha = data => crypto.createHash('sha256').update(data).digest('hex');
+    const real = fs.realpathSync(picture), id = sha(real), cache = path.join(state, 'image-translation');
+    const row = JSON.parse(fs.readFileSync(path.join(cache, id + '.json'), 'utf8'));
+    fs.writeFileSync(path.join(cache, `${id}-${row.sha256}.backup`), fs.readFileSync(picture));
+    fs.writeFileSync(picture, 'translated picture');
+    fs.writeFileSync(path.join(cache, id + '.json'), JSON.stringify({ ...row, state: 'APPLIED', appliedHash: sha('translated picture') }));
+
+    const undone = cli(['rollback', '--game', g, '--json']);
+    assert.equal(undone.code, 0, undone.stdout + undone.stderr);
+    assert.equal(undone.json.images.restored, 1);
+    assert.ok(undone.json.sessions.length >= 1);
+    const now = snapshot(g);
+    for (const [rel, hash] of Object.entries(before)) assert.equal(now[rel], hash, rel);
+    const after = cli(['verify', '--game', g]);
+    assert.equal(after.code, 3);
+    assert.match(after.stdout, /pode ter sido desfeita/);
+    assert.match(cli(['rollback', '--game', makeGame('NeverTranslated')]).stdout, /Nada a desfazer/);
+    assert.equal(cli(['rollback', '--game', g, '--session', 'missing']).code, 2);
+    assert.equal(cli(['verify', '--game', makeGame('NeverVerified')]).code, 2);
+  });
+
+  await test('--conferir: a problem in either check is not "all right", and a failed check is told', async () => {
+    const { check, describe } = require(path.join(root, 'src/cli/afterTranslate'));
+    const done = { counts: { appliedCount: 2 } }, good = async () => ({ ok: true });
+    assert.equal((await check(done, { verify: good, smoke: good })).ok, true);
+    assert.equal((await check(done, { verify: good, smoke: async () => ({ ok: false, status: 'SMOKE_NEW_ERRORS' }) })).ok, false);
+    assert.equal((await check(done, { verify: async () => ({ ok: false }), smoke: good })).ok, false);
+    const broken = await check(done, { verify: async () => { throw new Error('disk gone'); }, smoke: good });
+    assert.equal(broken.ok, false);
+    assert.match(describe(broken, { verifyText: () => '', smokeText: () => 'aberto' }), /disk gone/);
+    assert.equal((await check({ counts: {} }, { verify: good, smoke: good })).ok, false);
   });
 
   await test('RPC: dry run, background job, status and rollback on the same game', async () => {

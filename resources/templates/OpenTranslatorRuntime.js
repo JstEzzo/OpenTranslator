@@ -73,6 +73,23 @@
     }
   }
 
+  // The name the player typed is not a word of the game: "jst" was sent to the
+  // translator and the name box showed the answer. Names in other scripts stay
+  // translatable (an old save keeps the original name of a character).
+  function isTypedName(text) {
+    try {
+      var actors = typeof $gameActors === 'object' && $gameActors && $gameActors._data;
+      if (!actors || !/^[\x20-\u024f]+$/.test(text)) return false;
+      for (var i = 0; i < actors.length; i++) {
+        var actor = actors[i];
+        if (!actor || (actor._name !== text && actor._nickname !== text)) continue;
+        var original = typeof $dataActors === 'object' && $dataActors && $dataActors[i];
+        if (!original || (original.name !== text && original.nickname !== text)) return true;
+      }
+    } catch (e) { /* the game is still loading */ }
+    return false;
+  }
+
   function note(text) {
     if (!fs || capturedCount >= LIMIT || captured[text] || table[text]) return;
     var value = text.trim();
@@ -92,7 +109,7 @@
   }
 
   function translate(text) {
-    if (typeof text !== 'string' || text === '') return text;
+    if (typeof text !== 'string' || text === '' || isTypedName(text)) return text;
     var value = table[text];
     if (typeof value === 'string' && value !== '') return value;
     note(text);

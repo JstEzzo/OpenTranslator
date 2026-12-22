@@ -86,6 +86,16 @@ function locationKey(entry) {
   if(Array.isArray(entry.keys))return JSON.stringify([file,'keys',entry.keys]);
   if(typeof entry.key==='string')return JSON.stringify([file,'key',entry.key]);
   if(Number.isInteger(entry.line))return JSON.stringify([file,'line',entry.line]);
+  // Audit 2026-12-19: a Unity UI text is one field of one object. Without its
+  // place, a word that also exists in another language's table (left as it
+  // was) was reported as "original still there".
+  if(entry.pathId!==undefined && entry.pathId!==null && typeof entry.field==='string')
+    return JSON.stringify([file,'object',String(entry.pathId),entry.field]);
+  // Audit 2026-12-20: a row inside a file of a Godot pack. By words alone, a
+  // short line whose translation is another line's original ("No." / "Não.")
+  // was reported as missing or as still in the original language.
+  if(typeof entry.subPath==='string' && Number.isInteger(entry.rowIndex))
+    return JSON.stringify([file,'row',entry.subPath,entry.rowIndex]);
   return null;
 }
 
@@ -190,7 +200,9 @@ async function verifyApplied({
     // 1) A tradução tem que estar lá.
     const location=locationKey(t),located=location && diskLocations.get(location);
     const translatedPresent = location
-      ? Boolean(located?.length===1 && located[0]===wantedKey && consume(wantedKey))
+      // Audit 2026-12-15: a line may hold two texts (a choice and its
+      // condition, two literals); each takes its own one of that place.
+      ? Boolean(located && located.includes(wantedKey) && located.splice(located.indexOf(wantedKey), 1) && consume(wantedKey))
       : consume(wantedKey);
     if (!translatedPresent) {
       report.missing++;
@@ -251,6 +263,7 @@ module.exports = {
   normalizeForCompare,
   normKey,
   visibleText,
+  locationKey,
   extractTextList,
   evidenceHash,
 };

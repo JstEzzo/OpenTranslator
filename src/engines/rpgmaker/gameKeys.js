@@ -29,6 +29,13 @@ function comparedLiterals(source) {
     new RegExp(String.raw`\bcase\s+` + quoted + String.raw`\s*:`, 'g')]) {
     for (const match of source.matchAll(pattern)) found.push(match[2]);
   }
+  // Audit 2026-12-19: ['', 'Untitled'].includes(text) compares too. In obfuscated
+  // code the method name is hidden; a list that starts with '' is a "not set" test.
+  const item = String.raw`\s*(?:'(?:\\.|[^'\\\n]){0,80}'|"(?:\\.|[^"\\\n]){0,80}")\s*`;
+  const list = new RegExp(String.raw`\[((?:${item},)*${item})\]\s*(\.\s*(?:includes|indexOf)\s*\(|\[[^\]\n]{1,40}\]\s*\()`, 'g');
+  for (const match of source.matchAll(list)) if (match[2].startsWith('.') || /^\s*(?:''|"")\s*,/.test(match[1])) {
+    for (const part of match[1].matchAll(new RegExp(item, 'g'))) { const value = part[0].trim().slice(1, -1); if (value) found.push(value); }
+  }
   return found;
 }
 
@@ -116,7 +123,7 @@ function collect(root, files, activePlugins = []) {
       if (pointsAtUntranslated(name)) continue;
       Annotations.walkValue(value, declared?.params.get(name), name, [], declared?.structs || new Map(), (text, _keys, field, type, siblings) => {
         if (pointsAtUntranslated(field)) return;
-        if (Annotations.isDisplayField({ top: name, field, type, siblings })) return;
+        if (!['key', 'setting'].includes(Annotations.parameterKind({ top: name, field, type, value: text, siblings, declared }))) return;
         add(text);
       });
     }

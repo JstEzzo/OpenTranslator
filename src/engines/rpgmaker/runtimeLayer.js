@@ -53,11 +53,33 @@ function install(game, prepared) {
 
 const idFor = text => 'rpgm-runtime:' + crypto.createHash('sha1').update(text).digest('hex').slice(0, 16);
 
+// Codes out ("\\N[1]" is drawn as the name), one space between words.
+const plain = text => String(text).replace(/\\[A-Za-z]+(?:\[[^\]]*\]|<[^>]*>)?|\\./g, ' ').replace(/[\s\u3000]+/g, ' ').trim();
+const isTarget = (text, target) => Boolean(target) && require('../../core/scriptDetector').looksLikeTargetLanguage(plain(text), target);
+
+// Audit 2026-12-19: while a translated game runs, what it draws is mostly our
+// own translation. Once that translation was undone nothing said so any more,
+// and 1,417 Portuguese lines were sent to be translated again. Before an undo,
+// the recorded text that the translated files hold (whole or a drawn piece of
+// it), or that is in the target language, is dropped.
+function forgetOwnText(game, ownTexts, target = '') {
+  const file = path.join(folder(game), 'captured.json'), captured = readJson(file, null);
+  if (!Array.isArray(captured)) return { kept: 0, dropped: 0 };
+  const own = new Set(ownTexts.map(plain)), all = [...own].join('\n');
+  const kept = captured.filter(text => {
+    if (typeof text !== 'string') return false;
+    const value = plain(text);
+    return value && !own.has(value) && !(value.length >= 4 && all.includes(value)) && !isTarget(text, target);
+  });
+  if (kept.length !== captured.length) fs.writeFileSync(file, JSON.stringify(kept, null, 1), 'utf8');
+  return { kept: kept.length, dropped: captured.length - kept.length };
+}
+
 // Captured text that the data files do not already hold, as OpenTranslator
 // rows. `known` is every text extracted from the files (original or
 // translated), so text the files cover is not translated twice. With
 // `applied`, a row shows its translation, which the post-apply check reads.
-function texts(game, { known = new Set(), applied = false } = {}) {
+function texts(game, { known = new Set(), applied = false, target = '' } = {}) {
   const captured = readJson(path.join(folder(game), 'captured.json'), []);
   const table = readJson(path.join(folder(game), 'runtime.json'), {}) || {};
   const shown = new Set(Object.values(table));
@@ -65,7 +87,7 @@ function texts(game, { known = new Set(), applied = false } = {}) {
   const rows = [];
   for (const original of sources) {
     if (typeof original !== 'string' || !original.trim()) continue;
-    if (!Object.prototype.hasOwnProperty.call(table, original) && (known.has(original) || shown.has(original))) continue;
+    if (!Object.prototype.hasOwnProperty.call(table, original) && (known.has(original) || shown.has(original) || isTarget(original, target))) continue;
     const value = applied && typeof table[original] === 'string' && table[original] ? table[original] : original;
     rows.push({ id: idFor(original), file: FOLDER + '/captured.json', key: original, format: 'rpgm_runtime',
       nativeKind: 'runtime', original: value, clean: value, sourceText: original,
@@ -96,4 +118,4 @@ function cleanup(game) {
   return true;
 }
 
-module.exports = { NAME, FOLDER, plan, install, texts, writeTable, cleanup, webRoot, idFor };
+module.exports = { NAME, FOLDER, plan, install, texts, forgetOwnText, writeTable, cleanup, webRoot, idFor };

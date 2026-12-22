@@ -256,6 +256,43 @@ function markLookupArguments(source, literals) {
   }
 }
 
+// Audit 2026-12-19: a plugin with its own screens in several languages keeps
+// them side by side: { en: { ok: 'OK' }, ja: { ok: '...' } } or
+// { en: 'Language', ja: '...' }. Returns the literals of each language; a
+// code alone, or a table holding anything but texts, is not such a list.
+const LANGUAGE_CODE = /(["']?)\b(en|ja|ko|zh|de|fr|es|ru|it|pt|pl|tr|th|vi|id)((?:[-_][A-Za-z]{2,4})?)\1\s*:\s*/g;
+function languageTables(source, literals) {
+  const at = new Map(literals.map(lit => [lit.start, lit]));
+  const items = [];
+  let match;
+  LANGUAGE_CODE.lastIndex = 0;
+  while ((match = LANGUAGE_CODE.exec(source))) {
+    const start = match.index, from = start + match[0].length;
+    if (literals.some(lit => lit.start < start && lit.end > start)) continue;
+    const code = match[2] + match[3];
+    if (at.has(from)) { items.push({ code, start, end: at.get(from).end, literals: [at.get(from)] }); continue; }
+    if (source[from] !== '{') continue;
+    let j = from + 1, rest = '';
+    const own = [];
+    for (; j < source.length && source[j] !== '}'; j++) {
+      const lit = at.get(j);
+      if (lit) { own.push(lit); rest += '\u0001'; j = lit.end - 1; } else rest += source[j];
+    }
+    const pairs = rest.split(',').map(part => part.trim()).filter(Boolean);
+    if (own.length && pairs.every(part => /^(?:[\w$]+|\u0001)\s*:\s*\u0001$/.test(part))) {
+      const keys = new Set(own.filter((lit, n) => lit.next?.type === 'punct' && lit.next.value === ':'));
+      items.push({ code, start, end: j + 1, literals: own.filter(lit => !keys.has(lit)) });
+    }
+  }
+  // Only neighbours count: nothing but commas and spaces between them.
+  const groups = [];
+  for (const item of items) {
+    const group = groups.at(-1), previous = group?.at(-1);
+    if (previous && /^[\s,]*$/.test(source.slice(previous.end, item.start))) group.push(item); else groups.push([item]);
+  }
+  return groups.filter(group => new Set(group.map(item => item.code)).size > 1).flat();
+}
+
 function rootOf(gameDir) {
   return fs.existsSync(path.join(gameDir, 'www', 'js', 'plugins.js')) ? path.join(gameDir, 'www') : gameDir;
 }
@@ -297,7 +334,17 @@ function extract(gameDir, options = {}) {
     // parameter names (plugins.js keys or any @param in its header) stays.
     const paramNames = new Set(Object.keys(plugin.parameters || {}).map(name => name.trim()));
     for (const match of parsed.source.matchAll(/@param\s+([^\r\n]+)/g)) paramNames.add(match[1].trim());
+    // The game is shown in one of its languages: that column is the text.
+    const tables = options.language && !options.verify ? languageTables(parsed.source, parsed.literals) : [];
+    const base2 = code => String(code).toLowerCase().split(/[-_]/)[0];
+    const column = new Set(tables.filter(table => base2(table.code) === base2(options.language)).flatMap(table => table.literals));
     for (const lit of parsed.literals) {
+      if (column.has(lit) && !lit.template && /\p{L}{2}/u.test(lit.value)) {
+        rows.push({ id: rel + ':script:' + lit.index, file: rel, keys: ['script', lit.index], nativeKind: 'pluginScript', category: 'plugin.scriptText',
+          escapeParts: [], context: 'Text of a plugin screen: ' + plugin.name, original: lit.value, clean: lit.value.trim(), sourceLanguage: options.language });
+        continue;
+      }
+      if (tables.length) continue;
       if (!options.verify && paramNames.has(lit.value.trim())) continue;
       if (options.verify ? (!lit.value.trim() || lit.template) : !shown(lit, options.gameKeys)) continue;
       const base = { file: rel, nativeKind: 'pluginScript', category: 'plugin.scriptText', escapeParts: [],
@@ -360,13 +407,17 @@ function prepare(gameDir, texts, translations) {
     if (check.length !== literals.length) throw new Error('Translated plugin source would not keep its structure: ' + rel);
     outputs.push({ file, output, count: rows.length });
   }
-  return { outputs };
+  return { outputs, game: gameDir };
 }
 
 function commit(prepared) {
   if (!prepared) return { count: 0, modifiedFiles: [] };
-  for (const item of prepared.outputs) fs.writeFileSync(item.file, item.output, 'utf8');
-  return { count: prepared.outputs.reduce((n, item) => n + item.count, 0), modifiedFiles: prepared.outputs.map(item => item.file) };
+  const fileHashes = {};
+  for (const item of prepared.outputs) {
+    fs.writeFileSync(item.file, item.output, 'utf8');
+    if (prepared.game) fileHashes[path.relative(prepared.game, item.file)] = require('crypto').createHash('sha256').update(item.output, 'utf8').digest('hex');
+  }
+  return { count: prepared.outputs.reduce((n, item) => n + item.count, 0), modifiedFiles: prepared.outputs.map(item => item.file), fileHashes };
 }
 
 function filesFor(gameDir, texts) {
@@ -374,4 +425,4 @@ function filesFor(gameDir, texts) {
   return [...new Set(texts.filter(t => t.nativeKind === 'pluginScript').map(t => path.join(root, t.file)))];
 }
 
-module.exports = { scan, extract, prepare, commit, filesFor, decode, encode };
+module.exports = { scan, languageTables, extract, prepare, commit, filesFor, decode, encode };

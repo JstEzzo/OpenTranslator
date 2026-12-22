@@ -634,7 +634,9 @@ const handlers = {
       global.launchedBak = bakDir;
       // The in-game cheat panel (F8, own window) replaces the old CheatOverlay.
       try {
-        const panel = require('./cheatPanel').run(gameDir, 'install');
+        const CheatPanel = require('./cheatPanel');
+        // Unity: it changes the game's code, so only the user's button or command installs it.
+        const panel = CheatPanel.engineOf(gameDir) === 'unity' ? {} : CheatPanel.run(gameDir, 'install');
         if (panel.ok) global.log("success", "Painel de cheats F8 pronto no jogo.");
       } catch (e) {
         global.log("warn", "Painel de cheats nao instalado: " + e.message);
@@ -1999,6 +2001,12 @@ const handlers = {
   async startTranslationJob(params = {}) {
     const gp = resolveGameDir(params);
     return await gameService.startTranslationJob(gp, params.options);
+  },
+  async checkUpdate(params = {}) {
+    return await require("./updateCheck").check({ force: params.force === true });
+  },
+  async lineReview(params = {}) {
+    return await gameService.lineReview(resolveGameDir(params), params);
   },
   getJobStatus({ jobId }) {
     return gameService.getJob(jobId);

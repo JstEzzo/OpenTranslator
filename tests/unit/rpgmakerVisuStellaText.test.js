@@ -50,6 +50,14 @@ fs.writeFileSync(path.join(pluginDir, 'Core.js'), `/*:
  * @param SParamVocab2:str
  * @param Formula:func
  * @type note
+ * @param ShownList:arraystr
+ * @type combo[]
+ * @option MAT
+ * @param Location:str
+ * @text Location text
+ * @type select
+ * @param Subtitle:str
+ * @param Keyboard:str
  */
 /*~struct~Command:
  * @param Symbol:str
@@ -60,8 +68,10 @@ fs.writeFileSync(path.join(pluginDir, 'Core.js'), `/*:
 const plugins = [
   { name: 'Chatter', status: true, description: '', parameters: {} },
   { name: 'Core', status: true, description: '', parameters: {
-    'Param:struct': JSON.stringify({ 'SParamVocab2:str': 'Recovery', 'Formula:func': JSON.stringify('return a.atk * 4') }),
-    'Commands:arraystruct': JSON.stringify([JSON.stringify({ 'Symbol:str': 'newGame', 'TextStr:str': 'New Game', 'ShowJS:func': JSON.stringify('return true') })]) } },
+    'Param:struct': JSON.stringify({ 'SParamVocab2:str': 'Recovery', 'Formula:func': JSON.stringify('return a.atk * 4'),
+      'ShownList:arraystr': JSON.stringify(['MAT', 'Luck']), 'LocationText:str': 'Where to go', 'Location:str': 'bottom', 'Subtitle:str': 'Subtitle', 'SubtitleText:str': 'A quiet tale' }),
+    'jsQuickFunc:arraystruct': JSON.stringify([JSON.stringify({ 'FunctionName:str': 'Example', 'CodeJS:json': '""' })]),
+    'Commands:arraystruct': JSON.stringify([JSON.stringify({ 'Symbol:str': 'options', 'TextStr:str': 'Untitled', 'ShowJS:func': JSON.stringify('return true') }), JSON.stringify({ 'Symbol:str': 'newGame', 'TextStr:str': 'New Game', 'ShowJS:func': JSON.stringify('return true') })]) } },
 ];
 fs.writeFileSync(path.join(root, 'js', 'plugins.js'), 'var $plugins =\n' + JSON.stringify(plugins) + ';\n');
 
@@ -85,6 +95,15 @@ try {
     assert.strictEqual(byValue.get('New Game')?.nativeKind, 'pluginParameter');
     for (const value of ['newGame', 'return true', 'return a.atk * 4']) assert.ok(!byValue.has(value), value);
   });
+  check('settings and "not set" values stay: choice lists, function names, Untitled, Subtitle', () => {
+    for (const value of ['MAT', 'Luck', 'bottom', 'Example', 'Untitled', 'Subtitle']) assert.ok(!byValue.has(value), value);
+    assert.ok(byValue.has('Where to go') && byValue.has('A quiet tale'), 'real text next to them is still extracted');
+  });
+  check('a subtitle the game really has is text', () => {
+    const { isUnsetDefault } = require('../../src/engines/rpgmaker/pluginAnnotations');
+    assert.strictEqual(isUnsetDefault('Subtitle:str', 'The Lost Harbor'), false);
+    assert.strictEqual(isUnsetDefault('saveTitle', 'Untitled'), false, 'only for the plugins with typed names');
+  });
   check('translations are written back encoded the way the plugin stores them', () => {
     const chatter = byValue.get('Hey, how is it going?\nFine.'), label = byValue.get('Old Well');
     Native.apply(root, [chatter, label], new Map([[chatter.id, 'Ei, como vai?\nBem.'], [label.id, 'Poço Velho']]));
@@ -98,7 +117,7 @@ try {
     const source = fs.readFileSync(path.join(root, 'js', 'plugins.js'), 'utf8');
     const core = JSON.parse(source.slice(source.indexOf('['), source.lastIndexOf(']') + 1)).find(plugin => plugin.name === 'Core').parameters;
     assert.strictEqual(JSON.parse(core['Param:struct'])['SParamVocab2:str'], 'Recuperação');
-    const first = JSON.parse(JSON.parse(core['Commands:arraystruct'])[0]);
+    const first = JSON.parse(JSON.parse(core['Commands:arraystruct'])[1]);
     assert.deepStrictEqual([first['Symbol:str'], first['TextStr:str']], ['newGame', 'Novo Jogo']);
   });
 } finally {

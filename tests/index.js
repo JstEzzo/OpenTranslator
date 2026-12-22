@@ -20,8 +20,9 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -68,6 +69,7 @@ const SUITES = [
   { group: 'unit', name: 'gameObservation', file: 'tests/unit/gameObservation.test.js', desc: 'Scoped runtime observations and static RPG Maker scene attribution' },
   { group: 'unit', name: 'imageTranslationEncrypted', file: 'tests/unit/imageTranslationEncrypted.test.js', desc: 'Encrypted MV/MZ pictures are read with the game key and written back encrypted; restore and missing keys are safe' },
   { group: 'unit', name: 'visualLocalization', file: 'tests/unit/visualLocalization.test.js', desc: 'Image labels: old glyphs, coloured outlines and coloured text are erased and the new label keeps the original colours (synthetic images)' },
+  { group: 'unit', name: 'imageFolderTranslation', file: 'tests/unit/imageFolderTranslation.test.js', desc: 'Plain picture folder: lines joined into one text, new folder written, originals untouched' },
   { group: 'unit', name: 'imageTranslation', file: 'tests/unit/imageTranslation.test.js', desc: 'Nested MV/MZ selection, asset deduplication, review, and source invalidation' },
   { group: 'unit', name: 'missingSentenceQuality', file: 'tests/unit/missingSentenceQuality.test.js', desc: 'QA rejects translations that drop a sentence of a multi-sentence source' },
   { group: 'unit', name: 'nonGameInputs', file: 'tests/unit/nonGameInputs.test.js', desc: 'Protected Bakin packages, empty folders, logs and readmes never pass as extracted game text' },
@@ -216,6 +218,96 @@ const SUITES = [
   },
   {
     group: 'unit',
+    name: 'nameBoxNames',
+    file: 'tests/unit/nameBoxNames.test.js',
+    desc: 'RPG Maker: nome da caixa de nome (\\n<Nome>) traduzido uma vez e posto em todas as falas',
+  },
+  {
+    group: 'unit',
+    name: 'pluginParamDisplayRules',
+    file: 'tests/unit/pluginParamDisplayRules.test.js',
+    desc: 'RPG Maker: parâmetros de plugin exibidos (comando de menu, siglas de parâmetro, @type text, nomes em japonês)',
+  },
+  {
+    group: 'unit',
+    name: 'rpgmakerPageTitle',
+    file: 'tests/unit/rpgmakerPageTitle.test.js',
+    desc: 'RPG Maker MV/MZ: <title> do index.html acompanha o título traduzido do jogo',
+  },
+  {
+    group: 'unit',
+    name: 'restorePreviousTranslations',
+    file: 'tests/unit/restorePreviousTranslations.test.js',
+    desc: 'translate desfaz traduções anteriores do jogo antes de traduzir (parte do original)',
+  },
+  {
+    group: 'unit',
+    name: 'leftovers',
+    file: 'tests/unit/leftovers.test.js',
+    desc: 'comando sobras: o que ficou no idioma original, por lugar e motivo, sem texto do jogo',
+  },
+  {
+    group: 'unit',
+    name: 'oneEchoSettles',
+    file: 'tests/unit/oneEchoSettles.test.js',
+    desc: 'uma palavra latina devolvida igual não espera outro serviço; tokens de código não vão aos serviços',
+  },
+  {
+    group: 'unit',
+    name: 'interjectionRule',
+    file: 'tests/unit/interjectionRule.test.js',
+    desc: 'interjeições e sons que ficam iguais em português não vão aos serviços',
+  },
+  {
+    group: 'unit',
+    name: 'renpyVerifyTargetLocale',
+    file: 'tests/unit/renpyVerifyTargetLocale.test.js',
+    desc: 'a conferência do Ren\'Py lê a tradução gravada em game/tl/pt_BR',
+  },
+  {
+    group: 'unit',
+    name: 'textWrapMvFlush',
+    file: 'tests/unit/textWrapMvFlush.test.js',
+    desc: 'a quebra de linha não chama flushTextState no RPG Maker MV (erro com MPP_MessageEX)',
+  },
+  {
+    group: 'unit',
+    name: 'runtimePlugins',
+    file: 'tests/unit/runtimePlugins.test.js',
+    desc: 'o resumo do translate lista os plugins do OpenTranslator no jogo e se estão atualizados',
+  },
+  {
+    group: 'unit',
+    name: 'unityNamedPlaceholders',
+    file: 'tests/unit/unityNamedPlaceholders.test.js',
+    desc: 'Unity: variáveis com nome e tags com aspas protegidas; idioma declarado pelo jogo é respeitado',
+  },
+  {
+    group: 'unit',
+    name: 'verifyUnityUiPlace',
+    file: 'tests/unit/verifyUnityUiPlace.test.js',
+    desc: 'Unity: texto de interface é conferido no próprio objeto, sem alarme falso por palavra repetida',
+  },
+  {
+    group: 'unit',
+    name: 'verificationReceipt',
+    file: 'tests/unit/verificationReceipt.test.js',
+    desc: 'verify relê cada texto do jogo pelo recibo da tradução, sem guardar texto do jogo',
+  },
+  {
+    group: 'unit',
+    name: 'unityWalkingSpeed',
+    file: 'tests/unit/unityWalkingSpeed.test.js',
+    desc: 'Unity Mono: Ctrl acelera só o movimento do jogador; remover devolve o mesmo arquivo; verify reconhece a mudança',
+  },
+  {
+    group: 'unit',
+    name: 'rpgLanguageFiles',
+    file: 'tests/unit/rpgLanguageFiles.test.js',
+    desc: 'RPG Maker MV/MZ: jogo com arquivos de idioma próprios é traduzido no idioma que o jogador escolhe',
+  },
+  {
+    group: 'unit',
     name: 'coverageTruth',
     file: 'tests/unit/coverageTruth.test.js',
     desc: 'Cobertura medida por script, não por regex de japonês',
@@ -353,16 +445,24 @@ const SUITES = [
   { group: 'unit', name: 'uiTermsGlossary', file: 'tests/unit/uiTermsGlossary.test.js', desc: 'Lone menu and option words (Normal, Alto, Sim...) come from a built-in table for Portuguese; only whole texts match and the game glossary wins' },
   { group: 'unit', name: 'leadingMarkerQuality', file: 'tests/unit/leadingMarkerQuality.test.js', desc: 'QA rejects a translation that drops a leading marker symbol plugins read (%, #, $, !)' },
   { group: 'unit', name: 'rpgmakerDisplayNames', file: 'tests/unit/rpgmakerDisplayNames.test.js', desc: 'Item/skill names the game looks up keep their text; the translation goes to otDisplayName and menus draw it' },
+  { group: 'unit', name: 'updateCheck', file: 'tests/unit/updateCheck.test.js', desc: 'New-version check: version order, stable or preview, once a day, and a failure is never "up to date"' },
+  { group: 'unit', name: 'lineReview', file: 'tests/unit/lineReview.test.js', desc: 'A line corrected by the user is checked, written with a backup and asks no translation service' },
+  { group: 'unit', name: 'rpgMakerTransaction', file: 'tests/unit/rpgMakerTransaction.test.js', desc: 'RPG Maker writes run in a transaction: commit, failed write and closed app all leave a known game' },
   { group: 'unit', name: 'rpgMakerAppliedSessions', file: 'tests/unit/rpgMakerAppliedSessions.test.js', desc: 'A re-run recognises texts applied by every backup session, even one without System.json' },
   { group: 'unit', name: 'dropGameLookup', file: 'tests/unit/dropGameLookup.test.js', desc: 'A dropped game, shortcut or folder is found where it was dragged from; an unclear folder is not guessed' },
   { group: 'unit', name: 'targetLanguageScreen', file: 'tests/unit/targetLanguageScreen.test.js', desc: 'Punctuation-only texts and prose already in the target language are not sent to services nor left pending' },
   { group: 'unit', name: 'cliAppMode', file: 'tests/unit/cliAppMode.test.js', desc: 'CLI translate runs inside the open app with its options and masks game text in what it shows' },
+  { group: 'unit', name: 'pluginCorpusRules', file: 'tests/unit/pluginCorpusRules.test.js', desc: 'Rules from 1,800 public plugins: encoded notes, appearance values, Chinese field names, combos and names used as lookup keys' },
   { group: 'unit', name: 'rpgmakerVisuStellaText', file: 'tests/unit/rpgmakerVisuStellaText.test.js', desc: 'VisuStella-style typed names (":json", ":str", ":func") and text comment blocks (<Label>) are extracted and written back encoded' },
   { group: 'unit', name: 'rpgmakerPluginText', file: 'tests/unit/rpgmakerPluginText.test.js', desc: 'RPG Maker actor names, plugin command text and declared plugin text parameters are extracted; names the game looks up by text keep their value' },
   { group: 'unit', name: 'rpgmakerRuntimeLayer', file: 'tests/unit/rpgmakerRuntimeLayer.test.js', desc: 'RPG Maker MV/MZ runtime layer: text drawn while the game runs is captured, translated into a table and shown; data-file text is not translated twice' },
   { group: 'unit', name: 'nameGlossaryAndFixRules', file: 'tests/unit/nameGlossaryAndFixRules.test.js', desc: 'Names mentioned in other lines are translated first and used as glossary terms; regex correction rules never touch protected markers' },
   { group: 'unit', name: 'saveBackup', file: 'tests/unit/saveBackup.test.js', desc: 'Save files are copied outside the game folder before a translation is written; only the last copies are kept' },
   { group: 'unit', name: 'godotRuntimeLayer', file: 'tests/unit/godotRuntimeLayer.test.js', desc: 'Godot encrypted packs: the runtime layer captures on-screen text, serves translations via override.cfg and restores the game on removal' },
+  { group: 'unit', name: 'renpyEngineCheck', file: 'tests/unit/renpyEngineCheck.test.js', desc: 'The game\'s own Ren\'Py engine reads the translation files in a temporary folder; refused lines are named by place; written files are listed' },
+  { group: 'unit', name: 'godotDialogicLines', file: 'tests/unit/godotDialogicLines.test.js', desc: 'Dialogic line ids never reach the translator, <a/b> options are text, and a line that cannot be written stays pending instead of failing the game' },
+  { group: 'unit', name: 'godotVersions', file: 'tests/unit/godotVersions.test.js', desc: 'Godot 2, 3 and 4 with files their own engines wrote: compressed and text scenes, compiled localization, PO, resources and scripts are found, applied, read again and undone; several packs in one session' },
+  { group: 'unit', name: 'godotDialogueJson', file: 'tests/unit/godotDialogueJson.test.js', desc: 'Godot 4 packs: story text in the game own JSON files is translated in the pack; script text goes to the runtime layer, templates included; undo restores both' },
   { group: 'unit', name: 'rpgmakerSymbolCodes', file: 'tests/unit/rpgmakerSymbolCodes.test.js', desc: 'RPG Maker MV/MZ symbol codes (\\{ \\} \\! \\| \\^ \\> \\< \\$) are protected; a line break in an answer never lands inside a 401 line' },
   { group: 'unit', name: 'rotationQualityFallback', file: 'tests/unit/rotationQualityFallback.test.js', desc: 'Rotation sends a quality-rejected answer to the next service; a refused Bing request drops Bing; repeated Japanese sentences and doubled onomatopoeia are not loops' },
   { group: 'unit', name: 'renpyPercentEscaping', file: 'tests/unit/renpyPercentEscaping.test.js', desc: "Ren'Py %, %%, interpolation and %s survive extraction, tl generation and re-reading (synthetic project)" },
@@ -494,13 +594,14 @@ function registryProblems(root = ROOT, suites = SUITES, excluded = EXCLUDED) {
 
 function parseArgs(args = process.argv.slice(2)) {
   const groups = [];
-  let bail = false;
+  let bail = false, serial = false;
   for (const a of args) {
     if (a === '--bail') bail = true;
+    else if (a === '--serial') serial = true;
     else if (['--security', '--unit', '--integration', '--regression'].includes(a)) groups.push(a.slice(2));
     else throw new Error(`Argumento desconhecido: ${a}`);
   }
-  return { groups, bail };
+  return { groups, bail, ...(serial ? { serial } : {}) };
 }
 
 /** Executa uma suíte e devolve {pass, fail, output}. */
@@ -521,6 +622,11 @@ function runSuite(suite) {
     timeout: 300000,
     windowsHide: true,
   });
+  return judge(suite, res);
+}
+
+/** The verdict on a finished suite process: {status, error, stdout, stderr}. */
+function judge(suite, res) {
   const output = `${res.stdout || ''}${res.stderr || ''}`;
   if (suite.format === 'exit') {
     const failed = /^\s*(?:FAIL\b|✗|❌)|\[FAIL\]/m.test(output);
@@ -537,8 +643,48 @@ function runSuite(suite) {
   return { pass: Number(m[1]), fail: Number(m[2]), output };
 }
 
-function main() {
-  const { groups, bail } = parseArgs();
+/** The same as runSuite without blocking, so several suites run at once. */
+function runSuiteAsync(suite) {
+  const abs = path.resolve(ROOT, suite.file);
+  if (!fs.existsSync(abs)) return Promise.resolve(runSuite(suite));
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, ['--require', path.join(ROOT, 'tests', 'stateBootstrap.js'), abs],
+      { cwd: ROOT, timeout: 300000, windowsHide: true });
+    const res = { stdout: '', stderr: '' };
+    for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', data => { res[name] += data; });
+    child.on('error', error => { res.error = error; });
+    child.on('close', status => resolve(judge(suite, { ...res, status })));
+  });
+}
+
+/**
+ * Audit 2026-12-19: the suites ran one after another (about 10 minutes); each
+ * has its own state folder, so several run at once. One that fails beside the
+ * others runs again alone, and that second answer counts.
+ */
+async function runParallel(suites, { workers, run = runSuiteAsync, say = line => console.log(line) }) {
+  const queue = [...suites], results = new Map(), suspects = [];
+  let done = 0;
+  await Promise.all(Array.from({ length: workers }, async () => {
+    while (queue.length) {
+      const suite = queue.shift(), started = Date.now(), r = await run(suite);
+      const failed = r.fail > 0 || r.missing || r.crashed;
+      say(`  [${++done}/${suites.length}] ${failed ? 'FALHOU' : 'ok'}  ${suite.name}  ${Math.round((Date.now() - started) / 1000)} s`);
+      if (failed) suspects.push(suite); else results.set(suite, r);
+    }
+  }));
+  for (const suite of suspects) {
+    say(`  repetindo sozinha: ${suite.name}`);
+    const r = await run(suite);
+    results.set(suite, r);
+    if (r.fail > 0 || r.missing || r.crashed) say(r.output);
+  }
+  return suites.filter(suite => results.has(suite)).map(suite => ({ suite, ...results.get(suite) }));
+}
+
+async function main() {
+  const { groups, bail, serial } = parseArgs();
+  const started = Date.now();
   const problems = registryProblems();
   if (problems.length) {
     console.error('REGISTRO DE TESTES INCONSISTENTE:');
@@ -564,7 +710,12 @@ function main() {
   console.log('');
 
   const results = [];
-  for (const suite of selected) {
+  // Half of the processors at most, so the computer stays usable.
+  const workers = serial || bail ? 1 : Math.max(1, Math.min(5, Math.floor(os.cpus().length / 2)));
+  if (workers > 1) {
+    console.log(`${workers} suítes de cada vez (--serial roda uma por uma, com toda a saída)`);
+    results.push(...await runParallel(selected, { workers }));
+  } else for (const suite of selected) {
     console.log('='.repeat(70));
     console.log(`>> ${suite.name}  (${suite.file})`);
     console.log(`   ${suite.desc}`);
@@ -596,6 +747,7 @@ function main() {
   console.log('');
   console.log(`  TOTAL  pass=${totalPass}  fail=${totalFail}`);
   console.log(`  suítes com falha: ${broken.length}/${results.length}`);
+  console.log(`  tempo: ${Math.round((Date.now() - started) / 1000)} s`);
   console.log('');
 
   if (broken.length > 0) {
@@ -611,9 +763,9 @@ function main() {
 }
 
 if (require.main === module) {
-  try { main(); } catch (err) {
+  main().catch(err => {
     console.error(err.message);
     process.exitCode = 2;
-  }
+  });
 }
-module.exports = { parseArgs, runSuite, registryProblems, SUITES, EXCLUDED };
+module.exports = { parseArgs, runSuite, runParallel, registryProblems, SUITES, EXCLUDED };

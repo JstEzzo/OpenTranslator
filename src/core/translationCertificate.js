@@ -326,9 +326,11 @@ class TranslationCertificate {
       // application. With partial results allowed, what was read back is
       // applied and verified; the texts not found are pending, by name.
       finalStatus = CERT_STATUS.INCOMPLETE;
-      const notFound = num(verification.missing) + num(verification.stillOriginal);
+      const doubts = [[num(verification.missing), 'não foram encontradas na releitura'],
+        [num(verification.stillOriginal), 'gravadas, mas com o texto original ainda em outro ponto do jogo']]
+        .filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`).join(' e ');
       reason = `${num(verification.present)}/${num(verification.checked)} traduções conferidas no disco; `
-        + `${notFound} não foram encontradas na releitura e ficam pendentes`
+        + `${doubts || 'nenhuma ausente'}; essas contam como pendentes`
         + (Array.isArray(verification.missingIds) && verification.missingIds.length
           ? ` (${verification.missingIds.slice(0, 5).join(', ')})` : '') + '.';
     } else if (verificationStatus !== 'VERIFIED' && !alreadyUpToDate) {

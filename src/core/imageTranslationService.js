@@ -468,6 +468,22 @@ function apply(id, restore, approvedHash, locked = false) {
   } finally { if (pending && plain(pending)) fs.unlinkSync(pending); release(); }
 }
 
+// Puts back the original of every translated picture of this game.
+// The caller holds the game's lock.
+function restoreApplied(gameDir) {
+  const out = { restored: 0, failed: [] };
+  if (!fs.existsSync(cacheDir())) return out;
+  for (const name of fs.readdirSync(cacheDir())) {
+    if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
+    const row = read(name.slice(0, -5));
+    const inside = row.file && path.relative(gameDir, row.file);
+    if (row.state !== 'APPLIED' || !inside || path.isAbsolute(inside) || inside.split(path.sep)[0] === '..') continue;
+    try { apply(row.id, true, null, true); out.restored++; }
+    catch (error) { out.failed.push({ file: inside, error: error.message }); }
+  }
+  return out;
+}
+
 const queues = new Map();
 function queueStatus(input) { return queues.get(fs.realpathSync(input))?.status || null; }
 function cancelQueue(input) {
@@ -556,6 +572,7 @@ async function recognizeScreenshot(file, language) {
   return JSON.parse((await python('visual_ocr.py', args)).stdout);
 }
 
-module.exports = { gameCandidates, list, analyze, preview, image, diagnostic, apply, runQueue, importTrace, recognizeScreenshot,
+module.exports = { pythonBinary, modelDirectory, gameCandidates, restoreApplied, list, analyze, preview, image, diagnostic, apply, runQueue, importTrace, recognizeScreenshot,
   previousImage, importPrevious,
-  runGame: (game, options) => runQueue(game, true, options), queueStatus, cancelQueue };
+  // {phase, found, counts}: runQueue answers with the counts only.
+  runGame: async (game, options) => { await runQueue(game, true, options); return queueStatus(game); }, queueStatus, cancelQueue };

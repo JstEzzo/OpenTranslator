@@ -281,6 +281,17 @@ test('V7b com resultado parcial permitido, o que não voltou na releitura fica p
   assert.deepStrictEqual(cert.verification.missingIds, ['Map001.json:x']);
 });
 
+test('V7c o original ainda presente em outro ponto não é dito como tradução não encontrada', async () => {
+  const cert = TranslationCertificate.issue({
+    engine: 'unity', game: 'meu-jogo', totalDetected: 100, translatable: 100, cacheHits: 0,
+    translatedNow: 100, coveredTexts: 100, pendingCount: 0, appliedCount: 100,
+    alreadyUpToDate: false, qaErrorsCount: 0, allowPartial: true,
+    verification: { verified: false, checked: 100, present: 100, missing: 0, stillOriginal: 2, missingIds: ['ui:1'] },
+  });
+  assert.match(cert.reason, /100\/100 .*2 gravadas, mas com o texto original/);
+  assert.doesNotMatch(cert.reason, /não foram encontradas/);
+});
+
 test('V8 certificado SÓ é COMPLETED com verificação em disco aprovada', async () => {
   const cert = TranslationCertificate.issue({
     engine: 'renpy',

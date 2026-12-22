@@ -363,6 +363,18 @@ async function translateRotating(rows, translateWith, options = {}) {
         // A block is not the texts' fault: they stay available to every service.
         if (missing.length) queue.unshift({ rows: missing, tried: group.tried });
       } else if (missing.length) {
+        // A one-word Latin text this service gave back unchanged is settled
+        // (see scriptDetector.settlesOnOneEcho): it waits for no other service.
+        const settled = missing.filter(row => (echoes.get(row.id) || 0) >= 1 &&
+          require('../core/scriptDetector').settlesOnOneEcho(row.clean || row.original));
+        if (settled.length) {
+          results.unchangedIds.push(...settled.map(row => row.id));
+          results.echoedIds.push(...settled.map(row => row.id));
+          const done = new Set(settled.map(row => row.id));
+          missing.splice(0, missing.length, ...missing.filter(row => !done.has(row.id)));
+        }
+      }
+      if (!(outcome && outcome.rateLimited) && missing.length) {
         // No usable answer from this service: another service may do better.
         const tried = new Set(group.tried).add(provider);
         // At the front: the next free service that has not tried it takes it now.

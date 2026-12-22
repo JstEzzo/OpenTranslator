@@ -116,13 +116,14 @@ function prepare(gameDir, options = {}) {
       }
     }
     const reportFile = path.join(temp, 'ot-smoke-report.json');
-    const settings = { secondsPerMap: options.secondsPerMap || 2, maps: options.maps || null, reportFile,
-      totalTimeoutMs: options.totalTimeoutMs };
+    fs.writeFileSync(path.join(temp, OWNER), String(process.pid));
+    const settings = { openingSeconds: options.openingSeconds, secondsPerMap: options.secondsPerMap || 2, maps: options.maps || null, reportFile,
+      totalTimeoutMs: options.totalTimeoutMs, expected: options.expectedErrors };
     fs.copyFileSync(SCRIPT, path.join(appDir, 'ot-smoke.js'));
     const indexFile = (options.overlay && options.overlay.get(relFrom(gameDir, path.join(planned.root, 'index.html'))))
       || path.join(planned.root, 'index.html');
     let html = fs.readFileSync(indexFile, 'utf8');
-    const tag = `<script>window.OT_SMOKE=${JSON.stringify(settings)};</script><script src="ot-smoke.js"></script>`;
+    const tag = `<script>window.OT_SMOKE=${JSON.stringify(settings).replace(/</g, '\\u003c')};</script><script src="ot-smoke.js"></script>`;
     html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, tag + '</body>') : html + tag;
     fs.writeFileSync(path.join(appDir, 'index.html'), html);
     let manifest = {};
@@ -177,6 +178,8 @@ function stopTree(child) {
   }
 }
 
+const seconds = ms => Math.round((ms || 0) / 1000);
+
 function summarize(report, timedOut) {
   if (!report) return { ok: false, status: timedOut ? 'SMOKE_TIMEOUT' : 'SMOKE_NO_REPORT', maps: 0, errors: [] };
   const maps = report.maps || [];
@@ -188,9 +191,15 @@ function summarize(report, timedOut) {
     mapsVisited: maps.length,
     mapsTotal: report.mapCount || maps.length,
     mapsNotLoaded: maps.filter(map => !map.loaded).map(map => map.id),
+    stuck: maps.filter(map => map.stuck).map(map => ({ id: map.id, where: map.stuck })),
     mapsWithErrors: maps.filter(map => map.errors > 0).map(map => map.id),
     errors,
+    messages: report.messages || 0,
+    opening: report.opening || null,
     note: report.note || null,
+    timing: { boot: seconds(report.bootMs), opening: report.opening?.seconds || 0,
+      mapLoading: seconds(maps.reduce((sum, map) => sum + (map.loadMs || 0), 0)),
+      slowestMaps: [...maps].sort((a, b) => (b.loadMs || 0) - (a.loadMs || 0)).slice(0, 3).map(map => ({ id: map.id, seconds: seconds(map.loadMs), retries: map.retries || 0 })) },
     seconds: report.ended && report.started ? Math.round((report.ended - report.started) / 1000) : null,
   };
 }
@@ -203,15 +212,27 @@ function errorKey(error) {
 }
 
 // Runs the translated game, then the same game with the originals from the
-// last backup, and keeps only what the translation added.
+// last backup, and keeps only what the translation added. Without a problem in
+// the translated game there is nothing to compare, so the original stays closed.
 async function compare(gameDir, options = {}) {
+  const planned = plan(gameDir);
+  if (!planned.ok) return planned;
   const original = originalOverlay(gameDir, options.sessionId);
   const onProgress = options.onProgress || (() => {});
   onProgress({ event: 'run', which: 'traduzido' });
   const translated = await runOnce(gameDir, options);
+  onProgress({ event: 'ran', which: 'traduzido', result: translated });
   if (!original) return { ...translated, compared: false, note: translated.note || 'sem backup do original para comparar' };
-  onProgress({ event: 'run', which: 'original', session: original.sessionId });
-  const base = await runOnce(gameDir, { ...options, overlay: original.overlay });
+  const errors = translated.errors || [], notLoaded = translated.mapsNotLoaded || [];
+  const needed = errors.length > 0 || notLoaded.length > 0;
+  let base = { status: 'SMOKE_NOT_NEEDED', errors: [] };
+  if (needed) {
+    onProgress({ event: 'run', which: 'original', session: original.sessionId });
+    base = await runOnce(gameDir, { ...options, overlay: original.overlay,
+      // A map that did not open has to be tried in the original as well.
+      expectedErrors: notLoaded.length ? undefined : errors.map(errorKey) });
+    onProgress({ event: 'ran', which: 'original', result: base });
+  }
   const known = new Set((base.errors || []).map(errorKey));
   const newErrors = (translated.errors || []).filter(error => !known.has(errorKey(error)));
   const baseNotLoaded = new Set(base.mapsNotLoaded || []);
@@ -221,20 +242,54 @@ async function compare(gameDir, options = {}) {
     ok: newErrors.length === 0 && newNotLoaded.length === 0 && complete,
     status: newErrors.length || newNotLoaded.length ? 'SMOKE_NEW_ERRORS' : complete ? 'SMOKE_PASSED' : 'SMOKE_INCOMPLETE',
     note: translated.note || null,
-    compared: true,
+    compared: needed,
     originalSession: original.sessionId,
     engine: translated.engine,
     mapsVisited: translated.mapsVisited,
     mapsTotal: translated.mapsTotal,
+    messages: translated.messages,
+    opening: translated.opening,
     newErrors,
     newMapsNotLoaded: newNotLoaded,
+    mapsNotLoaded: notLoaded,
+    stuck: translated.stuck,
     errorsAlsoInOriginal: (translated.errors || []).length - newErrors.length,
     translated: { status: translated.status, errors: (translated.errors || []).length, seconds: translated.seconds },
     original: { status: base.status, errors: (base.errors || []).length, seconds: base.seconds },
   };
 }
 
+// A run that was killed leaves its temporary folder. The folder's owner is the
+// process named in it; without that process, and with no game running from
+// it, it is left over. Links are removed, never followed.
+const OWNER = 'ot-smoke-owner';
+function alive(pid) { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } }
+function cleanStale(tempDir, running) {
+  let removed = 0;
+  for (const name of fs.readdirSync(tempDir)) {
+    if (!/^ot-smoke-[A-Za-z0-9]{6}$/.test(name)) continue;
+    const temp = path.join(tempDir, name);
+    try {
+      if (!fs.existsSync(path.join(temp, 'ot-smoke.js')) && !fs.existsSync(path.join(temp, 'ot-app', 'ot-smoke.js'))) continue;
+      const owner = path.join(temp, OWNER);
+      if (fs.existsSync(owner) ? alive(Number(fs.readFileSync(owner, 'utf8'))) : Date.now() - fs.statSync(temp).birthtimeMs < 600000) continue;
+      const active = running(temp);
+      if (!active.checked || active.running.length) continue;
+      const junctions = [];
+      const walk = dir => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) junctions.push(full); else if (entry.isDirectory()) walk(full);
+      } };
+      walk(temp);
+      if (cleanup({ temp, junctions }).removed) removed++;
+    } catch (error) { globalThis.log?.('warn', `Smoke: ${name} not cleaned: ${error.message}`); }
+  }
+  return removed;
+}
+
 async function run(gameDir, options = {}) {
+  const removed = cleanStale(options.tempDir || os.tmpdir(), options.running || require('../../cli/inspection').runningProcesses);
+  if (removed) options.onProgress?.({ event: 'stale', removed });
   return options.compareOriginal === false ? runOnce(gameDir, options) : compare(gameDir, options);
 }
 
@@ -248,7 +303,7 @@ function countMaps(gameDir) {
 function timeLimitMs(gameDir, options) {
   if (options.totalTimeoutMs) return options.totalTimeoutMs;
   const maps = options.maps ? options.maps.length : countMaps(gameDir);
-  return Math.max(120000, (maps * ((options.secondsPerMap || 2) + 4) + 90) * 1000);
+  return Math.max(120000, (maps * ((options.secondsPerMap || 2) + 4) + 90) * 1000) + 60000; // the opening
 }
 
 async function runOnce(gameDir, options = {}) {
@@ -284,4 +339,60 @@ async function runOnce(gameDir, options = {}) {
   }
 }
 
-module.exports = { plan, prepare, cleanup, summarize, run, runOnce, compare, errorKey, originalOverlay, parseMaps, findExecutable };
+const REFUSED = {
+  GAME_RUNNING: 'o jogo está aberto. Feche o jogo e rode de novo',
+  NOT_RPGMAKER_MV_MZ: 'este teste só funciona com RPG Maker MV/MZ',
+  GAME_EXECUTABLE_NOT_FOUND: 'o executável do jogo não foi encontrado',
+};
+
+// The result in Portuguese. An error message may quote a game text, so only
+// its type, map and count are shown; --json has the whole message.
+function describe(result) {
+  if (REFUSED[result.status]) return `Teste não feito: ${REFUSED[result.status]}.`;
+  const lines = [], errors = result.newErrors || result.errors || [], notLoaded = result.newMapsNotLoaded || result.mapsNotLoaded || [];
+  const problems = errors.length + notLoaded.length;
+  lines.push(result.status === 'SMOKE_TIMEOUT' ? 'O jogo não terminou o teste no tempo limite: não dá para dizer se está tudo certo.'
+    : result.status === 'SMOKE_NO_REPORT' ? 'O jogo fechou sem dar resultado: não dá para dizer se está tudo certo.'
+      : problems && result.compared ? `A tradução trouxe ${problems} problema(s) que o original não tem.`
+        : problems ? `O jogo abriu com ${problems} problema(s), sem original para comparar.`
+          : result.ok ? 'O jogo abriu e passou por todos os mapas' + (result.compared ? ' sem erro novo.' : ' sem erro.')
+            : 'O teste parou antes do fim, sem achar erro até ali.');
+  if (Number.isInteger(result.mapsVisited)) lines.push(`Mapas visitados: ${result.mapsVisited} de ${result.mapsTotal}.`);
+  if (result.opening) {
+    lines.push(`Abertura do jogo: ${result.opening.messages} falas em ${result.opening.seconds} s` +
+      (result.opening.ended ? ', até o jogador poder andar.' : '; não terminou no tempo, então o teste seguiu para os mapas.'));
+  }
+  if (result.messages) lines.push(`Falas passadas no total: ${result.messages}.`);
+  for (const error of errors.slice(0, 8)) {
+    const type = /^\s*(?:Uncaught\s+)?([A-Z]\w*Error)\b/.exec(error.message || '')?.[1] || 'erro';
+    lines.push(`    mapa ${error.mapId || '?'}: ${type}` + (error.count > 1 ? ` (${error.count} vezes)` : ''));
+  }
+  if (errors.length > 8) lines.push(`    e mais ${errors.length - 8}`);
+  if (notLoaded.length) lines.push(`Mapas que não abriram: ${notLoaded.slice(0, 15).join(', ')}${notLoaded.length > 15 ? '...' : ''}.`);
+  const both = result.compared ? (result.mapsNotLoaded || []).filter(id => !notLoaded.includes(id)) : [];
+  if (both.length) lines.push(`Mapas que o teste não conseguiu abrir nem no original, então não foram testados: ${both.slice(0, 15).join(', ')}${both.length > 15 ? '...' : ''}.`);
+  for (const { id, where } of (result.stuck || []).slice(0, 3)) lines.push(`    mapa ${id}, o teste ficou parado em: ${where}`);
+  if (result.errorsAlsoInOriginal) lines.push(`Erros que o jogo original já tinha: ${result.errorsAlsoInOriginal}.`);
+  if (result.note) lines.push('Observação: ' + result.note + '.');
+  if (errors.length) lines.push('A mensagem completa de cada erro sai com --json.');
+  lines.push('Testado numa pasta temporária: o jogo e os saves não foram alterados.');
+  return lines.join('\n');
+}
+
+function describeProgress(event) {
+  if (event.event === 'run') return event.which === 'original'
+    ? 'Abrindo o jogo SEM tradução, só para ver se os erros já eram dele (aparece no idioma original; é normal)...'
+    : 'Abrindo o jogo traduzido para testar...';
+  if (event.event === 'ran') {
+    const r = event.result;
+    return Number.isInteger(r.mapsVisited) ? `  ${event.which === 'original' ? 'sem tradução' : event.which}: ${r.mapsVisited} de ${r.mapsTotal} mapas, ${r.messages} falas passadas, ${r.errors.length} erro(s)` +
+      (r.timing && r.seconds ? `\n  tempo: ${r.seconds} s (abrir ${r.timing.boot} s, abertura ${r.timing.opening} s, carregar mapas ${r.timing.mapLoading} s; mais lentos: ${r.timing.slowestMaps.map(map => `mapa ${map.id} ${map.seconds} s`).join(', ')})` : '')
+      : `  ${event.which}: o jogo fechou ou parou sem dar resultado`;
+  }
+  if (event.event === 'stale') return `Sobras de testes interrompidos apagadas: ${event.removed} pasta(s) temporária(s).`;
+  if (event.event === 'waiting') return `  testando há ${event.seconds} s`;
+  if (event.event === 'cleanup_left') return `  a pasta temporária não pôde ser apagada: ${event.folder}`;
+  return null;
+}
+
+module.exports = { describe, describeProgress, cleanStale, plan, prepare, cleanup, summarize, run, runOnce, compare, errorKey, originalOverlay, parseMaps, findExecutable };

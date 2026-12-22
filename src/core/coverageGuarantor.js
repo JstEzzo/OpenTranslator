@@ -43,6 +43,27 @@ const {
   isTranslated, dominantScript, isIdentitySafe, looksLikeTargetLanguage, keepsWhenEchoed,
 } = require('./scriptDetector');
 
+// Audit 2026-12-15: interjections and sounds ("Hmm...", "Ha, ha, ha!",
+// "Ugh!", "Mmm") read the same in Portuguese. Sent to the services they came
+// back unchanged and waited for a second opinion (Summertime Saga: 3246 of
+// 3651). Only sounds with no translation are listed; "wow", "ouch", "hey" or
+// "oops" have one and still go to the services. Letters stretched or
+// repeated are folded first: "Hmmmm" -> hm, "Hahaha" -> ha, "Aaah" -> ah.
+const SOUNDS = new Set(['a', 'ah', 'aha', 'e', 'eh', 'o', 'oh', 'u', 'uh', 'um', 'uhm', 'hm', 'mh', 'm', 'mhm', 'hmph', 'n', 'ng', 'ngh',
+  'hn', 'nh', 'ha', 'hah', 'he', 'heh', 'hi', 'ho', 'hu', 'ugh', 'agh', 'argh', 'gah', 'tsk', 'sh', 'pst', 'psst', 'z', 'zz', 'ahem', 'ehem']);
+function foldSound(word) {
+  let w = word.toLowerCase().replace(/(\p{L})\1+/gu, '$1');
+  const repeated = /^(\p{L}{1,3}?)\1+$/u.exec(w);
+  if (repeated) w = repeated[1];
+  return w.replace(/(\p{L})\1+/gu, '$1');
+}
+function onlySounds(text) {
+  const visible = String(text).replace(/\[[^\]]*\]|\{[^}]*\}|⟦[^⟧]*⟧/g, ' ');
+  if (/\d/.test(visible) || /[^\x00-\u024f\s\u2018-\u201f\u2026]/u.test(visible)) return false;
+  const words = visible.match(/\p{L}+/gu) || [];
+  return words.length > 0 && words.every(word => SOUNDS.has(foldSound(word)));
+}
+
 const displayableTypes = new Set([
   'dialogue', 'screen_text', 'menu_choice', 'interface_string', 'attribute_string',
   'character_name', 'module_constant', 'string_catalog', 'variable_string'
@@ -61,10 +82,15 @@ class CoverageGuarantor {
     if (!clean) return 'EMPTY';
     let visible = clean;
     let removedToken = false;
-    for (const { raw } of textObj.tokens || []) {
-      if (typeof raw !== 'string' || !raw || !visible.includes(raw)) continue;
-      visible = visible.replace(raw, '');
-      removedToken = true;
+    // Audit 2026-12-14: `clean` holds the protection markers (⟦OT_...⟧), not
+    // the raw codes; a line made only of codes ("\n<Name>", the speech on the
+    // next line) was counted as text to translate and sent to the services.
+    for (const { raw, token } of textObj.tokens || []) {
+      for (const piece of [token, raw]) {
+        if (typeof piece !== 'string' || !piece || !visible.includes(piece)) continue;
+        visible = visible.split(piece).join('');
+        removedToken = true;
+      }
     }
 
     const literal = visible.trim();
@@ -80,6 +106,16 @@ class CoverageGuarantor {
     if (/^\[[a-zA-Z0-9._!]+\]$/.test(clean) ||
         /\b(?:renpy\.|register_shader|gl_FragColor|def\s+[a-zA-Z_])\b/.test(clean)) return 'SCRIPT_EXPRESSION';
 
+    if (onlySounds(literal)) return 'INTERJECTION';
+    // Audit 2026-12-15: one token with no space that is plainly code, of any
+    // text type: a snake_case or dotted name (kitchen_door, mod.attr_2,
+    // __init__) or a version (1.2.3-beta.4). Sent to the services they came
+    // back unchanged and waited for other services (Summertime Saga).
+    if (!/\s/.test(literal) && literal.length >= 2 && !/[^\x00-\x7f]/.test(literal) &&
+        (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(literal) && /_|\.[A-Za-z_$]/.test(literal) && /[a-z]/.test(literal) ||
+         /^v?\d+(?:\.\d+)+(?:[-+.][0-9A-Za-z]+)*$/i.test(literal) ||
+         // letters and digits mixed, starting in lowercase: img2Bg, bg01night
+         /^[a-z][A-Za-z]*\d[A-Za-z\d]*$/.test(literal) && /\d[A-Za-z]|[a-z]\d.*[A-Z]/.test(literal))) return 'TECHNICAL_TOKEN';
     if (targetLang && looksLikeTargetLanguage(literal, targetLang)) return 'ALREADY_TARGET_LANGUAGE';
     if (displayableTypes.has(textObj.type)) return null;
     if (/^(True|False|None|null|undefined)$/i.test(clean)) return 'LITERAL_CONSTANT';

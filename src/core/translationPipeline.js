@@ -136,9 +136,18 @@ class TranslationPipeline {
       sampleQA.push({ text: t.clean, qaStatus: qa.qaStatus });
     }
 
+    // Where the texts are: counts per file (Map001, Map002... together), no text.
+    const textsByFile = {};
+    for (const t of extractResult.texts) {
+      const place = String(t.file || 'outros').replace(/\\/g, '/').replace(/\d+(?=\.[a-z0-9]+$)/i, '*');
+      textsByFile[place] = (textsByFile[place] || 0) + 1;
+    }
+
     return {
       success: true,
       dryRun: true,
+      textsByFile,
+      stringTables: extractResult.diagnostics?.stringTables,
       engine: detection.engine,
       engineVersion: detection.engineVersion,
       architecture: detection.architecture,
@@ -179,6 +188,7 @@ class TranslationPipeline {
         }
         result.performanceInfo = info;
       }
+      if (providerStats.stringTables) result.stringTables = providerStats.stringTables;
     }
     return withOutcome(result);
   }
@@ -274,6 +284,14 @@ class TranslationPipeline {
       };
     }
 
+    // Audit 2026-12-19: a game with the same script in several languages is
+    // translated from one; the player must pick that language in the game.
+    const stringTables = extractResult.diagnostics?.stringTables;
+    if (stringTables?.chosen) {
+      if (stats) stats.stringTables = stringTables;
+      if (global.log) global.log('info', `[Pipeline] Tabelas de idioma do jogo: ${Object.entries(stringTables.languages)
+        .map(([code, count]) => `${code} (${count})`).join(', ')}. Traduzindo a partir de ${stringTables.chosen}.`);
+    }
     const sourceIssue = adapter.checkTranslationSource?.(targetDir, extractResult.texts);
     if (sourceIssue) return { success: false, ...sourceIssue, appliedCount: 0 };
 
@@ -400,13 +418,30 @@ class TranslationPipeline {
       return null;
     }
 
+    // Lines the user corrected win over every other source. With
+    // reuseReview (applying corrections) the other lines come from the last
+    // translation and no translation service is asked.
+    const LineReview = require('./lineReview');
+    let corrections = new Map(), previousLines = null;
+    try { corrections = LineReview.loadCorrections(gameIdentity, tl); }
+    catch (error) { global.log?.('warn', '[Pipeline] Correções do usuário não lidas: ' + error.message); }
+    if (options.reuseReview === true) {
+      previousLines = LineReview.previousLines(gameIdentity, tl);
+      if (!previousLines) return { success: false, status: 'NO_REVIEW', appliedCount: 0, totalStrings: texts.length,
+        error: 'There is no saved list of lines for this game and language. Translate the game first.' };
+      options = { ...options, allowNetworkFallback: false, allowProviderFallback: false };
+    }
+
     const cacheRejected = { count: 0, reasons: new Map() };
     // Consulta Cache Local e Translation Memory 2.0
     for (let i = 0; i < texts.length; i++) {
       const t = texts[i];
-      const glossaryMatch = glossary.get((t.clean || t.original || '').trim()) ||
+      const corrected = corrections.get(t.clean || t.original);
+      const earlier = previousLines?.get(t.id);
+      const userLine = corrected || (earlier?.source === (t.clean || t.original) ? earlier.translated : null);
+      const glossaryMatch = userLine ? null : glossary.get((t.clean || t.original || '').trim()) ||
         require('../translation/uiTerms').lookup(t.clean || t.original, tl);
-      let cached = glossaryMatch || t.appliedTranslation || null;
+      let cached = userLine || glossaryMatch || t.appliedTranslation || null;
       if (!cached && localGameCache) {
         let k1 = null;
         let k2 = null;
@@ -517,9 +552,10 @@ class TranslationPipeline {
         pendingTexts.splice(i--, 1);
       }
       if ((reused || templateFollowers.length) && global.log) {
-        global.log('info', `[Pipeline] Números trocados: ${reused} textos reaproveitam traduções conhecidas e ${templateFollowers.length} esperam a tradução de uma frase igual com outro número.`);
+        global.log('info', `[Pipeline] Números ou pontuação final trocados: ${reused} textos reaproveitam traduções conhecidas e ${templateFollowers.length} esperam a tradução de uma frase igual com outro número.`);
       }
     }
+    if (previousLines) { pendingTexts.length = 0; templateFollowers.length = 0; }
     if (global.log) global.log('info', '[Pipeline] Cache Hit: ' + cacheHits + ' textos. Traduzindo ' + pendingTexts.length + ' inéditos...');
     if (cacheRejected.count && global.log) {
       global.log('warn', `[Pipeline] ${cacheRejected.count} dos ${pendingTexts.length} textos a traduzir já tinham tradução salva, recusada pela checagem (${[...cacheRejected.reasons].map(([reason, n]) => reason + ' ' + n).join(', ')}); eles são traduzidos de novo.`);
@@ -701,7 +737,7 @@ class TranslationPipeline {
             accounting.registerTranslated(t.id, true);
             filledCount++;
           }
-          if (global.log) global.log('info', `[Pipeline] Números trocados: ${filledCount} de ${templateFollowers.length} textos preenchidos pela tradução de uma frase igual; o resto vai para a segunda passagem.`);
+          if (global.log) global.log('info', `[Pipeline] Números ou pontuação final trocados: ${filledCount} de ${templateFollowers.length} textos preenchidos pela tradução de uma frase igual; o resto vai para a segunda passagem.`);
         }
 
         // Se o lote inicial foi interrompido por Rate Limit, tenta fallback automático (ex: Papago)
@@ -875,8 +911,58 @@ class TranslationPipeline {
           qaErrorsCount++;
           structuralFailures.push({ id: t.id, file: t.file, issues: qaRes.qaErrors });
         }
-        else if (qaRes.qaStatus === 'warn') qaWarningsCount++;
+        else {
+          if (qaRes.qaStatus === 'warn') qaWarningsCount++;
+          // Audit 2026-12-20: what the adapter would refuse to write stays
+          // pending here; one such line used to fail the whole application.
+          const refused = adapter?.refusedTranslation?.(t, tr) || [];
+          if (refused.length) {
+            qaErrorsCount++;
+            structuralFailures.push({ id: t.id, file: t.file, issues: refused });
+          }
+        }
       }
+    }
+
+    // Audit 2026-12-14: speaker names in message name boxes ("\n<Name>"),
+    // translated once each and put into every line (nameBoxNames.js).
+    try {
+      const NameBox = require('../translation/nameBoxNames');
+      const names = NameBox.collect(texts);
+      if (names.size) {
+        const nameMap = NameBox.known(names, texts, translations, [...glossary]);
+        const missing = [...names.keys()].filter(name => !nameMap.has(name));
+        const rows = [];
+        for (const name of missing) {
+          const remembered = translationMemory.lookup(name, { engine: detection.engine, gameId: gameIdentity, langSource: sl, langTarget: tl });
+          if (NameBox.acceptable(name, remembered) && TranslationQuality.inspect(name, remembered, tl).valid) nameMap.set(name, remembered.trim());
+          else rows.push({ id: 'namebox:' + rows.length, clean: name, original: name, category: 'namebox.name' });
+        }
+        if (rows.length && !previousLines) {
+          let got = new Map();
+          if (options.provider === 'mock' || options.mockTranslations === true) {
+            for (const row of rows) got.set(row.id, '[PT] ' + row.clean);
+          } else {
+            if (sl === 'auto') require('./scriptDetector').assignSourceLanguages(rows);
+            const engineName = options.engine || options.provider || 'multi';
+            got = await require('../translation/translator').translateBatch(rows, sl, tl, engineName,
+              [...glossary].map(([term, translation]) => ({ term, translation })), null,
+              { ...options, allowProviderFallback: options.allowProviderFallback === true || engineName === 'multi' }) || new Map();
+          }
+          const learned = [];
+          for (const row of rows) {
+            const value = got.get?.(row.id);
+            if (!NameBox.acceptable(row.clean, value) || !TranslationQuality.inspect(row.clean, value, tl).valid) continue;
+            nameMap.set(row.clean, value.trim());
+            learned.push({ source: row.clean, translated: value.trim(), options: { engine: detection.engine, gameId: gameIdentity, langSource: sl, langTarget: tl } });
+          }
+          persistMemory(learned);
+        }
+        const boxes = NameBox.substitute(texts, translations, nameMap);
+        if (global.log) global.log('info', `[Pipeline] Caixa de nome: ${nameMap.size}/${names.size} nomes traduzidos, ${boxes} falas atualizadas.`);
+      }
+    } catch (error) {
+      if (global.log) global.log('warn', '[Pipeline] Caixa de nome: nomes mantidos no original (' + error.message + ').');
     }
 
     // Audit 2026-12-06: the count alone hid what failed. The reasons are
@@ -1028,9 +1114,10 @@ class TranslationPipeline {
     finishStage('translateAndValidate');
     if (adapter.transactional === true && typeof adapter.planApply === 'function') {
       try {
-        const filesToBackup = await adapter.planApply(targetDir, texts, translations);
+        const filesToBackup = await adapter.planApply(targetDir, texts, translations, options);
         if (!Array.isArray(filesToBackup)) throw new Error('Invalid adapter apply plan.');
-        options = { ...options, filesToBackup, sessionId: options.sessionId || crypto.randomUUID() };
+        // An empty plan keeps the direct apply, so the options stay as given.
+        if (filesToBackup.length) options = { ...options, filesToBackup, sessionId: options.sessionId || crypto.randomUUID() };
       } catch (error) {
         return { success: false, status: 'FAILED_APPLY_PLAN', appliedCount: 0, error: error.message };
       }
@@ -1155,13 +1242,28 @@ class TranslationPipeline {
       let verificationReport = null;
       try {
         const { verifyApplied } = require('./applyVerifier');
+        // Audit 2026-12-15: an adapter that adjusts a translation while
+        // writing it (Ren'Py: common strings, repaired variables) says what
+        // it wrote; the check compares with that, not the provider's text.
+        let expected = translations;
+        if (applyResult?.writtenTranslations instanceof Map && applyResult.writtenTranslations.size) {
+          expected = new Map(translations);
+          for (const [id, value] of applyResult.writtenTranslations) if (expected.has(id)) expected.set(id, value);
+        }
         verificationReport = await verifyApplied({
           adapter,
           targetDir,
           texts,
-          translations,
+          translations: expected,
           options,
         });
+        if (options.sessionId) {
+          // For a later `verify`; without it the files' hashes are still compared.
+          try {
+            const Receipt = require('./verificationReceipt');
+            Receipt.save(options.sessionId, Receipt.build(texts, expected), { sl, tl });
+          } catch (error) { global.log?.('warn', '[Pipeline] Recibo da conferência não gravado: ' + error.message); }
+        }
         if (global.log) {
           global.log(
             verificationReport.verified ? 'info' : 'warn',
@@ -1209,6 +1311,14 @@ class TranslationPipeline {
         global.log('info', `[Pipeline] Pendentes por motivo: ${Object.entries(pendingReasons.byReason)
           .map(([reason, count]) => `${count} ${reason}`).join('; ')}.`);
       }
+      // Audit 2026-12-21: the list the user reads and corrects in the app.
+      try {
+        const reasons = new Map(pendingReasons.items.map(item => [item.id, item.reason]));
+        if (previousLines) for (const id of reasons.keys()) if (previousLines.get(id)?.reason) reasons.set(id, previousLines.get(id).reason);
+        const waiting = new Set(reasons.keys());
+        LineReview.saveReview(gameIdentity, { texts, translations, reasons, sl, tl,
+          dismissed: new Set(texts.filter(text => !waiting.has(text.id)).map(text => text.id)) });
+      } catch (error) { global.log?.('warn', '[Pipeline] Lista de linhas para revisão não gravada: ' + error.message); }
       finishStage('verify');
       const resourceStats = new Map();
       for (const text of texts) {

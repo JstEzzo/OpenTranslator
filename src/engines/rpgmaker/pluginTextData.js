@@ -30,6 +30,8 @@ function annotated(root,index,plugin,i,rows,seen,gameKeys,verify){
   const declared=Annotations.load(root,plugin.name);
   for(const [name,value] of Object.entries(plugin.parameters||{})){
     Annotations.walkValue(value,declared?.params.get(name),name,[i,'parameters',name],declared?.structs||new Map(),(text,keys,field,type,siblings)=>{
+      const kind=Annotations.parameterKind({plugin:plugin.name,top:name,field,type,value:text,siblings,declared});
+      if(kind==='unset'||declared?.lookups.has(field))return;
       const split=typeof text==='string'?splitPieces(text,field,verify):null;
       if(split){
         const [sep,pieces]=split;
@@ -43,11 +45,7 @@ function annotated(root,index,plugin,i,rows,seen,gameKeys,verify){
         });
         return;
       }
-      if(!Annotations.isDisplayField({top:name,field,type,siblings})||Annotations.looksTechnical(text))return;
-      // A bare "name" or "label" in a plugin about fonts, pictures, sounds...
-      // names that resource (FontLoad "name" is a font family).
-      if(Annotations.words(field).length===1&&['name','label'].includes(Annotations.words(field)[0])&&
-         !Annotations.isDisplayName(plugin.name+'Name'))return;
+      if(kind!=='text')return;
       // The post-apply re-read looks for our own output: a translation equal to
       // a key used elsewhere ("Sim.") must still be found.
       if(!verify&&gameKeys&&gameKeys.has(text.trim()))return;
@@ -98,4 +96,4 @@ function inventory(root, commands) {
     eventCommandsWithoutActivePlugin: commands.filter(row => !active.has(row.plugin))
   };
 }
-module.exports={extract,prepare,commit,choiceHelpCommands,inventory,load,read,update};
+module.exports={splitPieces,extract,prepare,commit,choiceHelpCommands,inventory,load,read,update};

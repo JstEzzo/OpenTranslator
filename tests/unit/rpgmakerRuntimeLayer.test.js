@@ -99,6 +99,62 @@ async function translateAll(adapter, root) {
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 
+  await check('the name the player typed is neither translated nor recorded', () => {
+    const root = game();
+    try {
+      const folder = path.join(root, Runtime.FOLDER);
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'runtime.json'), JSON.stringify({ zed: 'você é', Guard: 'Guarda', 'アリス': 'Alice' }));
+      const drawn = [], timers = [];
+      class Window_Base { convertEscapeCharacters(text) { return text; } }
+      class Bitmap { drawText(text) { drawn.push(text); } }
+      const sandbox = { Window_Base, Bitmap, JSON, Object, Array, String, RegExp, require,
+        $dataActors: [null, { name: 'Hero', nickname: '' }, { name: 'Guard', nickname: '' }, { name: 'Alice', nickname: '' }],
+        $gameActors: { _data: [null, { _name: 'zed', _nickname: 'Zeddy' }, { _name: 'Guard', _nickname: '' }, { _name: 'アリス', _nickname: '' }] },
+        process: { mainModule: { filename: path.join(root, 'index.html') } },
+        setInterval: fn => timers.push(fn), window: { addEventListener() {} } };
+      vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../../resources/templates/OpenTranslatorRuntime.js'), 'utf8'), sandbox);
+      const bitmap = new Bitmap();
+      for (const text of ['zed', 'Zeddy', 'Guard', 'アリス', 'Old lamp']) bitmap.drawText(text);
+      assert.deepStrictEqual(drawn, ['zed', 'Zeddy', 'Guarda', 'Alice', 'Old lamp']);
+      timers.forEach(fn => fn());
+      assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(folder, 'captured.json'), 'utf8')), ['Old lamp']);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  await check('translating again after playing does not send our own translation to be translated', async () => {
+    const root = game(), service = require('../../src/core/gameService');
+    try {
+      const adapter = new Adapter(), file = path.join(root, Runtime.FOLDER, 'captured.json');
+      await translateAll(adapter, root);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      // Drawn while playing: the whole line, a target-language line of unknown origin, and new text.
+      fs.writeFileSync(file, JSON.stringify(['Olá', 'Você não pode fazer isso agora.', 'Quest board']));
+      const undone = await service.restorePreviousTranslations(root, adapter, { tl: 'pt-BR' });
+      assert.strictEqual(undone.ok, true);
+      assert.strictEqual(undone.restored.length, 1);
+      assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), ['Quest board']);
+      const { texts } = await adapter.extract(root, { tl: 'pt-BR' });
+      assert.deepStrictEqual(texts.filter(t => t.nativeKind === 'runtime').map(t => t.original), ['Quest board']);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  await check('an undo alone takes the recorded text along; a list left without the plugin is dropped', async () => {
+    const root = game(), service = require('../../src/core/gameService');
+    try {
+      const adapter = new Adapter(), folder = path.join(root, Runtime.FOLDER);
+      await translateAll(adapter, root);
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'captured.json'), '["Olá"]');
+      await service.restorePreviousTranslations(root, adapter);
+      assert.ok(!fs.existsSync(folder), 'undo');
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'captured.json'), '["Olá"]');
+      await service.restorePreviousTranslations(root, adapter, { tl: 'pt-BR' });
+      assert.ok(!fs.existsSync(folder), 'left over');
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
   await check('after the plugin is gone, cleanup removes the captured text and table', () => {
     const root = game();
     try {

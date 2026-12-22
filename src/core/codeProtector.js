@@ -37,6 +37,11 @@ class CodeProtector {
         { type: "PYTHON_FORMAT", regex: /%\([a-zA-Z0-9_]+\)[a-zA-Z]/g }
       ],
       rpgmaker: [
+        // Audit 2026-12-14: "\n<Name>" opens a name box (YEP_MessageCore and
+        // plugins like it). Kept whole: the name is translated once, apart
+        // from the line (src/translation/nameBoxNames.js); left as text inside
+        // "<...>", the services read it as an HTML tag and kept it.
+        { type: "RPGM_NAMEBOX", regex: /\\n[lcr]?<[^<>\r\n]{1,40}>/g },
         // Audit 2026-12-13: plugin codes may put a number before the argument
         // (\F1[picture], \F2[picture] for standing pictures). Only "\F" was
         // protected and "1[picture_name]" reached the services as text; a line
@@ -50,8 +55,11 @@ class CodeProtector {
         { type: "RPGM_SYMBOL", regex: /\\[{}!|^<>$]/g }
       ],
       unity: [
-        { type: "RICH_TAG", regex: /<\/?[a-zA-Z0-9_#=,.:;% -]+>/g },
-        { type: "UNITY_FMT", regex: /\{\d+(?::[^}]+)?\}/g },
+        // Audit 2026-12-19: tags with quotes (<link="id">) and named variables
+        // ({Name}, {count:plural:one|many}) of Unity Localization went to the
+        // services unprotected; a translated name breaks the line in the game.
+        { type: "RICH_TAG", regex: /<\/?(?:[a-zA-Z][^<>\n]*|[a-zA-Z0-9_#=,.:;%-][a-zA-Z0-9_#=,.:;% -]*)>/g },
+        { type: "UNITY_FMT", regex: /\{(?:[^{}\n]|\{[^{}\n]*\})+\}/g },
         { type: "TMP_SPRITE", regex: /<sprite(?:=[^>]+)?>/gi }
       ],
       wolf: [
@@ -77,13 +85,21 @@ class CodeProtector {
     return [...specific, ...genericPatterns];
   }
 
-  protect(text, engine) {
+  // `terms`: names that stay exactly as they are (marked so by the game).
+  protect(text, engine, terms) {
     if (!text || typeof text !== "string") return { protectedText: text, tokens: [] };
 
     let protectedText = text;
     const tokens = [];
     let counter = 0;
     const patterns = this.getPatterns(engine);
+
+    for (const term of [...(terms || [])].sort((a, b) => b.length - a.length)) {
+      if (!protectedText.includes(term)) continue;
+      const token = this.tokenPrefix + "VAR_" + counter + this.tokenSuffix;
+      tokens.push({ id: counter++, token, type: "VAR", raw: term });
+      protectedText = protectedText.split(term).join(token);
+    }
 
     for (const pat of patterns) {
       protectedText = protectedText.replace(pat.regex, (match) => {

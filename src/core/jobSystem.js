@@ -67,6 +67,8 @@ class JobSystem {
         allowNetworkFallback: options.allowNetworkFallback !== false,
         allowPartial: options.allowPartial === true,
         ...(options.translateImages === true ? { translateImages: true } : {}),
+        ...(options.reuseReview === true ? { reuseReview: true } : {}),
+        ...(options.keepPreviousTranslation === true ? { keepPreviousTranslation: true } : {}),
         ...(typeof options.wrapDialogue === 'boolean' ? { wrapDialogue: options.wrapDialogue } : {})
       },
       applyStarted: false,

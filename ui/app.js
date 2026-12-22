@@ -1210,6 +1210,10 @@
               <button id="btnSelfTest" class="btn sm pri">Run self-test 🛡️</button>
             </div>
             <div class="ci">
+              <label>New version</label>
+              <button id="btnCheckUpdate" class="btn sm">Check for a new version</button>
+            </div>
+            <div class="ci">
               <label>System diagnostic bundle</label>
               <button id="btnExportDiag" class="btn sm">Export diagnostics 📋</button>
             </div>
@@ -1863,6 +1867,140 @@
     return (pt ? " Motivos dos pendentes: " : " Why texts are pending: ") + shown.join(", ") + ".";
   }
 
+  // Audit 2026-12-21: tells about a new version. It only opens the download
+  // page; nothing is downloaded or installed here.
+  async function checkForUpdate(asked) {
+    try {
+      const res = await rpc("checkUpdate", { force: asked });
+      if (!res.available) { if (asked) showToast("You have the newest version.", "success"); return; }
+      if (!/^https:\/\/github\.com\/JstEzzo\/OpenTranslator\/releases\//.test(res.latest.url)) return;
+      const pt = finishLanguage() === "pt";
+      $("updateNotice")?.remove();
+      const notice = document.createElement("div");
+      notice.id = "updateNotice";
+      notice.className = "update-notice";
+      notice.setAttribute("role", "status");
+      const text = document.createElement("span");
+      text.textContent = pt ? `Versão nova do OpenTranslator: ${res.latest.version} (a sua é ${res.current}).`
+        : `New OpenTranslator version: ${res.latest.version} (yours is ${res.current}).`;
+      const link = document.createElement("a");
+      link.className = "btn sm pri";
+      link.href = res.latest.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Open the download page";
+      const later = document.createElement("button");
+      later.className = "btn sm";
+      later.textContent = "Later";
+      later.addEventListener("click", () => notice.remove());
+      notice.append(text, link, later);
+      document.body.append(notice);
+    } catch (_) {
+      if (asked) showToast("Could not check for a new version. Check the internet connection.", "warn");
+    }
+  }
+
+  // Audit 2026-12-21: lines of the last translation, with the reason a line
+  // stayed pending. A correction is checked by the server before it is saved;
+  // "Apply" writes the game again with a backup and without any online service.
+  function openLineReview(gameKey, { apply }) {
+    const make = (tag, props = {}, ...children) => {
+      const node = Object.assign(document.createElement(tag), props);
+      node.append(...children);
+      return node;
+    };
+    const SIZE = 50;
+    let offset = 0, target = "", request = 0;
+    const dialog = make("dialog", { className: "line-review" });
+    const title = make("h2", { textContent: "Review and correct lines", id: "lineReviewTitle" });
+    dialog.setAttribute("aria-labelledby", title.id);
+    const status = make("p", { className: "section-description" });
+    status.setAttribute("role", "status");
+    const filter = make("select", {}, new Option("Pending lines", "pending"), new Option("All lines", "all"), new Option("My corrections", "corrected"));
+    filter.setAttribute("aria-label", "Lines to show");
+    const search = make("input", { type: "search", placeholder: "Search in the original or the translation" });
+    search.setAttribute("aria-label", "Search in the original or the translation");
+    const rows = make("div", { className: "line-review-rows" });
+    const previous = make("button", { className: "btn sm", textContent: "Previous" });
+    const next = make("button", { className: "btn sm", textContent: "Next" });
+    const applyButton = make("button", { className: "btn pri", textContent: "Apply corrections to the game", disabled: true });
+    const close = make("button", { className: "btn", textContent: "Close" });
+    dialog.append(title, status, make("div", { className: "line-review-bar" }, filter, search), rows,
+      make("div", { className: "line-review-bar" }, previous, next, applyButton, close));
+
+    function lineRow(row) {
+      const source = make("p", { className: "line-review-source", textContent: row.source });
+      source.setAttribute("data-no-i18n", "");
+      const text = make("textarea", { value: row.correction || row.translated || "", rows: 2, maxLength: 10000 });
+      text.setAttribute("aria-label", "Translation");
+      const note = make("p", { className: "line-review-note" });
+      note.setAttribute("role", "status");
+      const pt = finishLanguage() === "pt";
+      if (row.waiting) note.textContent = "Correction saved. Apply it to write it to the game.";
+      else if (row.reason) note.textContent = (pt ? "Pendente: " : "Pending: ") + pendingReasonLabel(row.reason, pt);
+      const save = make("button", { className: "btn sm", textContent: "Save correction" });
+      save.addEventListener("click", async () => {
+        save.disabled = true;
+        try {
+          const res = await rpc("lineReview", { gameKey, action: "correct", id: row.id, source: row.source, translated: text.value });
+          note.textContent = res.lines > 1
+            ? (pt ? `Correção salva para ${res.lines} linhas iguais. Aplique para gravar no jogo.` : `Correction saved for ${res.lines} equal lines. Apply it to write it to the game.`)
+            : "Correction saved. Apply it to write it to the game.";
+          applyButton.disabled = false;
+        } catch (error) {
+          // rpc() throws on a refusal; the line itself knows its game codes.
+          const codes = [...new Set(row.codes || [])];
+          note.textContent = codes.length && /GAME_CODE|PROTECTED_TOKEN/.test(error.message)
+            ? (pt ? "Mantenha estes códigos do jogo no texto: " : "Keep these game codes in the text: ") + codes.join("  ")
+            : /SAME_AS_SOURCE/.test(error.message) ? "The text is the same as the original."
+            : error.message;
+        } finally { save.disabled = false; }
+      });
+      const place = make("p", { className: "line-review-place", textContent: row.file });
+      place.setAttribute("data-no-i18n", "");
+      return make("article", { className: "line-review-row" }, place, source, text, make("div", { className: "line-review-bar" }, save, note));
+    }
+    async function load() {
+      const mine = ++request;
+      status.textContent = "Loading lines…";
+      try {
+        const res = await rpc("lineReview", { gameKey, action: "list", filter: filter.value, query: search.value, offset, limit: SIZE });
+        if (mine !== request || !dialog.isConnected) return;
+        if (!res?.ok) throw new Error(res?.error || "Could not read the lines.");
+        rows.replaceChildren(...res.rows.map(lineRow));
+        rows.scrollTop = 0;
+        target = res.tl || "";
+        const pt = finishLanguage() === "pt";
+        status.textContent = !res.available ? "Translate this game once to create the list of lines."
+          : !res.total ? "No lines here."
+          : pt ? `${offset + 1} a ${offset + res.rows.length} de ${res.total} linhas · ${res.pending} pendentes · ${res.waiting} corrigidas esperando gravação`
+            : `${offset + 1} to ${offset + res.rows.length} of ${res.total} lines · ${res.pending} pending · ${res.waiting} corrected, waiting to be written`;
+        previous.disabled = offset === 0;
+        next.disabled = offset + res.rows.length >= res.total;
+        applyButton.disabled = !res.waiting;
+      } catch (error) { if (mine === request) status.textContent = error.message; }
+    }
+    let typing = null;
+    search.addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => { offset = 0; load(); }, 300); });
+    filter.addEventListener("change", () => { offset = 0; load(); });
+    previous.addEventListener("click", () => { offset = Math.max(0, offset - SIZE); load(); });
+    next.addEventListener("click", () => { offset += SIZE; load(); });
+    close.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => { clearTimeout(typing); dialog.remove(); });
+    applyButton.addEventListener("click", async () => {
+      if (!confirm("Close the game first. The corrected lines will be written with a backup. Continue?")) return;
+      applyButton.disabled = true;
+      try {
+        await apply(target);
+        dialog.close();
+        showToast("Writing the corrections to the game…", "info");
+      } catch (error) { status.textContent = error.message; applyButton.disabled = false; }
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+    load();
+  }
+
   // Tells the end of jobs this window did not start or is not showing.
   async function watchJobs() {
     const active = new Set();
@@ -1972,6 +2110,7 @@
       <button id="mTestRenpyCompat" class="btn sm" style="background:#e84393;color:#fff" title="Test sample extraction and validation for Ren'Py">Test Ren'Py compatibility 🎭</button>
       <button id="mDiagGame" class="btn sm" title="Engine, confidence, and capability diagnostics">Diagnostics 🔍</button>
       <button id="mLegacyRollback" class="btn sm">Legacy recovery</button>
+      <button id="mLineReview" class="btn sm" title="Read the original and the translation of each line, see why a line stayed pending, and correct it">Review and correct lines ✏️</button>
       <button id="mUntranslatedGame" class="btn sm" style="background:#0984e3;color:#fff" title="Find untranslated texts and pending work by script/language">Untranslated texts 🔎</button>
       <button id="mVisualQAGame" class="btn sm" style="background:#6c5ce7;color:#fff" title="Run the available automated visual QA checks">Visual QA 👁️</button>
       <button id="mRuntimeTextsGame" class="btn sm" style="background:#e17055;color:#fff" title="Manage captured runtime texts and promote them to translation memory">Runtime texts ⚡</button>
@@ -2115,7 +2254,11 @@
       if (!cheatBtn || !cheatBtn.isConnected) return;
       cheatBtn.hidden = !(res && res.ok && res.engine);
       cheatBtn.dataset.installed = res && res.installed ? "1" : "";
-      cheatBtn.textContent = tr(res && res.installed ? "Remove cheats (F8)" : "Install cheats (F8)");
+      const unity = res && res.engine === "unity";
+      cheatBtn.dataset.unity = unity ? "1" : "";
+      cheatBtn.textContent = unity ? tr(res.installed ? "Remove walking speed (Ctrl)" : "Install walking speed (Ctrl)")
+        : tr(res && res.installed ? "Remove cheats (F8)" : "Install cheats (F8)");
+      if (unity) cheatBtn.title = tr("Hold Ctrl in the game to walk faster; Ctrl and + or - change the speed.");
     };
     rpc("cheatPanel", { gameKey: key, action: "status" }).then(showCheats).catch(() => {});
     cheatBtn?.addEventListener("click", async () => {
@@ -2126,7 +2269,7 @@
         if (res && res.status === "GAME_RUNNING") { alert(tr("Close the game before changing the cheats.")); return; }
         if (!res || !res.ok) throw new Error((res && res.error) || "Error");
         showCheats(await rpc("cheatPanel", { gameKey: key, action: "status" }));
-        log("success", action === "install" ? tr("Cheats installed: F8 opens the panel in the game.") : tr("Cheats removed from the game."));
+        log("success", action === "install" ? tr(cheatBtn.dataset.unity ? "Hold Ctrl in the game to walk faster; Ctrl and + or - change the speed." : "Cheats installed: F8 opens the panel in the game.") : tr("Cheats removed from the game."));
       } catch (e) {
         alert(e.message);
       } finally {
@@ -2228,6 +2371,13 @@
         btn.textContent = origText;
       }
     });
+
+    $("mLineReview")?.addEventListener("click", () => openLineReview(key, {
+      apply: async tl => {
+        const res = await rpc("startTranslationJob", { gameKey: key, options: { ...jobOptions(), tl, reuseReview: true, allowPartial: true, translateImages: false } });
+        if (!res?.ok || !res.jobId) throw new Error(res?.error || "The corrections were not applied.");
+        followJob(res.jobId).catch(error => showToast("Tracking interrupted: " + error.message, "warn"));
+      } }));
 
     $("mUntranslatedGame")?.addEventListener("click", async () => {
       const btn = $("mUntranslatedGame");
@@ -3796,6 +3946,11 @@
       }
     }
   });
+  $("btnCheckUpdate")?.addEventListener("click", async () => {
+    const btn = $("btnCheckUpdate");
+    btn.disabled = true;
+    try { await checkForUpdate(true); } finally { btn.disabled = false; }
+  });
   $("btnSelfTest")?.addEventListener("click", async () => {
     const btn = $("btnSelfTest");
     btn.disabled = true;
@@ -3927,6 +4082,7 @@
   renderSaves();
   log("info", "OpenTranslator ready");
   watchJobs();
+  checkForUpdate(false);
 
   let lastLogId = 0;
   // The log panel keeps only the newest lines; a long translation produces

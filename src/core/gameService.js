@@ -127,8 +127,28 @@ class GameService {
     if (this.activeTranslationJobs.has(target) || this.restoringGames.has(target)) {
       return { ok: false, error: 'A translation or recovery operation is already running for this game.' };
     }
+    if (options.reuseReview === true) {
+      // Before anything is undone: without the list there is nothing to write back.
+      const review = await this.lineReview(target, { action: 'list', limit: 1 });
+      const same = (a, b) => String(a || '').replace(/_/g, '-').toLowerCase() === String(b || '').replace(/_/g, '-').toLowerCase();
+      if (!review.available || !same(review.tl, options.tl || options.targetLang || 'pt')) {
+        return { ok: false, error: 'There is no saved list of lines for this game and language. Translate the game first.' };
+      }
+    }
     const job = jobSystem.createJob(target, options);
     return this.runTranslationJob(job, target, options);
+  }
+
+  // The list of lines of the last translation, and a correction to one line.
+  async lineReview(gamePath, params = {}) {
+    if (!gamePath || !fs.existsSync(gamePath)) return { ok: false, error: 'Game directory is unavailable.' };
+    const LineReview = require('./lineReview');
+    const detection = await EngineDetector.detect(gamePath);
+    const gameId = LineReview.gameIdentity(detection.detectedSubdir ||
+      (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath)));
+    if (params.action === 'correct') return LineReview.correct(gameId, params);
+    if (params.action === 'list') return LineReview.list(gameId, params);
+    return { ok: false, error: 'Unknown review action.' };
   }
 
   canResume(job) {
@@ -161,6 +181,22 @@ class GameService {
         const detection = await EngineDetector.detect(gamePath);
         release = mutationLock.acquire(detection.detectedSubdir || gamePath);
         recoverBeforeWriting(detection.detectedSubdir || gamePath);
+        // Audit 2026-12-15: translating a game that was already translated
+        // used the translation as its source (and needed a manual rollback
+        // first). Every earlier translation session is undone, newest first,
+        // so a new translation always starts from the original files.
+        let previous = null;
+        if (options.keepPreviousTranslation !== true) {
+          previous = await this.restorePreviousTranslations(detection.detectedSubdir || gamePath, defaultRegistry.resolveAdapter(detection),
+            { tl: options.tl || options.targetLang || 'pt' });
+          if (!previous.ok) {
+            const res = { success: false, status: 'PREVIOUS_TRANSLATION_NOT_RESTORED', appliedCount: 0, totalStrings: 0, error: previous.error };
+            jobSystem.saveCheckpoint(job.id, { result: res, finishedAt: new Date().toISOString() });
+            jobSystem.updateProgress(job.id, 'failed', 0, 0, { resultStatus: res.status, appliedCount: 0, error: res.error });
+            return;
+          }
+          if (previous.restored.length) globalThis.log?.('info', `[Pipeline] Tradução anterior desfeita antes de traduzir: ${previous.restored.length} sessão(ões) (${previous.restored.join(', ')}).`);
+        }
         jobSystem.updateProgress(job.id, "extracting", 0, 0, { engine: detection.engine });
 
         const res = await this.pipeline.run(gamePath, {
@@ -189,6 +225,7 @@ class GameService {
           }
           jobSystem.updateProgress(job.id, 'translating', 0, 0, { imageTranslation: res.imageTranslation, imagePhase: res.imagePhase || 'BLOCKED' });
         }
+        if (previous && previous.restored.length) res.restoredPreviousTranslations = previous.restored;
         const certificate = res.certificate;
         jobSystem.saveCheckpoint(job.id, { result: res, finishedAt: new Date().toISOString() });
         const extractedTextsApplied = res.status === 'INCOMPLETE' &&
@@ -305,6 +342,21 @@ class GameService {
     const targetDir = detection.detectedSubdir
       || (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath));
     const adapter = defaultRegistry.resolveAdapter(detection);
+
+    // Audit 2026-12-19: everything back to the original with the folder alone:
+    // every translation session, newest first, and the translated pictures.
+    if (options.all === true) {
+      const previous = await this.restorePreviousTranslations(targetDir, adapter);
+      const images = previous.ok ? require('./imageTranslationService').restoreApplied(targetDir) : { restored: 0, failed: [] };
+      const facts = { sessions: previous.restored, images };
+      if (!previous.ok || images.failed.length) {
+        return { ...facts, ok: false, status: 'ROLLBACK_FAILED', restored: false, clean: false,
+          error: previous.ok ? `${images.failed.length} translated picture(s) could not be restored: ${images.failed[0].error}` : previous.error };
+      }
+      if (previous.restored.length || images.restored) return { ...facts, ok: true, status: 'ROLLED_BACK', restored: true, clean: true };
+      // No session: the engine's own undo (Ren'Py only adds files).
+      return { ...facts, ...await this.restoreGame(gamePath, {}) };
+    }
 
     if (options.backupStore !== undefined) {
       const manager = this.getBackupStores(adapter).get(options.backupStore);
@@ -430,6 +482,33 @@ class GameService {
     const engineBackup = adapter?.backupManager;
     return engineBackup instanceof BackupManager && engineBackup.backupDirName !== this.backupManager.backupDirName
       ? 'engine' : 'default';
+  }
+
+  // Undoes every translation session of the game, newest first, in every
+  // backup store. A session's backup holds the files as they were before
+  // that translation, so the oldest one brings the original back.
+  async restorePreviousTranslations(targetDir, adapter, { tl = '' } = {}) {
+    const sessions = [];
+    for (const [store, manager] of this.getBackupStores(adapter)) {
+      for (const session of manager.listSessions(targetDir)) sessions.push({ store, manager, session });
+    }
+    sessions.sort((a, b) => b.session.createdAt.localeCompare(a.session.createdAt));
+    if (adapter && typeof adapter.beforeRestore === 'function') {
+      try { await adapter.beforeRestore(targetDir, { tl, sessions: sessions.length }); } catch (error) { global.log?.('warn', 'beforeRestore: ' + error.message); }
+    }
+    const restored = [];
+    for (const { store, manager, session } of sessions) {
+      const result = manager.restoreSessionBackup(targetDir, { sessionId: session.sessionId });
+      if (result.success !== true) {
+        return { ok: false, restored, error: `The earlier translation ${session.sessionId} (${store}) could not be undone: ` +
+          (result.error || 'restore failed') + '. Nothing was translated.' };
+      }
+      if (adapter && typeof adapter.afterRestore === 'function') {
+        try { await adapter.afterRestore(targetDir, { tl }); } catch (error) { global.log?.('warn', 'afterRestore: ' + error.message); }
+      }
+      restored.push(session.sessionId);
+    }
+    return { ok: true, restored };
   }
 
   getBackupStores(adapter) {

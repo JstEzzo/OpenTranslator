@@ -203,6 +203,8 @@ const ADOTADOS = [
   ['src/engines/gamemaker/gameMakerAdapter.js', 'GameMakerAdapter'],
   ['src/engines/gdevelop/gdevelopAdapter.js', 'GdevelopAdapter'],
   ['src/engines/unreal/unrealAdapter.js', 'UnrealAdapter'],
+  // Declares its plan and hashes itself; proven in rpgMakerTransaction.test.js.
+  ['src/engines/rpgmaker/rpgMakerAdapter.js', 'RpgMakerAdapter', { ownContract: true }],
 ];
 
 const declaram = transacionais.map((a) => a.rel).sort();
@@ -219,7 +221,7 @@ if (JSON.stringify(declaram) === JSON.stringify(esperando)) {
 // que o apply realmente produz o contrato.
 let adotadosOk = 0;
 const falhasAdocao = [];
-for (const [rel, nomeClasse] of ADOTADOS) {
+for (const [rel, nomeClasse, extra = {}] of ADOTADOS) {
   try {
     let Mod;
     try {
@@ -233,9 +235,10 @@ for (const [rel, nomeClasse] of ADOTADOS) {
       continue;
     }
     const src = fs.readFileSync(path.join(RAIZ, rel), 'utf8');
-    const temFinish = /ac\.finish\(/.test(src);
-    const temWrote = /ac\.wrote\(/.test(src);
-    const temStart = /startApplyContract\(gameDir/.test(src);
+    const proprio = extra.ownContract === true && typeof inst.planApply === 'function' && /fileHashes:/.test(src);
+    const temFinish = proprio || /ac\.finish\(/.test(src);
+    const temWrote = proprio || /ac\.wrote\(/.test(src);
+    const temStart = proprio || /startApplyContract\(gameDir/.test(src);
     if (!temFinish || !temWrote || !temStart) {
       falhasAdocao.push(`${nomeClasse}: finish=${temFinish} wrote=${temWrote} start=${temStart}`);
       continue;

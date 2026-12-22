@@ -19,7 +19,7 @@ check('numbers inside game codes stay as they are', () => {
   assert.ok(N.learn(m, '\\C[2]Day 3\\C[0] begins.', '\\C[2]Dia 3\\C[0] começa.'));
   assert.strictEqual(N.fill(m, '\\C[2]Day 14\\C[0] begins.'), '\\C[2]Dia 14\\C[0] começa.');
   assert.strictEqual(N.fill(m, '\\C[5]Day 14\\C[0] begins.'), null, 'another code is another template');
-  assert.strictEqual(N.templateOf('⟦T0⟧ HP'), null, 'a protected token is not a number');
+  assert.deepStrictEqual(N.templateOf('⟦T0⟧ HP').numbers, [], 'a protected token is not a number');
 });
 check('singular, repeated, missing or conflicting numbers make no template', () => {
   const m = new Map();
@@ -32,5 +32,26 @@ check('singular, repeated, missing or conflicting numbers make no template', () 
   N.learn(c, 'Gold: 20', 'Ouro: 20');
   N.learn(c, 'Gold: 30', 'Dinheiro: 30');
   assert.strictEqual(N.fill(c, 'Gold: 40'), null, 'two different translations: neither is trusted');
+});
+check('lines that differ only in their closing punctuation share one translation', () => {
+  const m = new Map();
+  assert.ok(N.learn(m, 'Wait for me.', 'Espere por mim.'));
+  assert.strictEqual(N.fill(m, 'Wait for me!'), 'Espere por mim!');
+  assert.strictEqual(N.fill(m, 'Wait for me...'), 'Espere por mim...');
+  assert.strictEqual(N.fill(m, 'Wait for me'), 'Espere por mim');
+  assert.strictEqual(N.fill(m, 'You got 12 coins!'), null, 'another text is another template');
+  const n = new Map();
+  N.learn(n, 'You got 5 coins.', 'Você ganhou 5 moedas.');
+  assert.strictEqual(N.fill(n, 'You got 12 coins!'), 'Você ganhou 12 moedas!', 'number and ending together');
+});
+check('a question is never filled from a statement, nor a statement turned into a question', () => {
+  const m = new Map();
+  N.learn(m, 'Wait for me.', 'Espere por mim.');
+  assert.strictEqual(N.fill(m, 'Wait for me?'), null);
+  assert.ok(!N.learn(new Map(), 'Right.', 'Certo?'));
+  const q = new Map();
+  assert.ok(N.learn(q, 'Really?', 'Sério?'));
+  assert.strictEqual(N.fill(q, 'Really?!'), 'Sério?!', 'a question keeps its question mark and takes the extra ending');
+  assert.strictEqual(N.fill(q, 'Really.'), null, 'a statement is not filled from a question');
 });
 console.log(`pass=${pass} fail=0`);

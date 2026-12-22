@@ -115,7 +115,7 @@ function cli(args) {
   await check('CLI translate: engine without adapter gives outcome UNSUPPORTED_ENGINE, exit 5, nothing written', async () => {
     const dir = tyranoGame('tyrano-cli');
     const before = snapshot(dir);
-    const res = cli(['translate', '--game', dir, '--provider', 'google']);
+    const res = cli(['translate', '--game', dir, '--provider', 'google', '--json']);
     assert.equal(res.code, 5, res.stdout + res.stderr);
     assert.equal(res.json.outcome, 'UNSUPPORTED_ENGINE');
     assert.equal(res.json.adapterResolution.adapterId, 'generic');
@@ -123,16 +123,36 @@ function cli(args) {
   });
 
   await check('CLI translate: zero texts gives outcome ZERO_TEXTS and exit 5, not 0', async () => {
-    const res = cli(['translate', '--game', zeroGame('zero-cli'), '--provider', 'google']);
+    const res = cli(['translate', '--game', zeroGame('zero-cli'), '--provider', 'google', '--json']);
     assert.equal(res.json.outcome, 'ZERO_TEXTS', res.stdout);
     assert.equal(res.code, 5);
   });
 
+  // Audit 2026-12-15: without --json the run is read by a person: a summary
+  // in Portuguese, no JSON on either stream; the exit code is the same.
+  await check('CLI translate without --json: a readable summary, same exit code', async () => {
+    const res = cli(['translate', '--game', zeroGame('zero-human'), '--provider', 'google']);
+    assert.equal(res.code, 5);
+    assert.equal(res.json, null, 'no JSON on stdout');
+    assert.match(res.stdout, /^Resultado: /m, res.stdout);
+    assert.ok(!/^\{/m.test(res.stderr), 'no JSON lines on stderr: ' + res.stderr.slice(0, 300));
+  });
+
+  // Audit 2026-12-15: several --game run one after another, each with its
+  // own summary, and the worst result sets the exit code.
+  await check('CLI translate with two --game: one summary per game, in order', async () => {
+    const res = cli(['translate', '--game', zeroGame('zero-multi-a'), '--game', zeroGame('zero-multi-b'), '--provider', 'google']);
+    assert.equal(res.code, 5);
+    assert.match(res.stdout, /===== Jogo 1 de 2: zero-multi-a[\s\S]*Resultado: [\s\S]*===== Jogo 2 de 2: zero-multi-b[\s\S]*Resultado: /, res.stdout);
+    const json = cli(['translate', '--game', zeroGame('zero-multi-c'), '--game', zeroGame('zero-multi-d'), '--provider', 'google', '--json']);
+    assert.ok(Array.isArray(json.json) && json.json.length === 2, json.stdout.slice(0, 300));
+  });
+
   await check('CLI dry-run: zero texts and the generic fallback are visible in the JSON', async () => {
-    const zero = cli(['dry-run', '--game', zeroGame('zero-dry-cli')]);
+    const zero = cli(['dry-run', '--json', '--game', zeroGame('zero-dry-cli')]);
     assert.equal(zero.json.outcome, 'ZERO_TEXTS');
     assert.equal(zero.code, 5);
-    const tyrano = cli(['dry-run', '--game', tyranoGame('tyrano-dry-cli')]);
+    const tyrano = cli(['dry-run', '--json', '--game', tyranoGame('tyrano-dry-cli')]);
     assert.equal(tyrano.json.adapterResolution.genericFallback, true, tyrano.stdout);
   });
 

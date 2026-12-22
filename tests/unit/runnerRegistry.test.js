@@ -66,6 +66,21 @@ check('an exit-code suite passes only with exit 0 and no failure marker', () => 
   assert.equal(bad.fail, 1, 'a [FAIL] line must fail the suite even with exit 0');
 });
 
+const ok = { pass: 1, fail: 0, output: '' }, bad = { pass: 0, fail: 1, output: 'x' };
+let running = 0, most = 0;
+const tries = {};
+runner.runParallel(['a', 'flaky', 'broken', 'b'].map(name => ({ name })), { workers: 2, say: () => {}, run: async suite => {
+  most = Math.max(most, ++running);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  running--;
+  tries[suite.name] = (tries[suite.name] || 0) + 1;
+  return suite.name === 'broken' || (suite.name === 'flaky' && tries.flaky === 1) ? bad : ok;
+} }).then(results => check('several suites run at once; a failure is decided by a second run alone', () => {
+  assert.equal(most, 2);
+  assert.deepEqual(results.map(r => r.suite.name + r.fail), ['a0', 'flaky0', 'broken1', 'b0']);
+  assert.deepEqual(tries, { a: 1, flaky: 2, broken: 2, b: 1 });
+})).finally(() => {
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`pass=${passes} fail=${failures}`);
 process.exitCode = failures ? 1 : 0;
+});

@@ -18,7 +18,9 @@ function cli(...args) {
 }
 
 function runCli(nodeFlags, args) {
-  const child = spawnSync(process.execPath, [...nodeFlags, path.join(root, 'src/cli/main.js'), ...args],
+  // Without --json translate prints a summary in Portuguese; these checks read the JSON.
+  const withJson = ['translate', 'verify', 'dry-run', 'rollback'].includes(args[0]) && !args.includes('--json') ? [...args, '--json'] : args;
+  const child = spawnSync(process.execPath, [...nodeFlags, path.join(root, 'src/cli/main.js'), ...withJson],
     { encoding: 'utf8', env: { ...process.env, OPENT_DATA_DIR: state }, timeout: 30000 });
   assert.ifError(child.error);
   return { code: child.status, json: JSON.parse(child.stdout) };
@@ -42,9 +44,15 @@ async function run() {
   assert.equal(compatibility.code, 0);
   assert(compatibility.json.testedFormats.some(entry => entry.engine === 'godot'));
   const report = path.join(temporary, 'dry.md');
-  const dry = cli('dry-run', '--game', game, '--source', 'en', '--output', report);
+  const dry = cli('dry-run', '--game', game, '--source', 'en');
   assert.equal(dry.code, 0);
   assert.equal(dry.json.totalStrings, 1);
+  assert.deepEqual(dry.json.textsByFile, { 'System.json': 1 });
+  // Without --json: the whole diagnosis in Portuguese, and no game text.
+  const shown = spawnSync(process.execPath, [path.join(root, 'src/cli/main.js'), 'dry-run', '--game', game, '--output', report],
+    { encoding: 'utf8', env: { ...process.env, OPENT_DATA_DIR: state }, timeout: 30000 });
+  for (const part of [/Motor: mz/, /Textos para traduzir: 1\./, /1 {2}System\.json/, /Nada foi alterado/, /translate --game/]) assert.match(shown.stdout, part);
+  assert(!shown.stdout.includes('A small game'));
   assert(fs.readFileSync(report, 'utf8').includes('OpenTranslator report'));
   assert.equal(fs.readFileSync(system, 'utf8'), original);
   // Offline translation was removed: every way of asking for it says so.
@@ -130,7 +138,9 @@ async function run() {
   assert.equal(resumed.json.glossaryHits, 1);
   assert.equal(JSON.parse(fs.readFileSync(system)).gameTitle, 'Um pequeno jogo');
   assert.equal(cli('report', '--job', job.id).code, 0);
-  assert.equal(cli('verify', '--game', game, '--job', job.id).code, 0);
+  const verified = cli('verify', '--game', game, '--job', job.id);
+  assert.equal(verified.code, 0);
+  assert.deepEqual([verified.json.content.present, verified.json.content.checked], [1, 1]);
   fs.appendFileSync(system, ' ');
   const changed = cli('verify', '--game', game, '--job', job.id);
   assert.equal(changed.code, 3);
