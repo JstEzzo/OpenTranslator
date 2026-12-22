@@ -1,5 +1,5 @@
-const StrategyPlanner = require("./strategyPlanner");
-const transactionJournal = require("./transactionJournal");
+const StrategyPlanner = require("./detection/strategyPlanner");
+const transactionJournal = require("./backup/transactionJournal");
 /**
  * OpenTranslator — GameService 2.0
  * Camada de serviço de alto nível unificada.
@@ -10,23 +10,23 @@ const transactionJournal = require("./transactionJournal");
 const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
-const EngineDetector = require("./engineDetector");
-const defaultRegistry = require("./engineRegistry");
+const EngineDetector = require("./detection/engineDetector");
+const defaultRegistry = require("./detection/engineRegistry");
 const TranslationPipeline = require("./translationPipeline");
-const jobSystem = require("./jobSystem");
-const ownedProcessManager = require("./ownedProcess");
-const BackupManager = require("./backupManager");
-const SelfTest = require("./selfTest");
-const DiagnosticBundle = require("./diagnosticBundle");
-const translationMemory = require("./translationMemory");
-const mutationLock = require('./gameMutationLock');
+const jobSystem = require("./jobs/jobSystem");
+const ownedProcessManager = require("./running/ownedProcess");
+const BackupManager = require("./backup/backupManager");
+const SelfTest = require("./jobs/selfTest");
+const DiagnosticBundle = require("./jobs/diagnosticBundle");
+const translationMemory = require("./quality/translationMemory");
+const mutationLock = require('./backup/gameMutationLock');
 
 // Audit 2026-12-06 (A-30): with the game lock held, an unfinished transaction
 // of this game belongs to a process that is gone (a crash, a closed console).
 // It is undone before any new write; a translation does not start on top of a
 // write that could not be undone.
 function recoverBeforeWriting(lockedDir) {
-  const results = require('./applyTransaction').recoverInterrupted({ gameDir: lockedDir });
+  const results = require('./backup/applyTransaction').recoverInterrupted({ gameDir: lockedDir });
   for (const outcome of results) {
     globalThis.log?.(outcome.status === 'RECOVERED' ? 'warn' : 'error',
       `[Recuperação] Transação interrompida ${outcome.txId} em ${outcome.gamePath}: ${outcome.status}`
@@ -121,7 +121,7 @@ class GameService {
    * Inicia um job de tradução completo assíncrono com checkpoints em disco.
    */
   async startTranslationJob(gamePath, options = {}) {
-    if (require('./shutdownCoordinator').isShuttingDown()) return { ok: false, error: 'Aplicacao encerrando' };
+    if (require('./jobs/shutdownCoordinator').isShuttingDown()) return { ok: false, error: 'Aplicacao encerrando' };
     if (!gamePath || !fs.existsSync(gamePath)) return { ok: false, error: 'Game directory is unavailable.' };
     const target = fs.realpathSync(gamePath);
     if (this.activeTranslationJobs.has(target) || this.restoringGames.has(target)) {
@@ -142,7 +142,7 @@ class GameService {
   // The list of lines of the last translation, and a correction to one line.
   async lineReview(gamePath, params = {}) {
     if (!gamePath || !fs.existsSync(gamePath)) return { ok: false, error: 'Game directory is unavailable.' };
-    const LineReview = require('./lineReview');
+    const LineReview = require('./quality/lineReview');
     const detection = await EngineDetector.detect(gamePath);
     const gameId = LineReview.gameIdentity(detection.detectedSubdir ||
       (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath)));
@@ -159,7 +159,7 @@ class GameService {
   }
 
   resumeTranslationJob(jobId) {
-    if (require('./shutdownCoordinator').isShuttingDown()) return { ok: false, error: 'Application is shutting down.' };
+    if (require('./jobs/shutdownCoordinator').isShuttingDown()) return { ok: false, error: 'Application is shutting down.' };
     const job = jobSystem.getJob(jobId);
     if (!job || !this.canResume(job)) return { ok: false, error: 'This job cannot be resumed safely.' };
     if (!fs.existsSync(job.gameDir)) return { ok: false, error: 'The original game directory is unavailable.' };
@@ -170,13 +170,29 @@ class GameService {
     return this.runTranslationJob(job, target, job.translationOptions);
   }
 
+  // Stops a running translation before it writes to the game. Once writing has
+  // begun it goes to the end, because half a translation is worse than a whole one.
+  cancelTranslationJob(jobId) {
+    const job = jobSystem.getJob(jobId);
+    if (!job || ![...this.activeTranslationJobs.values()].includes(jobId)) return { ok: false, error: 'This translation is not running.' };
+    if (job.applyStarted || job.translationOptions?.reuseReview === true) {
+      return { ok: false, error: 'The translation is already being written to the game and will finish shortly.' };
+    }
+    if (!require('./jobs/jobCancellation').request(jobId)) return { ok: false, error: 'This translation is not running.' };
+    globalThis.log?.('info', `Translation job ${jobId}: cancellation requested.`);
+    return { ok: true, jobId };
+  }
+
   runTranslationJob(job, gamePath, options) {
     jobSystem.updateProgress(job.id, "analyzing", 0, 0, { status: "running" });
     this.activeTranslationJobs.set(gamePath, job.id);
 
     // Hold the same on-disk lock for CLI and desktop jobs, including nested exports.
-    const operation = (async () => {
+    const cancellation = require('./jobs/jobCancellation');
+    const operation = cancellation.run(job.id, async () => {
       let release;
+      // Said in the result: undoing it is the first step of a new translation.
+      let previousTranslationRemoved = false;
       try {
         const detection = await EngineDetector.detect(gamePath);
         release = mutationLock.acquire(detection.detectedSubdir || gamePath);
@@ -186,6 +202,7 @@ class GameService {
         // first). Every earlier translation session is undone, newest first,
         // so a new translation always starts from the original files.
         let previous = null;
+        cancellation.throwIfCancelled();
         if (options.keepPreviousTranslation !== true) {
           previous = await this.restorePreviousTranslations(detection.detectedSubdir || gamePath, defaultRegistry.resolveAdapter(detection),
             { tl: options.tl || options.targetLang || 'pt' });
@@ -195,6 +212,7 @@ class GameService {
             jobSystem.updateProgress(job.id, 'failed', 0, 0, { resultStatus: res.status, appliedCount: 0, error: res.error });
             return;
           }
+          previousTranslationRemoved = previous.restored.length > 0;
           if (previous.restored.length) globalThis.log?.('info', `[Pipeline] Tradução anterior desfeita antes de traduzir: ${previous.restored.length} sessão(ões) (${previous.restored.join(', ')}).`);
         }
         jobSystem.updateProgress(job.id, "extracting", 0, 0, { engine: detection.engine });
@@ -211,10 +229,10 @@ class GameService {
         });
 
         if (options.translateImages === true && res.status !== 'CANCELLED' &&
-            !require('./shutdownCoordinator').isShuttingDown()) {
+            !require('./jobs/shutdownCoordinator').isShuttingDown()) {
           jobSystem.updateProgress(job.id, 'translating', 0, 0, { imagePhase: 'ANALYZING' });
           try {
-            const images = await require('./imageTranslationService').runGame(detection.detectedSubdir || gamePath,
+            const images = await require('./images/imageTranslationService').runGame(detection.detectedSubdir || gamePath,
               { ...options, onImageProgress: progress => jobSystem.updateJobState(job.id, 'TRANSLATING',
                 { imagePhase: progress.phase, imageTranslation: progress.counts }),
               applyReviewedImages: Boolean(res.success || (res.appliedCount && res.certificate?.verificationStatus === 'VERIFIED')) });
@@ -245,7 +263,7 @@ class GameService {
           globalThis.log?.('info', `Translation job ${job.id}: ${resultStatus}, ${res.appliedCount || 0} texts applied.`);
         } else if (res.status === 'CANCELLED') {
           jobSystem.updateProgress(job.id, 'cancelled', 0, res.totalStrings || 0,
-            { resultStatus: 'CANCELLED', appliedCount: 0, warning: res.error });
+            { resultStatus: 'CANCELLED', appliedCount: 0, warning: res.error, previousTranslationRemoved });
         } else if (res.status === 'TRANSLATION_SOURCE_ALREADY_MODIFIED') {
           jobSystem.updateProgress(job.id, 'skipped', 0, 0,
             { resultStatus: res.status, appliedCount: 0, warning: res.error });
@@ -264,15 +282,15 @@ class GameService {
       } catch (err) {
         const cancelled = err.code === 'TRANSLATION_CANCELLED';
         jobSystem.updateProgress(job.id, cancelled ? 'cancelled' : 'failed', 0, 0,
-          { resultStatus: cancelled ? 'CANCELLED' : 'FAILED', error: err.message });
-        globalThis.log?.('error', `Translation job ${job.id}: FAILED — ${err.message}`);
+          { resultStatus: cancelled ? 'CANCELLED' : 'FAILED', error: err.message, ...(cancelled ? { appliedCount: 0, previousTranslationRemoved } : {}) });
+        globalThis.log?.(cancelled ? 'info' : 'error', `Translation job ${job.id}: ${cancelled ? 'CANCELLED' : 'FAILED'} — ${err.message}`);
       } finally {
         this.activeTranslationJobs.delete(gamePath);
         if (release) release();
       }
-    })();
+    });
 
-    require('./shutdownCoordinator').trackOperation(operation);
+    require('./jobs/shutdownCoordinator').trackOperation(operation);
 
     return { ok: true, jobId: job.id, job };
   }
@@ -347,7 +365,7 @@ class GameService {
     // every translation session, newest first, and the translated pictures.
     if (options.all === true) {
       const previous = await this.restorePreviousTranslations(targetDir, adapter);
-      const images = previous.ok ? require('./imageTranslationService').restoreApplied(targetDir) : { restored: 0, failed: [] };
+      const images = previous.ok ? require('./images/imageTranslationService').restoreApplied(targetDir) : { restored: 0, failed: [] };
       const facts = { sessions: previous.restored, images };
       if (!previous.ok || images.failed.length) {
         return { ...facts, ok: false, status: 'ROLLBACK_FAILED', restored: false, clean: false,

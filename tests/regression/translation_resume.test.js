@@ -1,5 +1,5 @@
 const assert = require('assert');
-const jobPersistence = require('../../src/core/jobPersistence');
+const jobPersistence = require('../../src/core/jobs/jobPersistence');
 
 console.log('=== TEST SUITE 6: Translation Job State & Resume Persistence ===');
 

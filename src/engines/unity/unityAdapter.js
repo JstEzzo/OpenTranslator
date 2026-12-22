@@ -14,12 +14,12 @@ const path = require("path");
 const os = require("os");
 const { randomUUID } = require("crypto");
 const { execFileSync } = require("child_process");
-const BaseEngineAdapter = require("../../core/baseEngineAdapter");
-const CodeProtector = require("../../core/codeProtector");
-const BackupManager = require("../../core/backupManager");
+const BaseEngineAdapter = require("../../core/detection/baseEngineAdapter");
+const CodeProtector = require("../../core/quality/codeProtector");
+const BackupManager = require("../../core/backup/backupManager");
 const { rollbackResult } = require('../rollbackResult.js');
 const Il2cpp = require('./il2cppFormat');
-const { PartialReport } = require('../../core/partialApply');
+const { PartialReport } = require('../../core/backup/partialApply');
 
 class UnityAdapter extends BaseEngineAdapter {
   constructor() {

@@ -11,16 +11,16 @@
 
 const fs = require('fs');
 const path = require('path');
-const BaseEngineAdapter = require('../../core/baseEngineAdapter');
-const CodeProtector = require('../../core/codeProtector');
-const BackupManager = require('../../core/backupManager');
+const BaseEngineAdapter = require('../../core/detection/baseEngineAdapter');
+const CodeProtector = require('../../core/quality/codeProtector');
+const BackupManager = require('../../core/backup/backupManager');
 const UnrealHandler = require('./unrealHandler');
 
 const UnrealLocResProvider = require('./unrealLocResProvider');
 const { rollbackResult } = require('../rollbackResult.js');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
-const { startApplyContract } = require('../../core/applyContract');
-const { PartialReport } = require('../../core/partialApply');
+const { startApplyContract } = require('../../core/backup/applyContract');
+const { PartialReport } = require('../../core/backup/partialApply');
 const Documents = require('../script/documentAdapter');
 
 class UnrealAdapter extends BaseEngineAdapter {

@@ -8,8 +8,8 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const TranslationAccounting = require("../../src/core/translationAccounting");
-const jobPersistence = require("../../src/core/jobPersistence");
+const TranslationAccounting = require("../../src/core/quality/translationAccounting");
+const jobPersistence = require("../../src/core/jobs/jobPersistence");
 
 async function run() {
   console.log("=== TEST SUITE: Job Persistence 117k (Historical Log & Real Dataset) ===");

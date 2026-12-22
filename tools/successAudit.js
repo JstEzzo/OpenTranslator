@@ -77,7 +77,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'data', '.autopsy', 'graphify
 /**
  * Redireciona o gate para outro diretorio.
  *
- * Existe para `tests/unit/successInvariant.test.js` poder plantar fixtures e
+ * Existe para `tests/unit/jobs/successInvariant.test.js` poder plantar fixtures e
  * exigir que o detector ACERTE nelas. Sem isso, o teste só poderia rodar
  * contra o src/ real — e um detector que parou de casar Patterns passaria
  * igual, porque o número de defeitos do repo também iria a zero. Plantar o

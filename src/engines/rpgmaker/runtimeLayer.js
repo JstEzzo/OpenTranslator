@@ -55,7 +55,7 @@ const idFor = text => 'rpgm-runtime:' + crypto.createHash('sha1').update(text).d
 
 // Codes out ("\\N[1]" is drawn as the name), one space between words.
 const plain = text => String(text).replace(/\\[A-Za-z]+(?:\[[^\]]*\]|<[^>]*>)?|\\./g, ' ').replace(/[\s\u3000]+/g, ' ').trim();
-const isTarget = (text, target) => Boolean(target) && require('../../core/scriptDetector').looksLikeTargetLanguage(plain(text), target);
+const isTarget = (text, target) => Boolean(target) && require('../../core/quality/scriptDetector').looksLikeTargetLanguage(plain(text), target);
 
 // Audit 2026-12-19: while a translated game runs, what it draws is mostly our
 // own translation. Once that translation was undone nothing said so any more,

@@ -28,7 +28,7 @@ const os = require('os');
 const {
   OwnedProcessRegistry,
   __normalizeExe,
-} = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
+} = require(path.join(__dirname, '..', '..', 'src', 'core', 'running', 'ownedProcessRegistry'));
 
 let passed = 0;
 let failed = 0;
@@ -64,7 +64,7 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 // instance reloaded a dead PID that Windows may already have reused. Wait for
 // the real conditions instead; the identity checks themselves are unchanged.
 async function ready(child, timeoutMs = 20000) {
-  const { __readStartTime } = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
+  const { __readStartTime } = require(path.join(__dirname, '..', '..', 'src', 'core', 'running', 'ownedProcessRegistry'));
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     if (child.exitCode !== null) throw new Error('child exited before it was ready: ' + child.pid);
@@ -84,7 +84,7 @@ function gone(child, timeoutMs = 20000) {
 
 async function waitAlive(pid, tries = 20) {
   for (let i = 0; i < tries; i++) {
-    const { __probeProcess } = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
+    const { __probeProcess } = require(path.join(__dirname, '..', '..', 'src', 'core', 'running', 'ownedProcessRegistry'));
     const p = __probeProcess(pid);
     if (p.alive) return p;
     await sleep(100);
@@ -208,7 +208,7 @@ async function main() {
   // -------------------------------------------------------------- V7
   await test('V7 codigo jamais usa taskkill /IM (nome global)', () => {
     const raw = fs.readFileSync(
-      path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry.js'),
+      path.join(__dirname, '..', '..', 'src', 'core', 'running', 'ownedProcessRegistry.js'),
       'utf8',
     );
     // Remove comentarios de bloco e de linha: a invariante e' sobre CODIGO
@@ -255,7 +255,7 @@ async function main() {
 
   // -------------------------------------------------------------- V8
   await test('V8 registro e persistido em disco', async () => {
-    const { __registryFile } = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
+    const { __registryFile } = require(path.join(__dirname, '..', '..', 'src', 'core', 'running', 'ownedProcessRegistry'));
     const file = __registryFile();
     const c = await ready(spawnLiveNode());
     reg.register(c, { executable: process.execPath, command: 'persist-test' });
@@ -270,7 +270,7 @@ async function main() {
   });
 
   await test('V8b registro reidratado numa nova instancia', async () => {
-    const { __registryFile } = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
+    const { __registryFile } = require(path.join(__dirname, '..', '..', 'src', 'core', 'running', 'ownedProcessRegistry'));
     const file = __registryFile();
     const c = await ready(spawnLiveNode());
     reg.register(c, { executable: process.execPath, command: 'orphan-test' });
@@ -352,7 +352,7 @@ async function main() {
   });
 
   await test('X3 registro NAO e serializado com handle childProcess', async () => {
-    const { __registryFile } = require(path.join(__dirname, '..', '..', 'src', 'core', 'ownedProcessRegistry'));
+    const { __registryFile } = require(path.join(__dirname, '..', '..', 'src', 'core', 'running', 'ownedProcessRegistry'));
     const file = __registryFile();
     const c = await ready(spawnLiveNode());
     const r4 = new OwnedProcessRegistry();

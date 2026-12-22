@@ -1,7 +1,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const JobPersistence = require("../../src/core/jobPersistence");
+const JobPersistence = require("../../src/core/jobs/jobPersistence");
 
 console.log("=== TEST SUITE: Provider Resume & Job State Persistence ===");
 

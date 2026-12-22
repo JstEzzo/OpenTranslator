@@ -6,9 +6,9 @@ const root = path.resolve(__dirname, '..');
 const args = [
   '--require', path.join(root, 'tests', 'stateBootstrap.js'),
   '--test', '--test-concurrency=1', '--experimental-test-coverage',
-  '--test-coverage-include=src/core/placeholderIntegrityValidator.js',
+  '--test-coverage-include=src/core/quality/placeholderIntegrityValidator.js',
   '--test-coverage-lines=100', '--test-coverage-branches=100', '--test-coverage-functions=100',
-  'tests/unit/placeholderMultiplicity.test.js', 'tests/unit/placeholderInputTypes.test.js',
+  'tests/unit/quality/placeholderMultiplicity.test.js', 'tests/unit/quality/placeholderInputTypes.test.js',
 ];
 const result = spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit', windowsHide: true, timeout: 300000 });
 if (result.error) console.error(result.error.message);

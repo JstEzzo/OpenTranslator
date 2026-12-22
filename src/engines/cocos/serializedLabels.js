@@ -2,7 +2,7 @@
 const { replaceFile } = require('../../utils/replaceFile');
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const acorn=require('../../../resources/javascript/acorn.cjs');
-const Quality=require('../../core/translationQuality'),Placeholders=require('../../core/placeholderIntegrityValidator');
+const Quality=require('../../core/quality/translationQuality'),Placeholders=require('../../core/quality/placeholderIntegrityValidator');
 const TYPES=new Set(['cc.Label','cc.RichText']);const FIELDS=new Set(['_string','_N$string']);const cache=new Map();
 function bases(root){return[root,path.join(root,'resources/app/game'),path.join(root,'game')];}
 function codec(base){const file=path.join(base,'index.html');if(!fs.existsSync(file))return null;const source=fs.readFileSync(file,'utf8');const match=source.match(/register_decripted_downloader\s*\(([^)]*)\)/);if(!match)return null;const expression=acorn.parseExpressionAt('f('+match[1]+')',0,{ecmaVersion:'latest'});const [signature,key]=expression.arguments;if(signature?.type!=='Literal'||key?.type!=='Literal'||typeof signature.value!=='string'||typeof key.value!=='string'||!signature.value||!key.value)throw Error('Unsupported Cocos asset encoding configuration');if([...signature.value+key.value].some(c=>c.charCodeAt(0)>255))throw Error('Unsupported Cocos encoding alphabet');return{signature:signature.value,key:key.value};}

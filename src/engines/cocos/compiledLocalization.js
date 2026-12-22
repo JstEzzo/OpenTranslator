@@ -2,7 +2,7 @@
 const { replaceFile } = require('../../utils/replaceFile');
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const acorn=require('../../../resources/javascript/acorn.cjs');
-const Quality=require('../../core/translationQuality'),Placeholders=require('../../core/placeholderIntegrityValidator');
+const Quality=require('../../core/quality/translationQuality'),Placeholders=require('../../core/quality/placeholderIntegrityValidator');
 const LANGUAGE_FIELDS=['str','traditional','english','japanese'];
 function walk(root,visit) {
  const stack=[root];

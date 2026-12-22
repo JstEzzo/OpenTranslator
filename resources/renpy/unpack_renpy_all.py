@@ -34,8 +34,6 @@ if hasattr(sys.stderr, "reconfigure"):
 # Path to the official unrpyc decompiler (dynamically resolved)
 def get_unrpyc_script(py_version="3"):
     base = os.path.dirname(__file__)
-    if str(py_version).startswith("2") and os.path.exists(os.path.join(base, "unrpyc_legacy", "unrpyc.py")):
-        return os.path.join(base, "unrpyc_legacy", "unrpyc.py")
     if os.path.exists(os.path.join(base, "unrpyc_v2", "unrpyc.py")):
         return os.path.join(base, "unrpyc_v2", "unrpyc.py")
     if os.path.exists(os.path.join(base, "unrpyc", "unrpyc.py")):

@@ -12,13 +12,13 @@
 
 const fs = require('fs');
 const path = require('path');
-const BaseEngineAdapter = require('../../core/baseEngineAdapter');
-const CodeProtector = require('../../core/codeProtector');
-const BackupManager = require('../../core/backupManager');
+const BaseEngineAdapter = require('../../core/detection/baseEngineAdapter');
+const CodeProtector = require('../../core/quality/codeProtector');
+const BackupManager = require('../../core/backup/backupManager');
 const { rollbackResult } = require('../rollbackResult.js');
 // FASE 10 / D1 — o contrato de apply (filesToBackup + fileHashes).
-const { startApplyContract } = require('../../core/applyContract');
-const { PartialReport } = require('../../core/partialApply');
+const { startApplyContract } = require('../../core/backup/applyContract');
+const { PartialReport } = require('../../core/backup/partialApply');
 const DataWin = require('./dataWinFormat');
 const Documents = require('../script/documentAdapter');
 
@@ -152,13 +152,13 @@ class GameMakerAdapter extends BaseEngineAdapter {
               walk(parsed);
             } catch (e) {
               // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
-              // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+              // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
               accApply.fail(f, e);
             }
           }
         } catch (e) {
           // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
-          // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+          // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
           accApply.fail(f, e);
         }
       }
@@ -289,7 +289,7 @@ class GameMakerAdapter extends BaseEngineAdapter {
           }
         } catch (e) {
           // FASE 9 / PASSO 57 — a falha deixou de ser silenciosa.
-          // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+          // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
           accApply.fail(relPath, e);
         }
       }

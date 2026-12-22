@@ -1,5 +1,5 @@
 'use strict';
-const { capture } = require('../../../../src/core/gameObservation');
+const { capture } = require('../../../../src/core/running/gameObservation');
 try {
   const [pid, executable, startedUtc, directory] = process.argv.slice(2);
   if (process.argv.length !== 6) throw new Error('Usage: observe-game.js PID EXE START_UTC NEW_DIRECTORY');

@@ -1,5 +1,5 @@
 const assert = require('assert');
-const AdaptiveConcurrencyController = require('../../src/core/adaptiveConcurrency');
+const AdaptiveConcurrencyController = require('../../src/core/providers/adaptiveConcurrency');
 
 console.log('=== TEST SUITE 4: Adaptive Concurrency (AIMD) ===');
 

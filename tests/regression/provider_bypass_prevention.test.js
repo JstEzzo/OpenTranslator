@@ -4,8 +4,8 @@
  */
 
 const assert = require("assert");
-const GlobalCircuitBreaker = require("../../src/core/globalCircuitBreaker");
-const ProviderGateway = require("../../src/core/providerGateway");
+const GlobalCircuitBreaker = require("../../src/core/providers/globalCircuitBreaker");
+const ProviderGateway = require("../../src/core/providers/providerGateway");
 
 async function run() {
   console.log("=== TEST SUITE: Provider Bypass Prevention ===");

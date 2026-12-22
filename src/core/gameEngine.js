@@ -5,7 +5,6 @@
  * - Detecção, inspeção e despacho para adaptadores específicos de engine (RPG Maker, Ren'Py, Unity, Godot, Wolf, Unreal, etc.)
  * - Gestão de backups atômicos antes de modificações e restauração de dados originais
  * - Aplicação de fontes, patches e injeção não-destrutiva de scripts
- * - Coordenação da execução do pipeline de tradução (TranslationPipeline)
  *
  * Camada Arquitetural:
  * Domínio / Motores de Jogos (Engine Orchestration & Patch Management)
@@ -14,41 +13,13 @@
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-const TranslationQuality = require("./translationQuality");
-const { spawn, spawnSync } = require("child_process");
+const { spawn } = require("child_process");
 
-const {
-  isJsCode,
-  extractEscapeCodes,
-  restoreEscapeCodes,
-  extractGameTexts,
-  getLastRealKey
-} = require("../extractors/extractor");
+const { isJsCode, restoreEscapeCodes, getLastRealKey } = require("../engines/rpgmaker/extractor");
 
-let unrealEngineHandler = null;
-function getUnrealEngineHandler() {
-  if (!unrealEngineHandler) {
-    try {
-      const Handler = require("../engines/unreal/unrealHandler");
-      unrealEngineHandler = new Handler();
-    } catch (e) {
-      unrealEngineHandler = null;
-    }
-  }
-  return unrealEngineHandler;
-}
+const { loadCfg } = require("../services/cache");
 
-const {
-  loadGlobalCacheForLang,
-  saveNewGlobalTranslations,
-  loadCommonTranslations,
-  getCommonTranslation,
-  loadGlossary,
-  loadCfg
-} = require("../services/cache");
-
-const { translateBatch, clearEngineBans } = require("../translation/translator");
-const { isTranslatableText, findDataDir, isCodeOrFormulaKey, isAudioParamKey } = require("../utils/utils");
+const { findDataDir, isCodeOrFormulaKey, isAudioParamKey } = require("../utils/utils");
 
 let renpyCommon = null;
 function getRenpyCommon() {
@@ -244,7 +215,7 @@ function detectEngine(exePath, exeDir) {
 }
 
 function getExeArch(exePath) {
-  return require("./executableInfo").executableBits(exePath);
+  return require("./detection/executableInfo").executableBits(exePath);
 }
 
 function getHookDll(eng, exePath) {
@@ -484,7 +455,7 @@ function patchGameData(gameDir, texts, translations) {
       const pluginFilePath = path.join(wwwDir, file);
       if (fs.existsSync(pluginFilePath)) {
         try {
-          const PluginSafePatcher = require("./pluginSafePatcher");
+          const PluginSafePatcher = require("./backup/pluginSafePatcher");
           const patcher = new PluginSafePatcher();
           const transMap = new Map();
           for (const [keyStr, entry] of fileTrans) {
@@ -896,7 +867,7 @@ function patchGameData(gameDir, texts, translations) {
 function backupGameData(gameDir) {
   const dataDir = findDataDir(gameDir);
   if (!dataDir) return '';
-  try { return require('./legacyGameRestore').backupGameData(dataDir); }
+  try { return require('./backup/legacyGameRestore').backupGameData(dataDir); }
   catch (err) {
     if (typeof global.log === 'function') global.log('error', 'Backup nao confirmado: ' + err.message);
     return '';
@@ -904,12 +875,12 @@ function backupGameData(gameDir) {
 }
 
 function restoreGameData(bakDir) {
-  return require('./legacyGameRestore').restoreGameData(bakDir);
+  return require('./backup/legacyGameRestore').restoreGameData(bakDir);
 }
 
 function restoreOldestBackup(gameDir, sessionRef = {}) {
   try {
-    const BackupManager = require("./backupManager");
+    const BackupManager = require("./backup/backupManager");
     const bm = new BackupManager();
     const res = bm.restoreSessionBackup(gameDir, sessionRef);
     if (res.success) {
@@ -1096,7 +1067,7 @@ async function findGameOnDisk(fileName, options = {}) {
   // tem confiança suficiente, o campo diz `unknown` e a confiança é
   // propagada, para que a UI possa dizer "não identificado" em vez de mentir.
   // ------------------------------------------------------------------
-  const EngineDetector = require('./engineDetector');
+  const EngineDetector = require('./detection/engineDetector');
   const MIN_CONFIDENCE_TO_LABEL = 0.5;
 
   const enriched = [];
@@ -1157,11 +1128,13 @@ async function runPythonScript(scriptPath, args) {
         proc.on("error", (err) => reject(err));
         proc.on("exit", (code) => {
           if (code === 0) resolve(stdout || "Done");
-          else reject(new Error(stderr || `Python exit code ${code}`));
+          else reject(Object.assign(new Error(stderr || `Python exit code ${code}`), { ran: true }));
         });
       });
       return output;
     } catch (e) {
+      // The script ran and failed: another Python would only hide the reason.
+      if (e.ran) throw e;
       lastError = e;
     }
   }
@@ -1170,575 +1143,6 @@ async function runPythonScript(scriptPath, args) {
       lastError ? lastError.message : "Desconhecido"
     }`
   );
-}
-
-function healGameData(gameDir) {
-  const dataDir = findDataDir(gameDir);
-  if (!dataDir) return;
-  const sysPath = path.join(dataDir, "System.json");
-  if (!fs.existsSync(sysPath)) return;
-
-  try {
-    let modified = false;
-    const sys = JSON.parse(fs.readFileSync(sysPath, "utf8"));
-
-    let seDir = path.join(gameDir, "audio", "se");
-    if (!fs.existsSync(seDir)) {
-      const wwwDir = path.join(gameDir, "www");
-      if (fs.existsSync(path.join(wwwDir, "audio", "se"))) {
-        seDir = path.join(wwwDir, "audio", "se");
-      }
-    }
-
-    if (fs.existsSync(seDir) && sys.sounds && Array.isArray(sys.sounds)) {
-      const defaultSounds = [
-        "Cursor1",
-        "Decision1",
-        "Cancel1",
-        "Buzzer1",
-        "Equip1",
-        "Save1",
-        "Load1",
-        "Battle1",
-        "Escape1",
-        "Attack1",
-        "Damage1",
-        "Collapse1",
-        "Collapse2",
-        "Damage2",
-        "Collapse3",
-        "Recovery1",
-        "Miss1",
-        "Evasion1",
-        "Shop1",
-        "Item1",
-        "Skill1",
-      ];
-
-      sys.sounds.forEach((s, idx) => {
-        if (s && s.name) {
-          const fileExists =
-            fs.existsSync(path.join(seDir, s.name + ".ogg")) ||
-            fs.existsSync(path.join(seDir, s.name + ".ogg_"));
-          if (!fileExists) {
-            const defName = defaultSounds[idx];
-            if (defName) {
-              const defExists =
-                fs.existsSync(path.join(seDir, defName + ".ogg")) ||
-                fs.existsSync(path.join(seDir, defName + ".ogg_"));
-              if (defExists) {
-                global.log(
-                  "info",
-                  `Autocorreção de Áudio: Som revertido no índice ${idx} de "${s.name}" para o padrão "${defName}"`
-                );
-                s.name = defName;
-                modified = true;
-              }
-            }
-          }
-        }
-      });
-    }
-
-    if (modified) {
-      fs.writeFileSync(sysPath, JSON.stringify(sys, null, 2), "utf8");
-      global.log(
-        "info",
-        "Autocorreção de Áudio: System.json reparado e salvo com sucesso."
-      );
-    }
-  } catch (e) {
-    global.log("warn", "Autocorreção de Áudio falhou: " + e.message);
-  }
-
-   healFonts(gameDir);
-}
-
-function restoreEngineData(gameDir) {
-  const dataDir = findDataDir(gameDir);
-  if (!dataDir) return;
-  const sysPath = path.join(dataDir, "System.json");
-  if (!fs.existsSync(sysPath)) return;
-
-  const restoreScript = path.join(global.ROOT, "restore_rpgmaker.py");
-  const configPath = path.join(global.ROOT, "restore_config.json");
-  if (!fs.existsSync(restoreScript)) {
-    global.log("warn", "restore_rpgmaker.py não encontrado, pulando engine restore");
-    return;
-  }
-
-  const baseName = path.basename(dataDir);
-  const parentDir = path.dirname(dataDir);
-
-  // Find existing backup directories (data_bak_*) - created by a prior
-  // OpenTranslator run or by the game itself.
-  const backups = [];
-  try {
-    const items = fs.readdirSync(parentDir);
-    for (const item of items) {
-      const itemPath = path.join(parentDir, item);
-      if (
-        fs.statSync(itemPath).isDirectory() &&
-        new RegExp("^" + baseName + "_bak_(\\d+)$").test(item)
-      ) {
-        backups.push({ path: itemPath, name: item });
-      }
-    }
-  } catch (e) {
-    global.log("warn", "Falha ao buscar backups de engine: " + e.message);
-  }
-
-  // Phase 1: Diff-based restore against the NEWEST backup (if any exists).
-  // Reverts translation-corrupted event commands, plugin params, filenames,
-  // and protected System.json sections by diffing against the backup.
-  if (backups.length > 0) {
-    backups.sort((a, b) => b.name.localeCompare(a.name));
-    const newestBackup = backups[0].path;
-    const out = spawnSync(
-      "python",
-      [restoreScript, "--dry-run", newestBackup, dataDir, configPath],
-      {
-        cwd: path.dirname(restoreScript),
-        encoding: "utf-8",
-        timeout: 60000,
-        maxBuffer: 50 * 1024 * 1024,
-      }
-    );
-    const stdout = (out.stdout || "") + (out.stderr || "") || "";
-    let m = stdout.match(/Forced replacements:\s+(\d+)/);
-    if (m) global.log("info", "Engine restore (dry-run) forced replacements: " + m[1]);
-    if (out.status === 0) {
-      spawnSync(
-        "python",
-        [restoreScript, newestBackup, dataDir, configPath],
-        {
-          cwd: path.dirname(restoreScript),
-          encoding: "utf-8",
-          timeout: 120000,
-          maxBuffer: 50 * 1024 * 1024,
-        }
-      );
-      global.log("info", "Engine restore aplicado com sucesso via restore_rpgmaker.py (diff-based)");
-    } else {
-      global.log("warn", "restore_rpgmaker.py diff-based falhou: " + stdout.slice(0, 300));
-    }
-  }
-
-  // Phase 2: Standalone generic patterns. Applies PT/ES/FR/DE/IT → JA
-  // mappings to any game regardless of backup state. Needed when:
-  //   - Backup files are NOT true original Japanese (e.g. umi no ie where
-  //     backup already contains Portuguese, so diff-based restore cannot
-  //     recover Japanese).
-  //   - No backup dir exists at all (e.g. MBFK).
-  // Idempotent: if commands are already Japanese, no-op.
-  const out2 = spawnSync(
-    "python",
-     [restoreScript, "--standalone", "--dry-run", dataDir],
-    {
-      cwd: path.dirname(restoreScript),
-      encoding: "utf-8",
-      timeout: 60000,
-      maxBuffer: 50 * 1024 * 1024,
-    }
-  );
-  const stdout2 = (out2.stdout || "") + (out2.stderr || "") || "";
-  let m2 = stdout2.match(/Forced replacements:\s+(\d+)/);
-  if (m2) global.log("info", "Standalone generic forced replacements: " + m2[1]);
-  if (out2.status === 0) {
-    spawnSync(
-      "python",
-               [restoreScript, "--standalone", "--dry-run", dataDir],
-      {
-        cwd: path.dirname(restoreScript),
-        encoding: "utf-8",
-        timeout: 120000,
-        maxBuffer: 50 * 1024 * 1024,
-      }
-    );
-  }
-}
-
-function injectLatinNameInput(gameDir) {
-  const dataDir = findDataDir(gameDir);
-  if (!dataDir) return false;
-  const wwwDir = path.dirname(dataDir);
-  const pluginsDir = path.join(wwwDir, "js", "plugins");
-  const pluginsJsPath = path.join(wwwDir, "js", "plugins.js");
-
-  try {
-    const sys = JSON.parse(fs.readFileSync(path.join(dataDir, "System.json"), "utf8"));
-    const locale = (sys.locale || "").toLowerCase();
-    if (!/^ja/.test(locale)) return false;
-  } catch (e) {
-    return false;
-  }
-
-  const srcPlugin = path.join(global.ROOT, "resources", "rpgmaker", "LatinNameInput.js");
-  if (!fs.existsSync(srcPlugin)) {
-    global.log("warn", "LatinNameInput.js template não encontrado");
-    return false;
-  }
-
-  if (!fs.existsSync(pluginsDir)) {
-    fs.mkdirSync(pluginsDir, { recursive: true });
-  }
-  const destPlugin = path.join(pluginsDir, "LatinNameInput.js");
-  const shouldCopy = !fs.existsSync(destPlugin) ||
-    fs.readFileSync(srcPlugin, "utf8") !== fs.readFileSync(destPlugin, "utf8");
-  if (shouldCopy) {
-    fs.copyFileSync(srcPlugin, destPlugin);
-    global.log("info", "LatinNameInput.js injetado/atualizado em js/plugins/");
-  }
-
-  if (fs.existsSync(pluginsJsPath)) {
-    try {
-      const content = fs.readFileSync(pluginsJsPath, "utf8");
-      const startIdx = content.indexOf("[");
-      const endIdx = content.lastIndexOf("]");
-      if (startIdx >= 0 && endIdx >= 0 && endIdx > startIdx) {
-        const jsonStr = content.slice(startIdx, endIdx + 1);
-        const plugins = JSON.parse(jsonStr);
-        // Remove any existing LatinNameInput entry (may be stale/out-of-order),
-        // then re-append at the END so it loads AFTER all dev plugins —
-        // guaranteeing our table() override wins priority.
-        const filtered = plugins.filter(
-          (p) => !(p && p.name === "LatinNameInput")
-        );
-        filtered.push({
-          name: "LatinNameInput",
-          status: true,
-          description: "latin-name-input",
-          parameters: {},
-        });
-        const newJson = JSON.stringify(filtered, null, 2);
-        const newContent =
-          content.slice(0, startIdx) + newJson + content.slice(endIdx + 1);
-        fs.writeFileSync(pluginsJsPath, newContent, "utf8");
-        global.log("info", "LatinNameInput posicionado como último em plugins.js (" + filtered.length + " plugins)");
-        return true;
-      }
-    } catch (e) {
-      global.log("warn", "Falha ao registrar LatinNameInput em plugins.js: " + e.message);
-    }
-  }
-  return false;
-}
-
-function healFonts(gameDir) {
-  try {
-    const dataDir = findDataDir(gameDir);
-    if (!dataDir) return;
-    const wwwDir = path.dirname(dataDir);
-    const candidateDirs = [
-      path.join(wwwDir, "fonts"),
-      path.join(gameDir, "fonts"),
-      path.join(wwwDir, "font"),
-      path.join(gameDir, "font"),
-    ];
-
-    let fontsDir = null;
-    for (const d of candidateDirs) {
-      if (fs.existsSync(d)) {
-        fontsDir = d;
-        break;
-      }
-    }
-    if (!fontsDir) return;
-
-    const files = fs.readdirSync(fontsDir);
-    if (files.length === 0) return;
-
-    for (const f of files) {
-      const ext = path.extname(f);
-      if (![".woff", ".woff2", ".ttf", ".otf"].includes(ext.toLowerCase())) continue;
-      const base = path.basename(f, ext);
-
-      if (/[\u3040-\u309f\u30a0-\u30ff\u4e00-\u9faf]/.test(base)) {
-        const aliases = [
-          "Mosaico Kiniro" + ext,
-          "Mosaico_Kiniro" + ext,
-          "GameFont" + ext,
-          "main" + ext,
-        ];
-        for (const alias of aliases) {
-          const aliasPath = path.join(fontsDir, alias);
-          if (!fs.existsSync(aliasPath)) {
-            try {
-              fs.copyFileSync(path.join(fontsDir, f), aliasPath);
-              global.log(
-                "info",
-                `Self-Healing Fontes: Criado alias de fonte automático "${alias}" a partir de "${f}".`
-              );
-            } catch (e) {}
-          }
-        }
-      }
-    }
-  } catch (e) {
-    global.log("warn", "Self-Healing Fontes falhou: " + e.message);
-  }
-}
-
-/**
- * Walks the game directory tree and extracts text from all .rpy files
- * using extractRenpyRpyTexts. Skips engine directories (renpy/common, etc.).
- * @param {string} gameDir
- * @returns {Array} Extracted text entries
- */
-function extractAllRenpyRpyTexts(gameDir) {
-  const rc = getRenpyCommon();
-  if (!rc) return [];
-
-  const gameSubDir = fs.existsSync(path.join(gameDir, "game"))
-    ? path.join(gameDir, "game")
-    : gameDir;
-
-  const results = [];
-  let nextId = 0;
-
-  function scan(dir) {
-    if (!fs.existsSync(dir)) return;
-    let entries;
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch (e) {
-      return;
-    }
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      const rel = path.relative(gameSubDir, full).replace(/\\/g, "/");
-
-      if (entry.isDirectory()) {
-        if (rel.startsWith("renpy/")) continue;
-        scan(full);
-      } else if (
-        entry.isFile() &&
-        (entry.name.endsWith(".rpy") || entry.name.endsWith(".rpym") || entry.name.endsWith(".py")) &&
-        !entry.name.startsWith("00_opent_") &&
-        !entry.name.startsWith("000_anti_")
-      ) {
-        try {
-          const content = fs.readFileSync(full, "utf-8");
-          const rpyTexts = rc.extractRenpyRpyTexts(content, full);
-          for (const t of rpyTexts) {
-            t.id = nextId++;
-            results.push(t);
-          }
-        } catch (e) {
-          continue;
-        }
-      }
-    }
-  }
-
-  scan(gameSubDir);
-  return results;
-}
-
-async function executeTranslationPipeline(gameDir, cfg, title, engineType = "generic") {
-  global.log("info", "Iniciando pipeline de tradução para: " + (title || gameDir));
-
-  clearEngineBans();
-  global.CURRENT_ENGINE = engineType;
-
-   // Preserva dados traduzidos sem restaurar backups destrutivamente
-   healGameData(gameDir);
-   injectLatinNameInput(gameDir);
-
-  global.log("info", "Criando backup dos arquivos de dados...");
-  const bakDir = backupGameData(gameDir);
-  if (!bakDir) {
-    global.log("warn", "Backup não criado ou ignorado.");
-  } else {
-    global.log("info", "Backup criado com sucesso: " + bakDir);
-  }
-
-  global.log("info", "Escaneando arquivos de dados e extraindo textos...");
-  const texts = extractGameTexts(gameDir);
-
-  const renpyCommon = getRenpyCommon();
-  let renpyTexts = [];
-  if (renpyCommon) {
-    renpyTexts = extractAllRenpyRpyTexts(gameDir);
-    if (renpyTexts.length > 0) {
-      global.log("info", `Extraídos ${renpyTexts.length} textos de arquivos .rpy`);
-    }
-  }
-
-  const allTexts = texts.concat(renpyTexts);
-  global.log("info", `Total de textos extraídos: ${allTexts.length}`);
-
-  if (allTexts.length === 0) {
-    global.log("info", "Nenhum texto traduzível encontrado.");
-    return bakDir;
-  }
-
-  const cacheFile = path.join(gameDir, "trans_cache.json");
-  let cacheTranslations = null;
-  const sl = cfg.sl || "auto";
-  const tl = cfg.tl || "pt";
-  const engine = cfg.engine || "google";
-  const cfgKey = sl + "|" + tl + "|" + engineType;
-
-  if (fs.existsSync(cacheFile)) {
-    try {
-      const cd = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
-      if (cd.cfgKey === cfgKey && cd.translations) {
-        cacheTranslations = cd.translations;
-      }
-    } catch (e) {
-      global.log("error", "Falha ao ler cache local do jogo: " + e.message);
-    }
-  }
-
-  // Carrega também o trans_cache.json do diretório do jogo (dicionário universal de cache)
-  const transCachePath = path.join(gameDir, "trans_cache.json");
-  let transCacheData = null;
-  if (fs.existsSync(transCachePath)) {
-    try {
-      const raw = JSON.parse(fs.readFileSync(transCachePath, "utf8"));
-      transCacheData = (raw && raw.translations) ? raw.translations : raw;
-      if (transCacheData) {
-        global.log("info", `[gameEngine] Carregado trans_cache.json com ${Object.keys(transCacheData).length} traduções.`);
-      }
-    } catch (e) {}
-  }
-
-  const translations = new Map();
-  let localCacheMatches = 0;
-  let globalCacheMatches = 0;
-  let commonMatches = 0;
-
-  const globalLangCache = loadGlobalCacheForLang(sl, tl, engineType);
-  const commonTrans = loadCommonTranslations();
-
-  if (cacheTranslations) {
-    for (const t of allTexts) {
-      let k;
-      if (t.keys) {
-        k = t.file + ":" + t.keys.join(".") + ":" + t.original;
-      } else if (t.raw) {
-        k = t.file + ":" + t.raw + ":" + t.original;
-      } else continue;
-      if (cacheTranslations[k] && TranslationQuality.inspect(t.original || t.clean, cacheTranslations[k]).valid) {
-        translations.set(t.id, cacheTranslations[k]);
-        localCacheMatches++;
-      }
-    }
-  }
-
-  if (transCacheData) {
-    for (const t of allTexts) {
-      if (translations.has(t.id)) continue;
-      let k = null;
-      if (t.keys) {
-        k = t.file + ":" + t.keys.join(".") + ":" + (t.original || t.clean);
-      } else if (t.raw) {
-        k = t.file + ":" + t.raw + ":" + (t.original || t.clean);
-      }
-      const hit = (k && transCacheData[k]) || transCacheData[t.clean] || transCacheData[t.original];
-      if (hit && TranslationQuality.inspect(t.original || t.clean, hit).valid) {
-        translations.set(t.id, hit);
-        localCacheMatches++;
-      }
-    }
-  }
-
-   for (const t of allTexts) {
-    if (translations.has(t.id)) continue;
-
-    if (globalLangCache[t.clean]) {
-      translations.set(t.id, globalLangCache[t.clean]);
-      globalCacheMatches++;
-      continue;
-    }
-
-    const commonTr = getCommonTranslation(t.clean, sl, tl, commonTrans);
-    if (commonTr) {
-      translations.set(t.id, commonTr);
-      commonMatches++;
-    }
-  }
-
-  global.log(
-    "info",
-    `Resultado do cache: matched ${localCacheMatches} do cache local do jogo, ${globalCacheMatches} do cache global, ${commonMatches} de termos comuns.`
-  );
-
-   const unmatched = allTexts.filter((t) => !translations.has(t.id));
-  if (unmatched.length > 0) {
-    global.log(
-      "info",
-      `Traduzindo os ${unmatched.length} textos inéditos restantes usando motor ${engine} (Idioma: ${sl} -> ${tl})...`
-    );
-    const glossary = loadGlossary();
-    let savedCount = 0;
-    const newTranslations = await translateBatch(
-      unmatched,
-      sl,
-      tl,
-      engine,
-      glossary,
-      (toSaveChunk) => {
-        if (toSaveChunk && toSaveChunk.length > 0) {
-          saveNewGlobalTranslations(sl, tl, toSaveChunk, engineType);
-          savedCount += toSaveChunk.length;
-        }
-      }
-    );
-
-    const toSave = [];
-    for (const [id, tr] of newTranslations) {
-      translations.set(id, tr);
-      const item = unmatched.find((x) => x.id === id);
-      if (item && tr && tr !== item.clean && tr.length > 0) {
-        toSave.push([item.clean, tr]);
-      }
-    }
-    if (toSave.length > savedCount) {
-      saveNewGlobalTranslations(sl, tl, toSave, engineType);
-    }
-    global.log(
-      "info",
-      `Cache global SQLite atualizado incrementalmente com ${toSave.length} novas traduções.`
-    );
-  }
-
-  try {
-     const cd = { cfgKey, translations: {} };
-     for (const t of allTexts) {
-       const tr = translations.get(t.id);
-       if (tr && tr !== t.clean && tr.length > 0) {
-         if (t.keys) {
-           cd.translations[t.file + ":" + t.keys.join(".") + ":" + t.original] =
-             tr;
-         } else if (t.raw) {
-           cd.translations[t.file + ":" + t.raw + ":" + t.original] =
-             tr;
-         }
-       }
-     }
-    fs.writeFileSync(cacheFile, JSON.stringify(cd, null, 2));
-    global.log("info", "Cache local salvo em: " + cacheFile);
-  } catch (e) {
-    global.log("error", "Falha ao salvar cache local: " + e.message);
-  }
-
-   global.log("info", "Aplicando patches nos arquivos de dados do jogo...");
-   const patched = patchGameData(gameDir, allTexts, translations);
-  global.log(
-    "success",
-    `Pipeline concluído. Substituídos ${patched} textos nos arquivos do jogo.`
-  );
-
-  // The in-game cheat panel (F8, own window) replaces the old CheatOverlay.
-  try {
-    const panel = require('../services/cheatPanel').run(gameDir, 'install');
-    if (panel.ok) global.log("success", "Painel de cheats F8 pronto no jogo.");
-  } catch (e) {
-    global.log("warn", "Painel de cheats nao instalado: " + e.message);
-  }
-  return bakDir;
 }
 
 function getValueAtPath(obj, pathArr) {
@@ -1762,14 +1166,8 @@ module.exports = {
    backupGameData,
    restoreGameData,
    restoreOldestBackup,
-   restoreEngineData,
-   injectLatinNameInput,
-   extractAllRenpyRpyTexts,
    checkProcessRunning,
    findGameOnDisk,
    pickGameExecutable,
    runPythonScript,
-   healGameData,
-   executeTranslationPipeline,
-   getUnrealEngineHandler
 };

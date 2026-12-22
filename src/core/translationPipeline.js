@@ -1,6 +1,6 @@
-const TranslationAccounting = require('./translationAccounting');
-const JobPersistence = require('./jobPersistence');
-const GlobalCircuitBreaker = require('./globalCircuitBreaker');
+const TranslationAccounting = require('./quality/translationAccounting');
+const JobPersistence = require('./jobs/jobPersistence');
+const GlobalCircuitBreaker = require('./providers/globalCircuitBreaker');
 /**
  * OpenTranslator — TranslationPipeline 2.0
  * Orquestrador central de fluxo de tradução com:
@@ -15,13 +15,13 @@ const GlobalCircuitBreaker = require('./globalCircuitBreaker');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const EngineDetector = require('./engineDetector');
-const defaultRegistry = require('./engineRegistry');
-const CodeProtector = require('./codeProtector');
-const BackupManager = require('./backupManager');
-const QAEngine = require('./qaEngine');
-const TranslationQuality = require('./translationQuality');
-const translationMemory = require('./translationMemory');
+const EngineDetector = require('./detection/engineDetector');
+const defaultRegistry = require('./detection/engineRegistry');
+const CodeProtector = require('./quality/codeProtector');
+const BackupManager = require('./backup/backupManager');
+const QAEngine = require('./quality/qaEngine');
+const TranslationQuality = require('./quality/translationQuality');
+const translationMemory = require('./quality/translationMemory');
 
 const { buildUniverse } = require('../translation/extraction/buildUniverse');
 const { reviewExtraction } = require('../translation/extraction/reviewExtraction');
@@ -207,8 +207,8 @@ class TranslationPipeline {
     };
     const cancellation = { success: false, status: 'CANCELLED', appliedCount: 0,
       error: 'Translation cancelled before application. Cached translations are preserved.' };
-    const shutdown = require('./shutdownCoordinator');
-    if (shutdown.isShuttingDown()) return cancellation;
+    const { isCancelled } = require('./jobs/jobCancellation');
+    if (isCancelled()) return cancellation;
     if (options.offline === true || (options.engine || options.provider) === 'local_marian') {
       const Offline = require('../translation/offlineDisabled');
       return { success: false, status: Offline.CODE, error: Offline.MESSAGE };
@@ -319,7 +319,7 @@ class TranslationPipeline {
     // Audit 2026-12-14: with "auto" each line gets the game's language (a
     // mostly-kana line in a Chinese game goes as Japanese); see scriptDetector.
     if (sl === 'auto') {
-      const languages = require('./scriptDetector').assignSourceLanguages(texts);
+      const languages = require('./quality/scriptDetector').assignSourceLanguages(texts);
       if (global.log && Object.keys(languages.counts).length) {
         global.log('info', `[Pipeline] Idioma de origem: ${Object.entries(languages.counts)
           .map(([lang, count]) => `${count} em ${lang}`).join(', ')} (jogo em ${languages.game}).`);
@@ -421,7 +421,7 @@ class TranslationPipeline {
     // Lines the user corrected win over every other source. With
     // reuseReview (applying corrections) the other lines come from the last
     // translation and no translation service is asked.
-    const LineReview = require('./lineReview');
+    const LineReview = require('./quality/lineReview');
     let corrections = new Map(), previousLines = null;
     try { corrections = LineReview.loadCorrections(gameIdentity, tl); }
     catch (error) { global.log?.('warn', '[Pipeline] Correções do usuário não lidas: ' + error.message); }
@@ -510,7 +510,7 @@ class TranslationPipeline {
     // and every service returned both unchanged, run after run. The coverage
     // audit dismisses them with the same reasons, so they are not pending.
     {
-      const CoverageGuarantor = require('./coverageGuarantor');
+      const CoverageGuarantor = require('./quality/coverageGuarantor');
       const screen = new CoverageGuarantor({ engine: detection.engine });
       const skipped = new Map();
       for (let i = pendingTexts.length - 1; i >= 0; i--) {
@@ -527,7 +527,7 @@ class TranslationPipeline {
     // Audit 2026-12-14: lines that differ only in a number reuse one
     // translation (see numberTemplate.js): first from translations already
     // known, then one line per template goes to the services and fills the rest.
-    const NumberTemplate = require('./numberTemplate');
+    const NumberTemplate = require('./quality/numberTemplate');
     const numberTemplates = new Map();
     const templateFollowers = [];
     const fillFromTemplate = t => {
@@ -646,7 +646,7 @@ class TranslationPipeline {
         // Every service gave these back unchanged and they are not prose: keep them as they are.
         for (const id of newTranslations.echoedIds || []) {
           const row = textsById.get(id);
-          if (row && !translations.has(id) && require('./scriptDetector').keepsWhenEchoed(row.clean || row.original)) {
+          if (row && !translations.has(id) && require('./quality/scriptDetector').keepsWhenEchoed(row.clean || row.original)) {
             translations.set(id, row.clean || row.original);
             accounting.registerTranslated(id, true);
             echoKept++;
@@ -814,7 +814,7 @@ class TranslationPipeline {
 
           // Modo Normal (padrão): Aplicação parcial é terminantemente proibida quando a tradução foi interrompida com pendências
           if (options.allowPartial !== true && remainingPending.length > 0) {
-            const TranslationCertificate = require('./translationCertificate');
+            const TranslationCertificate = require('./quality/translationCertificate');
             // FASE 4 / PASSO 29 — Este segundo ponto de emissão tinha o mesmo
             // defeito de universo do primeiro: `totalDetected: texts.length`
             // e `translatable: texts.length`. Aqui ele era menos visível
@@ -872,7 +872,7 @@ class TranslationPipeline {
     }
 
     // Camada de Cobertura Garantida e Segunda Passagem Automática (Passos 9 e 10)
-    const CoverageGuarantor = require('./coverageGuarantor');
+    const CoverageGuarantor = require('./quality/coverageGuarantor');
     const guarantor = new CoverageGuarantor({ engine: detection.engine });
     let coverageReport = await guarantor.auditAndRecover(texts, translations, {
       skipProviderIds: providerRetryExclusions,
@@ -943,7 +943,7 @@ class TranslationPipeline {
           if (options.provider === 'mock' || options.mockTranslations === true) {
             for (const row of rows) got.set(row.id, '[PT] ' + row.clean);
           } else {
-            if (sl === 'auto') require('./scriptDetector').assignSourceLanguages(rows);
+            if (sl === 'auto') require('./quality/scriptDetector').assignSourceLanguages(rows);
             const engineName = options.engine || options.provider || 'multi';
             got = await require('../translation/translator').translateBatch(rows, sl, tl, engineName,
               [...glossary].map(([term, translation]) => ({ term, translation })), null,
@@ -1034,7 +1034,7 @@ class TranslationPipeline {
     if (translations.size === 0 && remainingBeforeApply > 0) {
       const stopDetails = isRateLimitedEncountered ? providerStopDetails(options.engine || options.provider) : null;
       const stop = stopDetails ? stopDetails.status : null;
-      const cause = stop ? require('./translationCertificate').providerStopLabel(stop)
+      const cause = stop ? require('./quality/translationCertificate').providerStopLabel(stop)
         : 'Nenhuma tradução válida foi obtida do provedor';
       return {
         success: false,
@@ -1050,7 +1050,7 @@ class TranslationPipeline {
       };
     }
 
-    if (shutdown.isShuttingDown()) return cancellation;
+    if (isCancelled()) return cancellation;
 
     // Correction rules (regex) on every translation, before the game is written; see fixRules.js.
     try {
@@ -1065,7 +1065,7 @@ class TranslationPipeline {
     // Copies of the game's saves before it changes (saveBackup.js); never stops the job.
     if (options.skipBackup !== true && options.saveBackup !== false) {
       try {
-        const saved = require('./saveBackup').backup(targetDir, global.DATA_DIR || path.resolve(__dirname, '../../data'));
+        const saved = require('./backup/saveBackup').backup(targetDir, global.DATA_DIR || path.resolve(__dirname, '../../data'));
         if (saved.copied) global.log?.('info', `[Pipeline] ${saved.copied} arquivos de save copiados para ${saved.dir}.`);
       } catch (error) {
         global.log?.('warn', '[Pipeline] Saves não copiados: ' + error.message);
@@ -1103,7 +1103,7 @@ class TranslationPipeline {
     // quais declara a lista de arquivos nem devolve `fileHashes`.
     //
     // Então a integração é CAPABILITY-GATED, e a cobertura é medida em teste
-    // (`tests/unit/pipelineTransaction.test.js`) para que a dívida restante
+    // (`tests/unit/backup/pipelineTransaction.test.js`) para que a dívida restante
     // seja um número reportável, e não uma frase esquecida num relatório.
     //
     // O que muda para os adapters transacionais: backup verificado ANTES de
@@ -1122,7 +1122,7 @@ class TranslationPipeline {
         return { success: false, status: 'FAILED_APPLY_PLAN', appliedCount: 0, error: error.message };
       }
     }
-    if (shutdown.isShuttingDown()) return cancellation;
+    if (isCancelled()) return cancellation;
     options.onProgress?.('applying', 0, 0);
     try {
     const podeUsarTransacao = !!(adapter && adapter.transactional === true
@@ -1132,7 +1132,7 @@ class TranslationPipeline {
     let transactionInfo = null;
 
     if (podeUsarTransacao) {
-      const { applyTransaction, STATUS: TX_STATUS } = require('./applyTransaction');
+      const { applyTransaction, STATUS: TX_STATUS } = require('./backup/applyTransaction');
       const tx = await applyTransaction({
         adapter,
         gameDir: targetDir,
@@ -1241,7 +1241,7 @@ class TranslationPipeline {
       // ------------------------------------------------------------------
       let verificationReport = null;
       try {
-        const { verifyApplied } = require('./applyVerifier');
+        const { verifyApplied } = require('./backup/applyVerifier');
         // Audit 2026-12-15: an adapter that adjusts a translation while
         // writing it (Ren'Py: common strings, repaired variables) says what
         // it wrote; the check compares with that, not the provider's text.
@@ -1260,7 +1260,7 @@ class TranslationPipeline {
         if (options.sessionId) {
           // For a later `verify`; without it the files' hashes are still compared.
           try {
-            const Receipt = require('./verificationReceipt');
+            const Receipt = require('./backup/verificationReceipt');
             Receipt.save(options.sessionId, Receipt.build(texts, expected), { sl, tl });
           } catch (error) { global.log?.('warn', '[Pipeline] Recibo da conferência não gravado: ' + error.message); }
         }
@@ -1360,7 +1360,7 @@ class TranslationPipeline {
       const runtimeStatusForCertificate = runtimeRequired ? 'UNVERIFIED' : 'NOT_REQUIRED';
 
       // Emissão e Verificação Formal do Certificado de Tradução
-      const TranslationCertificate = require('./translationCertificate');
+      const TranslationCertificate = require('./quality/translationCertificate');
 
       // FASE 4 / PASSO 29 — O UNIVERSO É O QUE O ADAPTER DECLAROU, NÃO O QUE
       // ELE DEVOLVEU.

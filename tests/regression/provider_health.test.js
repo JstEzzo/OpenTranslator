@@ -1,5 +1,5 @@
 const assert = require("assert");
-const GlobalCircuitBreaker = require("../../src/core/globalCircuitBreaker");
+const GlobalCircuitBreaker = require("../../src/core/providers/globalCircuitBreaker");
 
 console.log("=== TEST SUITE: Provider Health Monitoring & Schema ===");
 

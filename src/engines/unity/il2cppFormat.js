@@ -5,7 +5,7 @@
 // it. A file with another signature is encrypted and is refused.
 const fs = require('fs');
 const path = require('path');
-const { classifyDisplayText } = require('../../core/displayTextClassifier');
+const { classifyDisplayText } = require('../../core/quality/displayTextClassifier');
 const SIGNATURE = 0xfab11baf;
 // Same header start and literal table in all of these; later ones changed it.
 const FIRST = 24, LAST = 31;

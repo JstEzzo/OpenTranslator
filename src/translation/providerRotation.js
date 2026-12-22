@@ -366,7 +366,7 @@ async function translateRotating(rows, translateWith, options = {}) {
         // A one-word Latin text this service gave back unchanged is settled
         // (see scriptDetector.settlesOnOneEcho): it waits for no other service.
         const settled = missing.filter(row => (echoes.get(row.id) || 0) >= 1 &&
-          require('../core/scriptDetector').settlesOnOneEcho(row.clean || row.original));
+          require('../core/quality/scriptDetector').settlesOnOneEcho(row.clean || row.original));
         if (settled.length) {
           results.unchangedIds.push(...settled.map(row => row.id));
           results.echoedIds.push(...settled.map(row => row.id));

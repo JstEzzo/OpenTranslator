@@ -12,8 +12,8 @@
  *
  * Principais componentes:
  * - shutdownAll()
- * - tryListen() via src/httpServer.js
- * - startHookServer() via src/cheatServer.js
+ * - tryListen() via src/services/httpServer.js
+ * - startHookServer() via src/services/cheatServer.js
  */
 
 const fs = require("fs");
@@ -70,7 +70,7 @@ process.on("unhandledRejection", (reason) => {
 });
 
 // Signals and HTTP requests share one awaited teardown.
-const shutdownCoordinator = require('./src/core/shutdownCoordinator');
+const shutdownCoordinator = require('./src/core/jobs/shutdownCoordinator');
 global.shutdownAll = shutdownCoordinator.requestShutdown;
 shutdownCoordinator.installSignalHandlers();
 
@@ -85,7 +85,7 @@ require("./src/services/cache");
 try {
   global.STARTUP_RECOVERY = {
     checkedAt: new Date().toISOString(),
-    results: require("./src/core/applyTransaction").recoverAtStartup({ log: (level, message) => global.log(level, message) }),
+    results: require("./src/core/backup/applyTransaction").recoverAtStartup({ log: (level, message) => global.log(level, message) }),
   };
 } catch (err) {
   global.STARTUP_RECOVERY = { checkedAt: new Date().toISOString(), error: err.message, results: [] };
@@ -95,6 +95,9 @@ try {
 // ==================== SERVIDOR HTTP ====================
 const { tryListen } = require("./src/services/httpServer");
 tryListen(global.PORT);
+
+// Old records of data/ leave after the recovery above has read them.
+setImmediate(() => require('./src/core/jobs/dataHousekeeping').runAtStartup({ dataDir: global.DATA_DIR, log: (level, message) => global.log(level, message) }));
 
 // ==================== HOOK SERVER (WebSocket + HTTP 16005) ====================
 const { startHookServer } = require("./src/services/cheatServer");

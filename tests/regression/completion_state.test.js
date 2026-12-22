@@ -1,5 +1,5 @@
 const assert = require("assert");
-const TranslationAccounting = require("../../src/core/translationAccounting");
+const TranslationAccounting = require("../../src/core/quality/translationAccounting");
 
 console.log("=== TEST SUITE: Completion State & Anti-False-Success Verification ===");
 

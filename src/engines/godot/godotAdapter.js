@@ -17,12 +17,12 @@ const path = require('path');
 const os = require('os');
 const { randomUUID } = require('crypto');
 const { listPacks, engineMajor } = require('./embeddedPck');
-const Quality = require('../../core/translationQuality');
-const Placeholders = require('../../core/placeholderIntegrityValidator');
+const Quality = require('../../core/quality/translationQuality');
+const Placeholders = require('../../core/quality/placeholderIntegrityValidator');
 const { spawnSync, spawn } = require('child_process');
-const BaseEngineAdapter = require('../../core/baseEngineAdapter');
-const CodeProtector = require('../../core/codeProtector');
-const BackupManager = require('../../core/backupManager');
+const BaseEngineAdapter = require('../../core/detection/baseEngineAdapter');
+const CodeProtector = require('../../core/quality/codeProtector');
+const BackupManager = require('../../core/backup/backupManager');
 const { rollbackResult } = require('../rollbackResult');
 const GodotLocalizationProvider = require('./godotLocalizationProvider');
 const RuntimeLayer = require('./godotRuntimeLayer');
@@ -33,7 +33,7 @@ const Dialogic = require('./dialogicLine');
 const CHEATS_MARK = 'installed-with-translation';
 // The same for the runtime layer.
 const LAYER_MARK = 'installed-with-translation';
-const { PartialReport } = require('../../core/partialApply');
+const { PartialReport } = require('../../core/backup/partialApply');
 const writablePackFormats = new Set([
   'godot_pck_dialogic', 'godot_pck_tsv', 'godot_pck_csv_table', 'godot_pck_scene', 'godot_pck_locale_json', 'godot_pck_dialogue_json',
   'godot_pck_translation', 'godot_pck_po'
@@ -299,8 +299,7 @@ class GodotAdapter extends BaseEngineAdapter {
     //
     // `try { fs.unlinkSync(tmpOut); } catch (_) {}` e um caso a mao: o conversor
     // em lote recusa de proposito catch vazio que divide linha com o `try`,
-    // porque casar so a cauda derruba o `try` e deixa `} catch` solto. Ver
-    // tools/conv59.js.
+    // porque casar so a cauda derruba o `try` e deixa `} catch` solto.
     if (fs.existsSync(tmpOut)) {
       try { fs.unlinkSync(tmpOut); } catch (e) { accExtract.fail(tmpOut, e); }
     }
@@ -773,7 +772,7 @@ class GodotAdapter extends BaseEngineAdapter {
       }
     } catch (e) {
       // FASE 9 / PASSO 57 — a falha deixou de ser silenciosa.
-      // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+      // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
       accApply.fail(backupBase, e);
     }
 

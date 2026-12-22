@@ -22,7 +22,7 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/adapterBackupGate.test.js"
+          "tests/unit/backup/adapterBackupGate.test.js"
         ]
       }
     },
@@ -48,7 +48,7 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/scriptEngines.test.js"
+          "tests/unit/engines/scriptEngines.test.js"
         ]
       }
     },
@@ -74,8 +74,8 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/pixelGameProject.test.js",
-          "tests/unit/cocosCompiledLocalization.test.js"
+          "tests/unit/engines/pixelGameProject.test.js",
+          "tests/unit/engines/cocosCompiledLocalization.test.js"
         ]
       }
     },
@@ -101,8 +101,8 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/structuredWebLocalization.test.js",
-          "tests/unit/constructTransaction.test.js"
+          "tests/unit/engines/structuredWebLocalization.test.js",
+          "tests/unit/engines/constructTransaction.test.js"
         ]
       }
     },
@@ -129,7 +129,7 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/adapterBackupGate.test.js"
+          "tests/unit/backup/adapterBackupGate.test.js"
         ]
       }
     },
@@ -155,7 +155,7 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/electronWebBundle.test.js"
+          "tests/unit/engines/electronWebBundle.test.js"
         ]
       }
     },
@@ -183,7 +183,7 @@
         "screen": "NO",
         "restore": "REAL_COPY",
         "tests": [
-          "tests/unit/packedFormats.test.js"
+          "tests/unit/engines/packedFormats.test.js"
         ]
       }
     },
@@ -210,7 +210,7 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/compatibilityRepair.test.js"
+          "tests/unit/engines/compatibilityRepair.test.js"
         ]
       }
     },
@@ -236,8 +236,8 @@
         "screen": "TEST",
         "restore": "TEST",
         "tests": [
-          "tests/unit/compatibilityRepair.test.js",
-          "tests/unit/godotVersions.test.js"
+          "tests/unit/engines/compatibilityRepair.test.js",
+          "tests/unit/engines/godotVersions.test.js"
         ]
       }
     },
@@ -264,8 +264,8 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/scriptEngines.test.js",
-          "tests/unit/writeCrash.test.js"
+          "tests/unit/engines/scriptEngines.test.js",
+          "tests/unit/backup/writeCrash.test.js"
         ]
       }
     },
@@ -289,7 +289,7 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/pixelGameProject.test.js"
+          "tests/unit/engines/pixelGameProject.test.js"
         ]
       }
     },
@@ -316,8 +316,8 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/executableCompatibility.test.js",
-          "tests/unit/renpyVerifyTargetLocale.test.js"
+          "tests/unit/engines/executableCompatibility.test.js",
+          "tests/unit/engines/renpyVerifyTargetLocale.test.js"
         ]
       }
     },
@@ -344,7 +344,7 @@
         "screen": "NO",
         "restore": "NO",
         "tests": [
-          "tests/unit/nonGameInputs.test.js"
+          "tests/unit/engines/nonGameInputs.test.js"
         ]
       }
     },
@@ -371,8 +371,8 @@
         "screen": "NO",
         "restore": "REAL_COPY",
         "tests": [
-          "tests/unit/rpgMakerTransaction.test.js",
-          "tests/unit/writeCrash.test.js"
+          "tests/unit/engines/rpgMakerTransaction.test.js",
+          "tests/unit/backup/writeCrash.test.js"
         ]
       }
     },
@@ -445,7 +445,7 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/scriptEngines.test.js"
+          "tests/unit/engines/scriptEngines.test.js"
         ]
       }
     },
@@ -471,8 +471,8 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/scriptEngines.test.js",
-          "tests/unit/writeCrash.test.js"
+          "tests/unit/engines/scriptEngines.test.js",
+          "tests/unit/backup/writeCrash.test.js"
         ]
       }
     },
@@ -499,8 +499,8 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/engineDetectionEvidence.test.js",
-          "tests/unit/packedFormats.test.js"
+          "tests/unit/engines/engineDetectionEvidence.test.js",
+          "tests/unit/engines/packedFormats.test.js"
         ]
       }
     },
@@ -526,8 +526,8 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/packedFormats.test.js",
-          "tests/unit/writeCrash.test.js"
+          "tests/unit/engines/packedFormats.test.js",
+          "tests/unit/backup/writeCrash.test.js"
         ]
       }
     },
@@ -552,8 +552,8 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/scriptEngines.test.js",
-          "tests/unit/writeCrash.test.js"
+          "tests/unit/engines/scriptEngines.test.js",
+          "tests/unit/backup/writeCrash.test.js"
         ]
       }
     },
@@ -579,7 +579,7 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/wolfRecoveryIntegrity.test.js"
+          "tests/unit/engines/wolfRecoveryIntegrity.test.js"
         ]
       }
     }

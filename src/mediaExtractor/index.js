@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const engineDetector = require("../core/engineDetector");
+const engineDetector = require("../core/detection/engineDetector");
 
 const RenPyMediaExtractor = require("./RenPyMediaExtractor");
 const RPGMakerMediaExtractor = require("./RPGMakerMediaExtractor");

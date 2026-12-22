@@ -1,7 +1,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const EngineDetector = require('../../src/core/engineDetector');
+const EngineDetector = require('../../src/core/detection/engineDetector');
 
 console.log('=== TEST SUITE 1: Engine Detection Across All Supported Engines ===');
 

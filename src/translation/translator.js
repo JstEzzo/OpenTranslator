@@ -11,15 +11,15 @@
  * Domínio / Provedores de Tradução (Translation Domain & External Gateways)
  */
 
-const GlobalCircuitBreaker = require("../core/globalCircuitBreaker");
-const ProviderGateway = require("../core/providerGateway");
+const GlobalCircuitBreaker = require("../core/providers/globalCircuitBreaker");
+const ProviderGateway = require("../core/providers/providerGateway");
 // G1/G2: TODA abertura de socket passa por aqui. O import é obrigatório: sem
 // ele o runtime lança "ProviderHttp is not defined" em TODOS os providers e o
 // translateBatch devolve Map vazio — falha silenciosa, sem erro visível.
-const ProviderHttp = require("../core/providerHttp");
-const ProviderErrorClassifier = require("../core/providerErrorClassifier");
-const LogDeduplicator = require("../core/logDeduplicator");
-const TextChunker = require("../core/textChunker");
+const ProviderHttp = require("../core/providers/providerHttp");
+const ProviderErrorClassifier = require("../core/providers/providerErrorClassifier");
+const LogDeduplicator = require("../core/jobs/logDeduplicator");
+const TextChunker = require("../core/quality/textChunker");
 if (typeof global.log !== "function") global.log = (lvl, msg) => {};
 const path = require("path");
 const https = require("https");
@@ -435,7 +435,7 @@ async function translateMicrosoftOfficial(unique, sl, tl, cfg, onBatchTranslated
   const headers = { "Content-Type": "application/json", "Ocp-Apim-Subscription-Key": String(cfg.bingApiKey).trim() };
   if (String(cfg.bingRegion || "").trim()) headers["Ocp-Apim-Subscription-Region"] = String(cfg.bingRegion).trim();
   for (const batch of microsoftBatches(unique)) {
-    if (require("../core/shutdownCoordinator").isShuttingDown()) {
+    if (require("../core/jobs/jobCancellation").isCancelled()) {
       throw Object.assign(new Error("Translation cancelled during shutdown"), { code: "TRANSLATION_CANCELLED" });
     }
     results.attemptedIds.push(...batch.flatMap(([, related]) => related.map(row => row.id)));
@@ -508,7 +508,7 @@ async function translateMicrosoftEdge(unique, sl, tl, onBatchTranslated) {
   const resent = new Set();
   for (let next = 0; next < queue.length; next++) {
     const batch = queue[next];
-    if (require("../core/shutdownCoordinator").isShuttingDown()) {
+    if (require("../core/jobs/jobCancellation").isCancelled()) {
       throw Object.assign(new Error("Translation cancelled during shutdown"), { code: "TRANSLATION_CANCELLED" });
     }
     if (!batch.resend) results.attemptedIds.push(...batch.flatMap(([, related]) => related.map(row => row.id)));
@@ -584,7 +584,7 @@ async function translateBingUnique(unique, texts, sl, tl, onBatchTranslated, opt
   let completed = 0;
   await limitConcurrency(3, unique, async ([clean, related]) => {
     if (results.rateLimited) return;
-    if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled = true; return; }
+    if (require("../core/jobs/jobCancellation").isCancelled()) { results.cancelled = true; return; }
     if (blocked()) { results.rateLimited = true; return; }
     if (results.requestRejected) return;
     let translated;
@@ -638,7 +638,7 @@ function dropRejectedAnswers(outcome, rows, tl, provider, tally, lostMarkerIds =
     // was refused only by the coverage audit at the end, when no service was
     // left to try (1,011 lines in one game). It is refused here now, so the
     // next service or the try between the markers gets it.
-    if (!issues.length && !require("../core/scriptDetector").isTranslated(source, corrected, { targetLang: tl }).covered) {
+    if (!issues.length && !require("../core/quality/scriptDetector").isTranslated(source, corrected, { targetLang: tl }).covered) {
       issues.push("STILL_SOURCE_SCRIPT");
     }
     if (!issues.length) continue;
@@ -848,7 +848,7 @@ async function translateRotatingChecked(texts, sl, tl, glossary, onBatchTranslat
       triedBefore: options.rotationTriedBefore,
       echoesBefore: options.rotationEchoesBefore,
       breaker: GlobalCircuitBreaker.getInstance(),
-      isCancelled: () => require("../core/shutdownCoordinator").isShuttingDown(),
+      isCancelled: () => require("../core/jobs/jobCancellation").isCancelled(),
       log: (level, message) => global.log && global.log(level, message),
     });
 }
@@ -1136,8 +1136,8 @@ async function translateMultiBatch(texts, sl, tl, glossary, onBatchTranslated) {
   return translateBatch(texts, sl, tl, "multi", glossary, onBatchTranslated);
 }
 
-const TranslationQuality = require('../core/translationQuality');
-const CodeProtector = require('../core/codeProtector');
+const TranslationQuality = require('../core/quality/translationQuality');
+const CodeProtector = require('../core/quality/codeProtector');
 
 function readGoogleSegments(response, submittedText) {
   const segments = response?.[0];
@@ -1314,7 +1314,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     const errors = new Map();
     await limitConcurrency(2, batches, async batch => {
       if (results.rateLimited || results.cancelled) return;
-      if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled = true; return; }
+      if (require("../core/jobs/jobCancellation").isCancelled()) { results.cancelled = true; return; }
       const health = breaker.canExecute("papago", { reserveProbe: false });
       if (!health.allowed) {
         results.rateLimited = true;
@@ -1411,7 +1411,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     }
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      if (require("../core/shutdownCoordinator").isShuttingDown()) { const error=new Error("Translation cancelled during shutdown");error.code="TRANSLATION_CANCELLED";throw error; }
+      if (require("../core/jobs/jobCancellation").isCancelled()) { const error=new Error("Translation cancelled during shutdown");error.code="TRANSLATION_CANCELLED";throw error; }
       // Re-verifica o circuit breaker antes de cada tentativa
       const checkLoop = breaker.canExecute("google:gtx", { reserveProbe: false });
       if (!checkLoop.allowed) {
@@ -1533,7 +1533,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
   // Returns "ok", "rate" (plain 429: retry smaller), "stop" (block/cooldown),
   // "failed" (this batch only) or "cancelled".
   const processBatch = async (batch, bIdx) => {
-    if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled=true; return "cancelled"; }
+    if (require("../core/jobs/jobCancellation").isCancelled()) { results.cancelled=true; return "cancelled"; }
     await new Promise((r) => setTimeout(r, 200 + Math.floor(Math.random() * 100)));
     const joined = batch.map(([clean]) => plainVoicedMarks(clean)).join(SEP);
     try {
@@ -1641,7 +1641,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
       global.log("warn", `[Google] HTTP 429: lote reduzido para ${limits.maxCharacters} caracteres / ${limits.maxItems} textos; aguardando ${Math.ceil(waitMs / 1000)}s e continuando.`);
       const deadline = Date.now() + waitMs;
       while (Date.now() < deadline) {
-        if (require("../core/shutdownCoordinator").isShuttingDown()) { results.cancelled = true; break; }
+        if (require("../core/jobs/jobCancellation").isCancelled()) { results.cancelled = true; break; }
         await new Promise((r) => setTimeout(r, Math.min(250, Math.max(0, deadline - Date.now()))));
       }
       continue;
@@ -1657,7 +1657,7 @@ async function translateBatchUnchecked(texts, sl, tl, engine, glossary, onBatchT
     }
   }
 
-  if (results.cancelled || require("../core/shutdownCoordinator").isShuttingDown()) { const error=new Error("Translation cancelled during shutdown; completed translations remain in cache");error.code="TRANSLATION_CANCELLED";throw error; }
+  if (results.cancelled || require("../core/jobs/jobCancellation").isCancelled()) { const error=new Error("Translation cancelled during shutdown; completed translations remain in cache");error.code="TRANSLATION_CANCELLED";throw error; }
 
   if (results.rateLimited) {
     LogDeduplicator.getInstance().emitSummary("google:gtx", {

@@ -32,7 +32,7 @@ NON_TRANSLATABLE_KEYWORDS = {
     "linebreaking"
 }
 
-# Mirrors src/core/nonGameDocuments.js: readmes, manuals, Q&A sheets and logs
+# Mirrors src/core/quality/nonGameDocuments.js: readmes, manuals, Q&A sheets and logs
 # shipped next to the game are not text the game displays.
 DOCUMENT_PREFIX = re.compile(r'^(?:read[ _-]?me|license|licence|changelog|changes|credits|instructions|manual|faq|eula|copyright|disclaimer|qa)(?:[._ -]|$)')
 DOCUMENT_WORDS = ('説明書', '操作方法', '免责声明', '免責', 'お読みください', 'はじめに', '注意事項', '更新履歴', '変更履歴', 'セーブデータの移動方法')

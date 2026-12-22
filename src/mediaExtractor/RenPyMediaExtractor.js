@@ -9,7 +9,7 @@ class RenPyMediaExtractor extends BaseMediaExtractor {
   }
 
   getPythonExecutable() {
-    const root = global.ROOT || path.resolve(__dirname, "../../..");
+    const root = global.ROOT || path.resolve(__dirname, "../..");
     const embeddedPy = path.join(root, "resources", "renpy", "python", "python.exe");
     if (fs.existsSync(embeddedPy)) return embeddedPy;
     return "python";

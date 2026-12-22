@@ -235,7 +235,7 @@ async function main() {
     assert.strictEqual(s10.status, 404, `esperado 404, veio ${s10.status}`);
   });
 
-  const s11 = await rawRequest({ method: 'GET', path: '/loaders/mzHook.dll' });
+  const s11 = await rawRequest({ method: 'GET', path: '/loaders/krkr2Hook.dll' });
   test('S11 /loaders/*.dll NAO servidos', () => {
     assert.strictEqual(s11.status, 404, `esperado 404, veio ${s11.status}`);
   });

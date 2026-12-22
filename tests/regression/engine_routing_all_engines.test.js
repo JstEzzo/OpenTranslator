@@ -4,8 +4,8 @@
  */
 
 const assert = require("assert");
-const RenPyAppDataResolver = require("../../src/discovery/renpyAppDataResolver");
-const EngineRoutingGuard = require("../../src/core/engineRoutingGuard");
+const RenPyAppDataResolver = require("../../src/engines/renpy/renpyAppDataResolver");
+const EngineRoutingGuard = require("../../src/core/detection/engineRoutingGuard");
 
 async function run() {
   console.log("=== TEST SUITE: Engine Routing Full Matrix (MZ, Ren'Py, Unity, Generic) ===");

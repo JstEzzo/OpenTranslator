@@ -6,7 +6,7 @@
 // other chunks and are never offered for translation.
 const fs = require('fs');
 const path = require('path');
-const { classifyDisplayText } = require('../../core/displayTextClassifier');
+const { classifyDisplayText } = require('../../core/quality/displayTextClassifier');
 const FILES = ['data.win', 'game.unx', 'game.ios'];
 
 function readChunks(bytes) {

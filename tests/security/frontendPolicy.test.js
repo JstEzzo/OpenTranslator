@@ -24,4 +24,4 @@ function request(url){return new Promise((resolve,reject)=>{const req=http.get({
   const health=await request('/api/health');assert.equal(health.status,200);assert.equal(JSON.parse(health.body).status,'healthy');
   const script=await request('/app.js');assert.equal(script.status,200);assert(script.body.includes('async function rpc'));
  });
-})().catch(e=>{fail++;console.error(e.stack);}).finally(()=>{server.close();require('../../src/services/cache').closeDb();const memory=require('../../src/core/translationMemory');if(memory.db?.open)memory.db.close();console.log(`pass=${pass} fail=${fail}`);process.exitCode=fail?1:0;});
+})().catch(e=>{fail++;console.error(e.stack);}).finally(()=>{server.close();require('../../src/services/cache').closeDb();const memory=require('../../src/core/quality/translationMemory');if(memory.db?.open)memory.db.close();console.log(`pass=${pass} fail=${fail}`);process.exitCode=fail?1:0;});

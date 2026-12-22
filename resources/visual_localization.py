@@ -14,7 +14,7 @@ from visual_title_card import title_card
 
 
 def matchpatch(rgb, mask):
-    executable = Path(__file__).resolve().parents[1] / "Tool" / "gmic" / "gmic.exe"
+    executable = Path(__file__).resolve().parent / "gmic" / "gmic.exe"
     if not executable.is_file():
         raise ValueError("G'MIC is unavailable")
     with tempfile.TemporaryDirectory(prefix="opent-gmic-") as directory:

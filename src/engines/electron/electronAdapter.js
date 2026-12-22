@@ -10,9 +10,9 @@ const AsarRepacker = require("./asarRepacker");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const BaseEngineAdapter = require("../../core/baseEngineAdapter");
-const CodeProtector = require("../../core/codeProtector");
-const BackupManager = require("../../core/backupManager");
+const BaseEngineAdapter = require("../../core/detection/baseEngineAdapter");
+const CodeProtector = require("../../core/quality/codeProtector");
+const BackupManager = require("../../core/backup/backupManager");
 const AsarUtil = require("./asarUtil");
 const WebBundle = require("./webBundleStrings");
 
@@ -21,7 +21,7 @@ const WebBundle = require("./webBundleStrings");
 const CONFIG_JSON = /(^|\/)(package(-lock)?\.json|tsconfig[^/]*\.json|jsconfig\.json|composer\.json|\.?eslintrc[^/]*\.json|[^/]*\.map)$/i;
 const BUNDLE_JS = /\.(m?js|cjs)$/i;
 const skipPath = relative => /(^|\/)node_modules\//.test(relative) || CONFIG_JSON.test(relative);
-const { PartialReport } = require('../../core/partialApply');
+const { PartialReport } = require('../../core/backup/partialApply');
 const { rollbackResult } = require('../rollbackResult.js');
 
 class ElectronAdapter extends BaseEngineAdapter {
@@ -414,7 +414,7 @@ class ElectronAdapter extends BaseEngineAdapter {
             }
           } catch (e) {
             // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
-            // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+            // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
             accApply.fail(asarPath, e);
           }
         }

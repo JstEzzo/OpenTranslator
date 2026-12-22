@@ -100,7 +100,7 @@ function reportFor(jobId, game, knownJob) {
   const found = knownJob ? { ok: true, job: knownJob } : require('../core/gameService').getJob(jobId);
   if (!found.ok || (game && game !== found.job.gameDir)) throw usage('Job not found for the selected game.');
   const { job } = found;
-  const result = require('../core/jobSystem').loadCheckpoint(jobId)?.result;
+  const result = require('../core/jobs/jobSystem').loadCheckpoint(jobId)?.result;
   const certificate = result?.certificate;
   const status = result?.status || job.resultStatus || job.state;
   let outcome = 'FAILED';
@@ -228,7 +228,7 @@ function savesLine(saves) {
     : `Saves: ${saves.count} de ${saves.count} arquivos iguais a antes.`];
 }
 async function keepingSaves(game, work) {
-  const Saves = require('../core/saveBackup');
+  const Saves = require('../core/backup/saveBackup');
   let before = null;
   try { before = Saves.snapshot(game); } catch { /* not readable: nothing is claimed */ }
   const result = await work();
@@ -482,7 +482,7 @@ async function translate(game, args) {
   // the next defect to fix in the OpenTranslator, without a separate scan.
   let leftovers = null;
   try {
-    const found = await require('../core/leftovers').find(game);
+    const found = await require('../core/quality/leftovers').find(game);
     if (found.ok) {
       leftovers = { total: found.total, byReason: found.byReason, top: found.groups.slice(0, 10),
         pluginCommandTotal: found.pluginCommandTotal, pluginCommands: (found.pluginCommands || []).slice(0, 10),
@@ -491,7 +491,7 @@ async function translate(game, args) {
     }
   } catch (error) { global.log('warn', 'Leftovers not counted: ' + error.message); }
   let runtimePlugins = [];
-  try { runtimePlugins = require('../core/runtimePlugins').status(game); } catch { /* reported as none */ }
+  try { runtimePlugins = require('../core/running/runtimePlugins').status(game); } catch { /* reported as none */ }
   const otherSessions = (recovery?.backups || []).filter(backup => backup.sessionId !== started.jobId).length;
   return { ...result, ranIn: jobs.where, leftovers, runtimePlugins, otherSessions, backups: (recovery?.backups || []).filter(backup => backup.sessionId === started.jobId)
     .map(({ store, sessionId, files }) => ({ store, sessionId, files })) };
@@ -507,9 +507,9 @@ async function dispatch(command, args) {
     // The translation service logs pieces of text; nothing of the pictures is shown or logged.
     global.log = () => {};
     let last = 0;
-    return require('../core/imageFolderTranslation').translateFolder(args.input, {
+    return require('../core/images/imageFolderTranslation').translateFolder(args.input, {
       output: args['output-dir'], sl: args.source, tl: args.target,
-      stopped: () => require('../core/shutdownCoordinator').isShuttingDown(),
+      stopped: () => require('../core/jobs/shutdownCoordinator').isShuttingDown(),
       say: (stage, done, total) => {
         if (done !== total && Date.now() - last < 15000) return;
         last = Date.now();
@@ -527,13 +527,13 @@ async function dispatch(command, args) {
     if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
       throw usage('The executable must be inside the selected game directory.');
     }
-    const observation = require('../core/gameObservation');
+    const observation = require('../core/running/gameObservation');
     const report = observation.capture({ pid: Number(args.pid), executable,
       startedUtc: args['started-utc'], directory: args['evidence-dir'], clientOnly: Boolean(args.target) });
     return args.target ? observation.translateCapture(report, args.source || 'auto', args.target) : report;
   }
   if (command === 'detect') {
-    const detected = await require('../core/engineDetector').detect(game);
+    const detected = await require('../core/detection/engineDetector').detect(game);
     return { ...detected, gameEngine: detected.engine, game };
   }
   if (command === 'doctor') {
@@ -551,14 +551,14 @@ async function dispatch(command, args) {
       verify: () => dispatch('verify', { game, job: result.jobId }),
       smoke: () => dispatch('smoke', { game, maps: args.maps, 'seconds-per-map': args['seconds-per-map'] }),
       say: text => human ? process.stderr.write(text + '\n') : event({ event: 'checking' }),
-      stopped: () => require('../core/shutdownCoordinator').isShuttingDown() }) };
+      stopped: () => require('../core/jobs/shutdownCoordinator').isShuttingDown() }) };
   }
   // Lists what is still in the source language, by place and reason (counts only).
-  if (command === 'leftovers' || command === 'sobras') return require('../core/leftovers').find(game);
+  if (command === 'leftovers' || command === 'sobras') return require('../core/quality/leftovers').find(game);
   if (command === 'report' || command === 'verify') {
     const report = reportFor(args.job, game);
     if (command === 'report') return report;
-    const manager = new (require('../core/backupManager'))();
+    const manager = new (require('../core/backup/backupManager'))();
     const root = report.evidenceDirectory && fs.realpathSync(report.evidenceDirectory);
     const relativeRoot = root && path.relative(fs.realpathSync(report.game), root);
     if (relativeRoot && (path.isAbsolute(relativeRoot) || relativeRoot.split(path.sep)[0] === '..')) {
@@ -577,11 +577,11 @@ async function dispatch(command, args) {
     }).map(entry => entry.file);
     // Audit 2026-12-19: the texts too, read from the game as it is now.
     let content = null;
-    const Receipt = require('../core/verificationReceipt');
+    const Receipt = require('../core/backup/verificationReceipt');
     const receipt = root && Receipt.load(report.jobId);
     if (receipt) {
-      const detection = await require('../core/engineDetector').detect(report.game);
-      const adapter = require('../core/engineRegistry').resolveAdapter(detection);
+      const detection = await require('../core/detection/engineDetector').detect(report.game);
+      const adapter = require('../core/detection/engineRegistry').resolveAdapter(detection);
       content = adapter ? await Receipt.check(adapter, root, receipt)
         : { verified: false, checked: receipt.rows.length, error: 'No adapter for this engine.' };
     }
@@ -709,7 +709,7 @@ async function main() {
     try { fs.appendFileSync(logFile, `[${stamp}] [${String(level).toUpperCase().padEnd(7)}] [cli]                     ${text}\n`); }
     catch { /* the stderr line is enough */ }
   };
-  const shutdown = require('../core/shutdownCoordinator');
+  const shutdown = require('../core/jobs/shutdownCoordinator');
   const cancel = () => shutdown.requestCancellation('CLI interrupted');
   process.once('SIGINT', cancel);
   process.once('SIGTERM', cancel);

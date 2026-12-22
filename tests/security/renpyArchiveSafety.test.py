@@ -20,7 +20,7 @@ def load(name, file):
 
 class ArchiveSafety(unittest.TestCase):
     def test_all_rpa_readers_reject_executable_globals(self):
-        for folder in ['rpatool', 'unren_tools']:
+        for folder in ['rpatool']:
             with self.subTest(reader=folder), tempfile.TemporaryDirectory(prefix='ot-rpa-safe-') as temp:
                 marker = Path(temp) / 'unexpected-marker.txt'
                 class Payload:
@@ -35,7 +35,7 @@ class ArchiveSafety(unittest.TestCase):
 
     def test_primitive_legacy_and_modern_indexes_remain_readable(self):
         index = {'script.rpy': [(70, 20, b'prefix')], '日本語.rpy': [(100, 8)]}
-        for folder in ['rpatool', 'unren_tools']:
+        for folder in ['rpatool']:
             reader = load('ot_' + folder, REN / folder / 'rpatool.py')
             for protocol in [2, 3, 4, 5]:
                 with self.subTest(reader=folder, protocol=protocol):
@@ -84,7 +84,7 @@ class ArchiveSafety(unittest.TestCase):
                 self.assertEqual(file.read_bytes(), expected)
 
     def test_archive_paths_reject_windows_and_posix_escapes(self):
-        for folder in ['rpatool', 'unren_tools']:
+        for folder in ['rpatool']:
             reader = load('ot_' + folder, REN / folder / 'rpatool.py')
             for name in ['../outside', '..\\outside', '/absolute', 'C:\\outside', '\\\\server\\file', 'safe/../../outside', 'file:stream']:
                 with self.subTest(reader=folder, name=name):

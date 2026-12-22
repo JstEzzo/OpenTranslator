@@ -1,5 +1,5 @@
 const assert = require("assert");
-const LogDeduplicator = require("../../src/core/logDeduplicator");
+const LogDeduplicator = require("../../src/core/jobs/logDeduplicator");
 
 console.log("=== TEST SUITE: Log Deduplication & Rate Limit Storm Suppression ===");
 

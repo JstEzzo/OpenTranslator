@@ -8,11 +8,11 @@
 // so backup, stale-source refusal, hashes and restoration are the same for all.
 const fs = require('fs');
 const path = require('path');
-const BaseEngineAdapter = require('../../core/baseEngineAdapter');
-const BackupManager = require('../../core/backupManager');
-const CodeProtector = require('../../core/codeProtector');
-const Placeholders = require('../../core/placeholderIntegrityValidator');
-const { startApplyContract, resolveInsideRoot } = require('../../core/applyContract');
+const BaseEngineAdapter = require('../../core/detection/baseEngineAdapter');
+const BackupManager = require('../../core/backup/backupManager');
+const CodeProtector = require('../../core/quality/codeProtector');
+const Placeholders = require('../../core/quality/placeholderIntegrityValidator');
+const { startApplyContract, resolveInsideRoot } = require('../../core/backup/applyContract');
 const { rollbackResult } = require('../rollbackResult.js');
 
 const unitId = (engine, unit) => `${engine}:${unit.file}:${unit.key}`;

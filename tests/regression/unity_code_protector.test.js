@@ -1,4 +1,4 @@
-const CodeProtector = require('../../src/core/codeProtector');
+const CodeProtector = require('../../src/core/quality/codeProtector');
 
 function runUnityProtectionTests() {
   const protector = new CodeProtector("unity");

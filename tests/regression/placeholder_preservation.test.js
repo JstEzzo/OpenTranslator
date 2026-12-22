@@ -1,5 +1,5 @@
 const assert = require('assert');
-const UniversalTokenEngine = require('../../src/core/universalTokenEngine');
+const UniversalTokenEngine = require('../../src/core/quality/universalTokenEngine');
 
 console.log('=== TEST SUITE 7: Universal Placeholder & Token Preservation ===');
 

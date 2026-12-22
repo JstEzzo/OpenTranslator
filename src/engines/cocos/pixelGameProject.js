@@ -2,8 +2,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const QA = require('../../core/qaEngine');
-const {startApplyContract}=require('../../core/applyContract');
+const QA = require('../../core/quality/qaEngine');
+const {startApplyContract}=require('../../core/backup/applyContract');
 const FILE = 'Resources/data/project.json';
 const IV = Buffer.from('A047E93D230A4C62A744B1A4EE857FBA', 'hex');
 const ORDER = [11,8,9,10,13,14,15,12,3,0,1,2,5,6,7,4];

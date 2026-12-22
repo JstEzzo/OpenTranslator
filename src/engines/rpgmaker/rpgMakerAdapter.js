@@ -7,12 +7,12 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const BaseEngineAdapter = require("../../core/baseEngineAdapter");
-const CodeProtector = require("../../core/codeProtector");
-const BackupManager = require("../../core/backupManager");
-const { extractGameTexts } = require('../../extractors/extractor');
+const BaseEngineAdapter = require("../../core/detection/baseEngineAdapter");
+const CodeProtector = require("../../core/quality/codeProtector");
+const BackupManager = require("../../core/backup/backupManager");
+const { extractGameTexts } = require('./extractor');
 const { patchGameData, backupGameData, restoreOldestBackup } = require('../../core/gameEngine');
-const { PartialReport } = require('../../core/partialApply');
+const { PartialReport } = require('../../core/backup/partialApply');
 const TextWrap = require('./installTextWrap');
 const Cheats = require('./installCheats');
 const RuntimeLayer = require('./runtimeLayer');
@@ -57,7 +57,7 @@ class RpgMakerAdapter extends BaseEngineAdapter {
         isRuby = dFiles.some(f => f.endsWith(".rvdata2") || f.endsWith(".rvdata") || f.endsWith(".rxdata"));
       } catch (e) {
         // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
-        // Ver src/core/partialApply.js: quem decide o `success` e o relatorio.
+        // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
         accApply.fail(gameDir, e);
       }
     }
@@ -101,7 +101,7 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       // again as if they were new. A text counts as applied only when a
       // session holds a different original whose saved translation is the
       // current text.
-      const memory = require('../../core/translationMemory');
+      const memory = require('../../core/quality/translationMemory');
       const gameId = options.gameId || require('crypto').createHash('sha256').update(path.resolve(gameDir)).digest('hex');
       const unresolved = new Set(rawTexts.map((_, index) => index));
       const sessions = this.backupManager.listSessions(gameDir).filter(item => item.engine === 'rpgmaker');

@@ -11,8 +11,8 @@ const path = require('node:path');
 const temporary = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'opent-formats-'));
 global.DATA_DIR = path.join(temporary, 'state');
 const Pipeline = require('../src/core/translationPipeline');
-const registry = require('../src/core/engineRegistry');
-const Detector = require('../src/core/engineDetector');
+const registry = require('../src/core/detection/engineRegistry');
+const Detector = require('../src/core/detection/engineDetector');
 let number = 0, pass = 0, fail = 0;
 
 async function check(name, run) {
