@@ -8,6 +8,7 @@ Consulte config/engineCompatibility.json, config/automationCompatibilityEvidence
 - XP/VX/VX Ace: diferencie RGSS1/2/3, Ruby Marshal, codificação e arquivos empacotados.
 - Godot 3/4: confira versão e flags de PCK solto ou embutido, dicionários, cenas, scripts compilados e fontes. O perfil `godot-regional-flat-json-catalog` exige correspondência exata ou regional única e preserva os demais idiomas. Consulte também a evidência de dicionários l10n.
 - Unity: diferencie Managed e IL2CPP. Verifique fontes TextMeshPro e versão do loader, se aplicável.
+  Poucos textos extraídos de um jogo grande = textos em objetos não lidos (2026-12-22): TextMeshPro usa `m_text`, `UI.Text` usa `m_Text`. Campos por idioma nos scripts do jogo (`EN_Text`/`JP_Text`, `bark`/`JP_Bark`) são lidos em um idioma só, então o jogador precisa deixar o jogo nele. Campos que o código compara com texto fixo ou grava no save são chaves e ficam no original (`unity_fields.py`, `ManagedTextFlow.cs`).
 - Wolf 1/2/3: verifique versão, codificação, reconstrução e restauração.
 - Ren'Py 6/7/8: diferencie Python 2 e 3, scripts, RPA e RPYC. Preserve tags e interpolação.
 - Unreal: separe LocRes, Pak e IoStore. Confira prioridade e idioma carregado.

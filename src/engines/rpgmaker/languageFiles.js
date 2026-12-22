@@ -13,7 +13,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { load: loadPluginIndex } = require('./pluginTextData');
-const { divide, normalize } = require('./nativeTextData');
+const { dataDirectory, divide, normalize } = require('./nativeTextData');
+const TranslationRegistry = require('./translationRegistry');
 const { replaceFile } = require('../../utils/replaceFile');
 
 const SECTIONS = ['system', 'db', 'strings', 'overrides'];
@@ -70,7 +71,7 @@ function find(game, { sl } = {}) {
 
 function extract(game, options = {}) {
   const found = find(game, options);
-  if (!found) return null;
+  if (!found) return TranslationRegistry.extract(game, dataDirectory(game), options);
   const { chosen } = found, file = path.relative(game, chosen.file).replace(/\\/g, '/');
   const texts = [];
   for (const section of SECTIONS) {
@@ -100,7 +101,8 @@ function extract(game, options = {}) {
 
 // A message window breaks lines by itself (TextWrap); menu descriptions and
 // system texts keep the number of lines they had.
-const layout = (text, value) => text.keys[0] === 'strings' || text.keys[0] === 'overrides' ? normalize(value)
+const layout = (text, value) => text.room ? divide(normalize(value), TranslationRegistry.lineCount(text, normalize(value))).join('\n')
+  : text.keys[0] === 'strings' || text.keys[0] === 'overrides' ? normalize(value)
   : divide(normalize(value), text.original.split('\n').length).join('\n');
 
 function apply(game, texts, translations) {
@@ -115,9 +117,10 @@ function apply(game, texts, translations) {
       const raw = fs.readFileSync(target, 'utf8');
       byFile.set(text.file, { target, raw, data: parse(target) });
     }
-    const { data } = byFile.get(text.file), [section, key] = text.keys;
-    if (data[section]?.[key] !== text.original) throw new Error('Language file changed before application');
-    data[section][key] = layout(text, translated);
+    const { data } = byFile.get(text.file), key = text.keys.at(-1);
+    const holder = text.keys.slice(0, -1).reduce((node, step) => node?.[step], data);
+    if (holder?.[key] !== text.original) throw new Error('Language file changed before application');
+    holder[key] = layout(text, translated);
     count++;
   }
   const modifiedFiles = [], fileHashes = {};

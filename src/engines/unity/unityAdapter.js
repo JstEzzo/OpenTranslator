@@ -136,6 +136,33 @@ class UnityAdapter extends BaseEngineAdapter {
   }
 
   /**
+   * Texts written in the game's own code, and the script fields that code only
+   * shows on screen or uses as keys (their values are in the serialized assets).
+   */
+  _readManagedTexts(root) {
+    const managedAsm = this._findManagedAssembly(root);
+    if (!managedAsm || !fs.existsSync(managedAsm)) return { texts: [] };
+    const output = path.join(os.tmpdir(), `opent-managed-${randomUUID()}.json`);
+    try {
+      execFileSync("powershell.exe", [
+        "-ExecutionPolicy", "Bypass",
+        "-File", path.resolve(__dirname, "cecil_bridge.ps1"),
+        "-AssemblyPath", managedAsm,
+        "-Mode", "extract",
+        "-OutputFile", output
+      ], { maxBuffer: 100 * 1024 * 1024, cwd: root, windowsHide: true });
+      const result = JSON.parse(fs.readFileSync(output, "utf-8").replace(/^\uFEFF/, ""));
+      if (!result.success || !Array.isArray(result.texts)) throw new Error("The managed text reader returned invalid data.");
+      const file = path.relative(root, managedAsm).replace(/\\/g, "/");
+      return { texts: result.texts.map(t => ({ ...t, file })), fields: { shown: result.displayFields || [], keys: result.keyFields || [] } };
+    } catch (error) {
+      return { texts: [], error: error.message };
+    } finally {
+      fs.rmSync(output, { force: true });
+    }
+  }
+
+  /**
    * Extração unificada de textos de jogos Unity (Mono e IL2CPP).
    */
   async extract(gameDir, options = {}) {
@@ -147,12 +174,17 @@ class UnityAdapter extends BaseEngineAdapter {
       let rawTexts = [];
       let assetBridgeError = null;
       let diagnostics = null;
+      const managed = !isIl2cpp && options.includeManagedLiterals !== false
+        ? this._readManagedTexts(root) : { texts: [] };
+      const fieldsFile = managed.fields ? path.join(os.tmpdir(), `opent-fields-${randomUUID()}.json`) : null;
       try {
+        if (fieldsFile) fs.writeFileSync(fieldsFile, JSON.stringify(managed.fields), { encoding: "utf-8", flag: "wx" });
         const stdout = execFileSync(
           pyBin,
           [this.bridgeScript, "--game-dir", root, "--mode", "extract", "--source-language", options.sl || 'auto',
             // Post-apply verification reads translated bundle strings too.
-            ...(options.verifyTargetLocale ? ["--all-strings"] : [])],
+            ...(options.verifyTargetLocale ? ["--all-strings"] : []),
+            ...(fieldsFile ? ["--display-fields", fieldsFile] : [])],
           { maxBuffer: 100 * 1024 * 1024, cwd: root }
         ).toString("utf-8");
 
@@ -165,39 +197,13 @@ class UnityAdapter extends BaseEngineAdapter {
       } catch (assetErr) {
         assetBridgeError = assetErr;
         // Keep the failure unless the managed-assembly fallback actually succeeds.
+      } finally {
+        if (fieldsFile) fs.rmSync(fieldsFile, { force: true });
       }
 
-      // If no serialized TextAssets found and engine is Mono, extract managed assembly literals
-      if (!isIl2cpp && !assetBridgeError && options.includeManagedLiterals !== false) {
-        const managedAsm = this._findManagedAssembly(root);
-        if (managedAsm && fs.existsSync(managedAsm)) {
-          const cecilScript = path.resolve(__dirname, "cecil_bridge.ps1");
-          const tempOut = path.join(os.tmpdir(), `opent-managed-${randomUUID()}.json`);
-          try {
-            execFileSync("powershell.exe", [
-              "-ExecutionPolicy", "Bypass",
-              "-File", cecilScript,
-              "-AssemblyPath", managedAsm,
-              "-Mode", "extract",
-              "-OutputFile", tempOut
-            ], { maxBuffer: 100 * 1024 * 1024, cwd: root });
-
-            if (fs.existsSync(tempOut)) {
-              const cecilRes = JSON.parse(fs.readFileSync(tempOut, "utf-8").replace(/^\uFEFF/, ""));
-              fs.unlinkSync(tempOut);
-              if (cecilRes.success && Array.isArray(cecilRes.texts)) {
-                const relFile = path.relative(root, managedAsm).replace(/\\/g, "/");
-                rawTexts.push(...cecilRes.texts.map(t => ({
-                  ...t,
-                  file: relFile
-                })));
-              }
-            }
-          } catch (cecilErr) {
-            diagnostics = { ...diagnostics, managedTextError: cecilErr.message };
-            if (fs.existsSync(tempOut)) fs.unlinkSync(tempOut);
-          }
-        }
+      if (!assetBridgeError) {
+        rawTexts.push(...managed.texts);
+        if (managed.error) diagnostics = { ...diagnostics, managedTextError: managed.error };
       }
 
       // IL2CPP has no managed assembly: the texts of its code are in the metadata.

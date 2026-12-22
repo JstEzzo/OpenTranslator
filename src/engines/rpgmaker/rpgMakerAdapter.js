@@ -89,7 +89,8 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     const verify = options.verifyTargetLocale === true;
     const rawTexts = language ? [...language.texts,
       // What the language file leaves out still comes from the data files and plugins.
-      ...nativeData.texts.filter(text => verify || !language.covers(text)),
+      // A registry finds its texts by the original data files: those stay as they are.
+      ...nativeData.texts.filter(text => verify || !(language.keepsData || language.covers(text))),
       ...PluginTextData.extract(gameDir, { gameKeys: nativeData.gameKeys, verify }),
       ...PluginScriptText.extract(gameDir, { gameKeys: nativeData.gameKeys, verify, language: language.stringTables.chosen })] : nativeData ? [...nativeData.texts,...PluginTextData.extract(gameDir,{gameKeys:nativeData.gameKeys,verify:options.verifyTargetLocale===true}),
       ...PluginScriptText.extract(gameDir,{gameKeys:nativeData.gameKeys,verify:options.verifyTargetLocale===true})] : extractGameTexts(gameDir);

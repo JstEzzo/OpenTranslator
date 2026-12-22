@@ -4,6 +4,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { choiceHelpCommands, inventory, load: loadPluginIndex, read: readEncoded, update: updateEncoded } = require('./pluginTextData');
 const Annotations = require('./pluginAnnotations');
 const GameKeys = require('./gameKeys');
+const { isSourceKey } = require('./translationRegistry');
 const { decode: decodeLiteral, encode: encodeLiteral } = require('./pluginScriptText');
 // Audit 2026-12-13: "Control Variables" (code 122) with a script operand that
 // is one plain string literal stores text in a variable; menus and messages
@@ -258,6 +259,7 @@ function extract(root, options = {}) {
         // list of phrases) is shown text too, unless the game looks it up.
         allowed=Boolean(last) && (Annotations.isDisplayName(last) || /^(?:category|genre|group)$/i.test(last) ||
           SOURCE_SCRIPT.test(node) || (options.verify && /\p{L}/u.test(node))) &&
+          !isSourceKey(get(data,keys.slice(0,-1)),keys.at(-1)) &&
           !keys.some(key=>typeof key==='string' && Annotations.words(key).some(word=>REFERENCE_KEYS.has(word))) &&
           (options.verify || (!Annotations.looksTechnical(node) && !isAsset(node)));
         nameLike=true;

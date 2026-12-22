@@ -98,9 +98,9 @@ Contagem de 2026-12-22. Os dados de uso mudam sozinhos.
 
 | Grupo | Arquivos | Como está explicado |
 |---|---|---|
-| Do projeto | 643 | Um por um |
+| Do projeto | 648 | Um por um |
 | Terceiros e dados de uso | 3536 | Por pacote ou pasta |
-| **Total** | **4179** | |
+| **Total** | **4184** | |
 
 ## O caminho principal
 
@@ -625,7 +625,7 @@ Serve para: Comando `sobras`: o que ficou no idioma original.
 Como funciona: Conta por lugar e por motivo, sem mostrar o texto.  
 Pai: `main.js`.  
 Filhos: `backupManager.js`, `engineDetector.js`, `engineRegistry.js`, `languageFiles.js`, `nativeTextData.js`, `pluginAnnotations.js`, `pluginTextData.js`.  
-Testes que o conferem: `rpgLanguageFiles.test.js`, `leftovers.test.js`.
+Testes que o conferem: `rpgLanguageFiles.test.js`, `rpgTranslationRegistry.test.js`, `leftovers.test.js`.
 
 **`lineReview.js`** (pai e filho)  
 Serve para: Corrigir uma linha pelo aplicativo.  
@@ -1151,13 +1151,13 @@ Testes que o conferem: `nativeMessageBlocks.test.js`, `rpgMakerCheats.test.js`.
 Serve para: Jogos com arquivos de idioma próprios.  
 Como funciona: Traduz o arquivo do idioma que o jogador escolhe.  
 Pai: `leftovers.js`, `rpgMakerAdapter.js`.  
-Filhos: `nativeTextData.js`, `pluginTextData.js`, `replaceFile.js`.
+Filhos: `nativeTextData.js`, `pluginTextData.js`, `translationRegistry.js`, `replaceFile.js`.
 
 **`nativeTextData.js`** (pai e filho)  
 Serve para: Textos dos dados do MV/MZ.  
 Como funciona: Lê mensagens, itens e comandos de evento e grava no mesmo lugar.  
 Pai: `imageTranslationService.js`, `leftovers.js`, `languageFiles.js`, `rpgMakerAdapter.js`, `pluginCorpusAudit.js`.  
-Filhos: `gameKeys.js`, `pluginAnnotations.js`, `pluginScriptText.js`, `pluginTextData.js`, `replaceFile.js`.  
+Filhos: `gameKeys.js`, `pluginAnnotations.js`, `pluginScriptText.js`, `pluginTextData.js`, `translationRegistry.js`, `replaceFile.js`.  
 Testes que o conferem: `nativeMessageBlocks.test.js`, `rpgMakerAppliedSessions.test.js`, `rpgMakerCheats.test.js`, `rpgMakerTransaction.test.js`, `rpgmakerDisplayNames.test.js` e mais 7.
 
 **`pageTitle.js`** (filho)  
@@ -1235,6 +1235,12 @@ Pai: `main.js`.
 Filhos: `OpenTranslatorSmoke.js`, `inspection.js`, `src/engines/rpgmaker/installCheats.js`.  
 Testes que o conferem: `rpgmakerSmokeTest.test.js`.
 
+**`translationRegistry.js`** (filho)  
+Serve para: Jogos com registro próprio de traduções.  
+Como funciona: Muda só o texto de um idioma e mantém as chaves de busca.  
+Pai: `languageFiles.js`, `nativeTextData.js`.  
+Filhos: nenhum.
+
 ### `src/engines/script`
 
 **`choiceScriptFormat.js`** (pai e filho)  
@@ -1286,7 +1292,7 @@ Testes que o conferem: `writeCrash.test.js`, `scriptEngines.test.js`.
 **`ManagedTextFlow.cs`** (filho)  
 Serve para: Segue o caminho de um texto no código.  
 Como funciona: Só aceita textos que acabam num campo mostrado na tela.  
-Pai: `cecil_bridge.ps1`.  
+Pai: `cecil_bridge.ps1`, `unity_fields.py`.  
 Filhos: nenhum.
 
 **`cecil_bridge.ps1`** (pai e filho)  
@@ -1294,7 +1300,7 @@ Serve para: Textos no código dos jogos Unity Mono.
 Como funciona: Usa o Mono.Cecil para extrair e trocar textos exibidos na DLL do jogo.  
 Pai: `unityAdapter.js`.  
 Filhos: `Mono.Cecil.Rocks.dll`, `Mono.Cecil.dll`, `ManagedTextFlow.cs`.  
-Testes que o conferem: `unityManagedTextFlow.test.js`.
+Testes que o conferem: `unityDisplayFields.test.js`, `unityManagedTextFlow.test.js`.
 
 **`il2cppFormat.js`** (pai e filho)  
 Serve para: Textos no código dos jogos Unity IL2CPP.  
@@ -1337,6 +1343,13 @@ Pai: `unity_asset_bridge.py`.
 Filhos: nenhum.  
 Testes que o conferem: `unityBundleText.test.py`.
 
+**`unity_fields.py`** (pai e filho)  
+Serve para: Decide quais campos o jogador vê.  
+Como funciona: Usa o que o código mostra e os idiomas de cada campo.  
+Pai: `unity_ui.py`.  
+Filhos: `ManagedTextFlow.cs`.  
+Testes que o conferem: `unityShownFields.test.py`.
+
 **`unity_i2.py`** (pai e filho)  
 Serve para: Tabelas do plugin I2 Localization.  
 Como funciona: Lê a tabela, escolhe o idioma e regrava.  
@@ -1355,7 +1368,7 @@ Testes que o conferem: `unityLocalizationEncoding.test.py`.
 Serve para: Textos de botões e telas do Unity.  
 Como funciona: Lê os componentes de texto e regrava.  
 Pai: `unity_asset_bridge.py`.  
-Filhos: nenhum.
+Filhos: `unity_fields.py`.
 
 **`unity_utage.py`** (pai e filho)  
 Serve para: Textos do plugin Utage.  
@@ -2730,6 +2743,11 @@ Serve para: RPG Maker grava "tudo ou nada".
 Pai: `engineCompatibility.json`, `tests/index.js`.  
 Filhos: `applyTransaction.js`, `nativeTextData.js`, `rpgMakerAdapter.js`, `cache.js`.
 
+**`rpgTranslationRegistry.test.js`** (pai e filho)  
+Serve para: Jogos com registro próprio de traduções.  
+Pai: `tests/index.js`.  
+Filhos: `leftovers.js`, `rpgMakerAdapter.js`.
+
 **`rpgmakerDisplayNames.test.js`** (pai e filho)  
 Serve para: Nomes usados como chave não mudam; só o que aparece.  
 Pai: `tests/index.js`.  
@@ -2830,6 +2848,11 @@ Serve para: Textos em pacotes do Unity.
 Pai: `tests/index.js`.  
 Filhos: `unity_bundle_text.py`.
 
+**`unityDisplayFields.test.js`** (pai e filho)  
+Serve para: Campo só é texto se o jogo o mostra.  
+Pai: `tests/index.js`.  
+Filhos: `cecil_bridge.ps1`.
+
 **`unityLocalizationEncoding.test.py`** (pai e filho)  
 Serve para: Campos de idioma codificados do Unity.  
 Pai: `tests/index.js`.  
@@ -2844,6 +2867,11 @@ Filhos: `cecil_bridge.ps1`.
 Serve para: Variáveis com nome no Unity.  
 Pai: `tests/index.js`.  
 Filhos: `codeProtector.js`, `scriptDetector.js`.
+
+**`unityShownFields.test.py`** (pai e filho)  
+Serve para: Campos separados por idioma no Unity.  
+Pai: `tests/index.js`.  
+Filhos: `unity_fields.py`.
 
 **`unityWalkingSpeed.test.js`** (pai e filho)  
 Serve para: Velocidade com Ctrl no Unity: põe e tira.  

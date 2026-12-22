@@ -73,7 +73,7 @@ def is_translatable_text(s):
         return False
     return True
 
-def extract_from_game(game_dir, source_language="auto", all_strings=False):
+def extract_from_game(game_dir, source_language="auto", all_strings=False, code_fields=None):
     texts = []
     visited_ids = set()
     asset_files = []
@@ -94,7 +94,7 @@ def extract_from_game(game_dir, source_language="auto", all_strings=False):
         import unity_i2
         import unity_utage
         from unity_ui import UIReader
-        ui_reader = UIReader(game_dir)
+        ui_reader = UIReader(game_dir, code_fields, source_language)
         for directory, folders, files in os.walk(data_dir, followlinks=False):
             folders[:] = [folder for folder in folders if not folder.startswith(".")
                           and not os.path.islink(os.path.join(directory, folder))
@@ -494,10 +494,16 @@ if __name__ == "__main__":
     parser.add_argument("--payload", default=None)
     parser.add_argument("--source-language", default="auto")
     parser.add_argument("--all-strings", action="store_true")
+    parser.add_argument("--display-fields", default=None)
     args = parser.parse_args()
 
     if args.mode == "extract":
-        res = extract_from_game(args.game_dir, args.source_language, all_strings=args.all_strings)
+        code_fields = None
+        if args.display_fields:
+            with open(args.display_fields, "r", encoding="utf-8-sig") as fp:
+                code_fields = json.load(fp)
+        res = extract_from_game(args.game_dir, args.source_language, all_strings=args.all_strings,
+                                code_fields=code_fields)
     else:
         res = inject_into_game(args.game_dir, args.payload)
 

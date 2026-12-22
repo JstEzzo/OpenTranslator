@@ -62,6 +62,8 @@ const SUITES = [
   { group:'unit', name:'cocosCompiledLocalization', file:'tests/unit/engines/cocosCompiledLocalization.test.js', desc:'Compiled Cocos language maps, duplicate IDs, active language columns, verified backup and stale-source refusal' },
   { group:'unit', name:'unityLocalizationEncoding', file:'tests/unit/engines/unityLocalizationEncoding.test.py', desc:'Decode and recode supported native Base64 localization fields; reject incompatible tables' },
   { group:'unit', name:'unityAutoTranslatorVerify', file:'tests/unit/engines/unityAutoTranslatorVerify.test.js', desc:'AutoTranslator dictionaries verify the shown value after apply, not the source key' },
+  { group:'unit', name:'unityShownFields', file:'tests/unit/engines/unityShownFields.test.py', desc:'Unity: script fields split by language are read in one language, keys are left alone' },
+  { group:'unit', name:'unityDisplayFields', file:'tests/unit/engines/unityDisplayFields.test.js', desc:'Unity Mono: a script field counts as text only if the code shows it and never uses it as a key' },
   { group:'unit', name:'unityManagedTextFlow', file:'tests/unit/engines/unityManagedTextFlow.test.js', desc:'Display strings through wrappers and nested methods, code identifiers preserved, stale assembly edits rejected' },
   { group:'unit', name:'translationCancellation', file:'tests/unit/providers/translationCancellation.test.js', desc:'Shutdown stops queued requests and blocks new provider calls' },
   { group:'unit', name:'pluginLabelsAndBatching', file:'tests/unit/engines/pluginLabelsAndBatching.test.js', desc:'Nested visible plugin labels, source checks and bounded Unicode POST batches' },
@@ -311,6 +313,12 @@ const SUITES = [
     name: 'unityWalkingSpeed',
     file: 'tests/unit/engines/unityWalkingSpeed.test.js',
     desc: 'Unity Mono: Ctrl acelera só o movimento do jogador; remover devolve o mesmo arquivo; verify reconhece a mudança',
+  },
+  {
+    group: 'unit',
+    name: 'rpgTranslationRegistry',
+    file: 'tests/unit/engines/rpgTranslationRegistry.test.js',
+    desc: 'RPG Maker MV/MZ: registro de traduções achado pelo texto original; só muda o texto exibido de um idioma',
   },
   {
     group: 'unit',
