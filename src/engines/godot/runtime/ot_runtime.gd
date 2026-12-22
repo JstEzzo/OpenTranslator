@@ -1,6 +1,6 @@
 extends Node
-# OpenTranslator runtime layer for Godot 4 games whose resource pack cannot be
-# read from disk (encrypted PCK). It never reads or changes the pack: it is
+# OpenTranslator runtime layer for Godot 4 games: text of an encrypted pack, and
+# text written in the scripts of a readable one. It never reads or changes the pack: it is
 # loaded by the engine through override.cfg, like a mod, and works on the
 # text the game itself puts on screen.
 #
@@ -25,6 +25,7 @@ var _locale := ""
 var _scan_left := 0.0
 var _save_left := SAVE_SECONDS
 var _digit := RegEx.create_from_string("\\d")
+var _word := RegEx.create_from_string("\\p{L}{3}")
 var _letter := RegEx.create_from_string("\\p{L}")
 var _shown := 0
 var _shown_translated := 0
@@ -40,6 +41,8 @@ func _served() -> int:
 	return count
 
 func _scene_name() -> String:
+	if not is_inside_tree():
+		return ""
 	var scene := get_tree().current_scene
 	return scene.scene_file_path.get_file() if scene else ""
 
@@ -78,6 +81,7 @@ func _load_translations() -> void:
 	_translations_time = FileAccess.get_modified_time(path)
 	var data = _read_json(path)
 	_translations = data if data is Dictionary else {}
+	_build_patterns()
 	_register()
 
 func _register() -> void:
@@ -93,6 +97,86 @@ func _register() -> void:
 	TranslationServer.add_translation(_translation)
 	get_tree().root.propagate_notification(NOTIFICATION_TRANSLATION_CHANGED)
 
+# "Day %d" in a script is "Day 3" on screen. The fixed parts of the original
+# recognize the text; what the game filled in goes into the translation.
+const MAX_LEARNED := 4000
+var _patterns: Array = []
+var _pattern_misses := {}
+var _learned := 0
+var _slot := RegEx.create_from_string("%[-+0-9.]*[sdfcxXo]|\\{[A-Za-z_][A-Za-z0-9_]*\\}")
+
+func _build_patterns() -> void:
+	_patterns = []
+	_pattern_misses = {}
+	_learned = 0
+	for key in _translations:
+		var value = _translations[key]
+		if not (key is String and value is String) or value == "" or value == key:
+			continue
+		var slots := _slot.search_all(key)
+		if slots.is_empty():
+			continue
+		var names := []
+		var source := "^"
+		var fixed := ""
+		var at := 0
+		for slot in slots:
+			var part: String = key.substr(at, slot.get_start() - at)
+			fixed += part
+			source += _escape(part) + "(.+?)"
+			names.append(slot.get_string())
+			at = slot.get_end()
+		fixed += key.substr(at)
+		source += _escape(key.substr(at)) + "$"
+		var out := _slot.search_all(value)
+		var same := out.size() == names.size()
+		for i in out.size():
+			same = same and out[i].get_string() == names[i]
+		# Without some fixed words ("%s: %s") anything would match.
+		if not same or _word.search(fixed) == null:
+			continue
+		var pattern := RegEx.create_from_string("(?s)" + source.replace("%%", "%"))
+		if pattern.is_valid():
+			_patterns.append([pattern, value, fixed.length()])
+	# The most specific one first.
+	_patterns.sort_custom(func(a, b): return a[2] > b[2])
+
+func _escape(text: String) -> String:
+	var out := ""
+	for character in text:
+		out += ("\\" + character) if character in "\\^$.|?*+()[]{}" else character
+	return out
+
+# Adds the translation of a filled-in template to the table. True when added.
+func _learn(text: String) -> bool:
+	if _patterns.is_empty() or text.length() > 2000 or text.strip_edges() == "":
+		return false
+	if _translations.has(text) or _pattern_misses.has(text) or _learned >= MAX_LEARNED:
+		return false
+	for entry in _patterns:
+		var found: RegExMatch = entry[0].search(text)
+		if found == null:
+			continue
+		var value: String = entry[1]
+		var out := ""
+		var at := 0
+		var index := 1
+		for slot in _slot.search_all(value):
+			var filled := found.get_string(index)
+			var known = _translations.get(filled, filled)
+			out += value.substr(at, slot.get_start() - at) + (known if known is String and known != "" else filled)
+			at = slot.get_end()
+			index += 1
+		out = (out + value.substr(at)).replace("%%", "%")
+		_translations[text] = out
+		_translation.add_message(text, out)
+		_learned += 1
+		return true
+	if _pattern_misses.size() > 5000:
+		_pattern_misses = {}
+	_pattern_misses[text] = true
+	return false
+
 func _load_captured() -> void:
 	var data = _read_json(_dir.path_join("captured.json"))
 	if data is Array:
@@ -104,7 +188,7 @@ func _save_captured() -> void:
 	# Counts only, for OpenTranslator to check the layer is working.
 	var status := FileAccess.open(_dir.path_join("status.json"), FileAccess.WRITE)
 	if status:
-		status.store_string(JSON.stringify({"locale": _locale, "translations": _translations.size(), "captured": _captured.size(),
+		status.store_string(JSON.stringify({"locale": _locale, "patterns": _patterns.size(), "learned": _learned, "translations": _translations.size(), "captured": _captured.size(),
 			"shown": _shown, "shown_translated": _shown_translated, "scene": _scene_name(), "visible_text_nodes": _visible_any, "served": _served(), "visible_classes": _classes, "visible_untranslated": _why, "time": Time.get_unix_time_from_system()}))
 		status.close()
 	if not _captured_dirty:
@@ -125,6 +209,15 @@ func _read_json(path: String):
 	file.close()
 	return JSON.parse_string(text)
 
+# can_auto_translate() only exists since Godot 4.5; before it a Control answers
+# is_auto_translating(). Found by running this script on 4.0 and 4.4.
+func _auto(node: Node) -> bool:
+	if node.has_method("can_auto_translate"):
+		return node.call("can_auto_translate")
+	if node.has_method("is_auto_translating"):
+		return node.call("is_auto_translating")
+	return true
+
 func _scan(node: Node) -> void:
 	if node is CanvasItem and node.is_visible_in_tree():
 		var kind := node.get_class()
@@ -133,10 +226,12 @@ func _scan(node: Node) -> void:
 		_visible_any += 1
 	if node is Control and not _translations.is_empty():
 		_add_fallback_font(node)
-	if (node is Label or node is Button or node is RichTextLabel) and node is Control and not node.can_auto_translate():
+	if (node is Label or node is Button or node is RichTextLabel) and node is Control and not _auto(node):
 		_swap_text(node)
-	elif node is Control and node.can_auto_translate():
+	elif node is Control and _auto(node):
 		if node is Label or node is Button or node is RichTextLabel:
+			if _learn(node.text):
+				node.notification(NOTIFICATION_TRANSLATION_CHANGED)
 			_note(node.text)
 			_note_stable(node, node.text)
 			if node.is_visible_in_tree() and node.text.strip_edges() != "":
@@ -150,9 +245,12 @@ func _scan(node: Node) -> void:
 				_note(node.get_item_text(i))
 		_note(node.tooltip_text)
 	elif node is Label3D:
+		if _learn(node.text):
+			node.notification(NOTIFICATION_TRANSLATION_CHANGED)
 		_note(node.text)
 	for child in node.get_children():
 		_scan(child)
+
 # Controls with auto-translate turned off never ask the TranslationServer, so
 # their text is replaced directly. The original stays in node metadata: when
 # the game writes new text, it is captured and translated in turn.
@@ -161,6 +259,7 @@ func _swap_text(node: Control) -> void:
 	var ours: bool = node.has_meta("_ot_shown") and node.get_meta("_ot_shown") == shown
 	var source: String = node.get_meta("_ot_source") if ours else shown
 	if not ours:
+		_learn(source)
 		_note(source)
 		_note_stable(node, source)
 	if node.is_visible_in_tree() and shown.strip_edges() != "":
@@ -228,7 +327,6 @@ func _note_stable(node: Node, text: String) -> void:
 	if seen + 1 >= STABLE_SCANS:
 		_captured[text] = true
 		_captured_dirty = true
-
 
 func _note(text: String) -> void:
 	var value := text.strip_edges()

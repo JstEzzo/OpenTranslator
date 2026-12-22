@@ -15,7 +15,10 @@ const { replaceFile } = require('../../utils/replaceFile');
 
 const FOLDER = 'opentranslator';
 const AUTOLOAD = 'OpenTranslatorRuntime';
-const SCRIPT_SOURCE = path.join(__dirname, 'runtime', 'ot_runtime.gd');
+const { engineMajor } = require('./embeddedPck');
+// The same layer in the language of each generation; Godot 1 has the one of 2.
+const SCRIPTS = { 1: 'ot_runtime2.gd', 2: 'ot_runtime2.gd', 3: 'ot_runtime3.gd' };
+const scriptSource = game => path.join(__dirname, 'runtime', SCRIPTS[engineMajor(game)] || 'ot_runtime.gd');
 
 const folder = game => path.join(game, FOLDER);
 const overridePath = game => path.join(game, 'override.cfg');
@@ -52,7 +55,7 @@ function status(game) {
 
 function install(game) {
   fs.mkdirSync(folder(game), { recursive: true });
-  replaceFile(scriptPath(game), fs.readFileSync(SCRIPT_SOURCE));
+  replaceFile(scriptPath(game), fs.readFileSync(scriptSource(game)));
   const cfg = overridePath(game);
   const existing = fs.existsSync(cfg) ? fs.readFileSync(cfg, 'utf8') : null;
   if (existing !== null && !existing.split(/\r?\n/).some(line => line.startsWith(AUTOLOAD + '=')) && !fs.existsSync(originalOverride(game))) {
@@ -93,6 +96,16 @@ function texts(game, { applied = false } = {}) {
   });
 }
 
+// Rows for text found on disk (scripts) that only the layer translates.
+function staticTexts(game, originals, { applied = false } = {}) {
+  const translations = applied ? readJson(path.join(folder(game), 'translations.json'), {}) : {};
+  return [...originals].map(original => {
+    const shown = typeof translations[original] === 'string' && translations[original] ? translations[original] : original;
+    return { id: idFor(original), file: FOLDER + '/translations.json', format: 'godot_runtime', engine: 'godot', original: shown, clean: shown,
+      sourceText: original, context: 'Text in the scripts of the game' };
+  });
+}
+
 // Merges translations ({original: translation}) into translations.json; the
 // running game picks the file up within a second.
 function writeTranslations(game, entries) {
@@ -109,4 +122,4 @@ function writeTranslations(game, entries) {
   return { count, file };
 }
 
-module.exports = { FOLDER, AUTOLOAD, install, uninstall, status, texts, writeTranslations, withAutoload, idFor };
+module.exports = { FOLDER, AUTOLOAD, install, uninstall, status, texts, staticTexts, writeTranslations, withAutoload, idFor };

@@ -440,7 +440,7 @@ func _open() -> void:
 		get_tree().paused = true
 		var screen := get_viewport().get_visible_rect().size
 		_panel.size = Vector2(min(900.0, screen.x - 40.0), min(620.0, screen.y - 40.0))
-		_panel.position = ((screen - _panel.size) / 2).max(Vector2.ZERO)
+		_panel.position = Vector2(max(0.0, (screen.x - _panel.size.x) / 2.0), max(0.0, (screen.y - _panel.size.y) / 2.0))
 	_subtitle.text = ("O jogo continua rodando  ·  " if _window else "") + "F8 fecha  ·  F7 velocidade"
 	_refresh_rows()
 	if _tabs.current_tab == 1:

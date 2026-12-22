@@ -6,6 +6,7 @@
 // an override.cfg the game already had keeps every other line.
 const fs = require('fs'), path = require('path');
 const { replaceFile } = require('../../utils/replaceFile');
+const { engineMajor } = require('./embeddedPck');
 
 const NAME = 'OpenTranslatorCheats';
 const FOLDER = 'opentranslator_cheats';
@@ -51,6 +52,8 @@ function plan(game) {
 
 function install(game) {
   if (!isGodotGame(game)) throw new Error('Godot game executable not found in ' + game);
+  const major = engineMajor(game);
+  if (major && major < 4) throw Object.assign(new Error('The cheat panel only runs on Godot 4; this game uses Godot ' + major), { code: 'CHEATS_UNSUPPORTED_VERSION' });
   fs.mkdirSync(folder(game), { recursive: true });
   replaceFile(scriptPath(game), fs.readFileSync(SCRIPT_SOURCE));
   const cfg = overridePath(game);
