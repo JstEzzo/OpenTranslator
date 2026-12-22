@@ -1,102 +1,129 @@
-# OpenTranslator
+# OpenTranslator: guia para quem mexe no código
 
-OpenTranslator is a Windows desktop application with a native C# launcher, a local Node.js server, a browser UI, and engine adapters that can invoke Python, PowerShell and native tools. Run commands below from the repository root. Treat implemented integration, fixture validation and observed gameplay as different levels of evidence.
+O OpenTranslator é um aplicativo de Windows que traduz jogos. Ele tem um iniciador em C#, um servidor local em Node.js, uma interface que abre no navegador e um leitor ("adapter") para cada tipo de jogo. Alguns leitores usam Python, PowerShell ou ferramentas nativas.
 
-## Commands
+Rode os comandos na pasta raiz do projeto. O pedido atual do dono vale mais que este arquivo.
 
-- Use the Node version selected in `.github/workflows/verify.yml` and the npm lockfile in `package-lock.json`.
-- Install a clean dependency tree with `npm ci`; this replaces `node_modules` and can build native dependencies.
-- Run the complete registered verification gate with `npm run verify`.
-- Run lint alone with `npm run lint` and the success-claim gate with `npm run audit:success`.
-- `npm test` runs several suites at once (about 1 min 10 s); `--serial` runs one by one with all the output.
-- Run registered suites with `npm test`, `npm run test:unit` or `npm run test:security`.
-- Run one standalone suite with `node tests/unit/auditTranslationContracts.test.js`; substitute the required test path.
-- Read `tests/index.js` for supported group flags and suite registration; it does not automatically execute every test file on disk.
-- Start the server with `npm start` or `node server.js --no-browser`; these commands are long-running and initialize application state.
-- Build into a new destination with `node tools/package_release.js --output <new-directory>`; it builds the launcher and assembles a portable runtime.
-- Run the Windows launcher smoke test on an isolated portable copy, as shown in `.github/workflows/release.yml`, rather than replacing or probing an unknown executable.
-- Do not invent formatter, typecheck, migration or test-name-filter commands; none is declared in `package.json`.
+## 1. Regras que não podem ser quebradas
 
-## Project map
+### Jogos e arquivos pessoais
 
-- `server.js` initializes application directories, logging, HTTP transport and the game hook server.
-- `launcher/OpenTranslatorLauncher.cs` owns desktop startup, existing-instance handling and browser-app lifecycle.
-- `ui/app.js` contains DOM templates, state and button handlers; `ui/styles/` supplies styles.
-- `src/services/httpServer.js` authenticates RPC transport; `src/services/rpcHandlers.js` exposes application operations.
-- `src/core/translationPipeline.js` coordinates extraction, cache, provider output, QA, application and verification.
-- `src/core/engineDetector.js` identifies formats; `src/core/engineRegistry.js` resolves adapters in `src/engines/`.
-- `src/translation/` implements provider routing and text processing; `src/core/providerGateway.js` controls provider requests.
-- `src/core/backupManager.js`, `applyContract.js`, `applyTransaction.js` and `applyVerifier.js` implement recovery and application evidence.
-- `src/services/cache.js` and `src/core/translationMemory.js` own persisted translation caches.
-- `resources/` contains runtime templates and components; `loaders/`, `Tool/`, `third-party/` and `bin/` include external runtimes or optional tools.
-- `config/` holds engine and syntax configuration; `tools/package_release.js` selects distributable files.
-- `data/`, `gameLib/`, `scratch/` and `.audit/` are runtime, personal or test state, not distributable source fixtures.
+- Não leia os textos dos jogos. Para saber se a tradução ficou boa, pergunte ao dono. Mostre só contagens, códigos e hashes.
+- Não use jogos, saves nem arquivos pessoais originais como teste. Use jogos inventados ou uma cópia temporária.
+- Antes de gravar em um jogo, confirme qual é a pasta, tenha um backup conferido e teste em uma cópia temporária.
+- Não envie arquivos de jogos, saves, configurações, senhas ou chaves para fora, nem os coloque no repositório.
+- Não contorne criptografia, assinatura, DRM, anticheat ou CAPTCHA. Diga que o jogo está bloqueado e pare.
 
-## Conventions and contracts
+### Proteções do programa
 
-- Preserve CommonJS exports in Node modules; follow `src/core/engineRegistry.js` for module wiring.
-- Derive adapter methods from `src/core/baseEngineAdapter.js`; use `src/engines/cocos/cocos2dxAdapter.js` as a current integration example.
-- Keep UI calls behind the RPC helper in `ui/app.js`; match the handler name and parameter schema in `src/services/rpcHandlers.js`.
-- Distinguish the HTTP `{ok,data}` transport envelope from a handler's returned domain result; verify both before reporting success.
-- Keep application UI language separate from game source and target languages; preserve `sl` and `tl` during startup/configuration changes.
-- Route provider traffic through `src/core/providerHttp.js` and `providerGateway.js`; preserve rate-limit and cancellation controls.
-- Preserve engine-specific placeholders through `src/core/codeProtector.js`; validate reconstructed output with `qaEngine.js` and `translationQuality.js`.
-- Keep unsupported input formats explicit; do not replace structure-aware parsing with line replacement for JSON, CSV, XML or engine scripts.
-- Use `src/core/ownedProcessRegistry.js` to verify process ownership; process name or occupied port alone is not ownership.
+- Não remova checagens de backup, restauração, caminho ou dono do processo para fazer uma operação "funcionar".
+- Guarde as sessões de recuperação que falharam. Para restaurar, use a sessão escolhida; nunca troque por outra em silêncio.
+- Só encerre um processo depois de provar que ele é do OpenTranslator, com `src/core/ownedProcessRegistry.js`. Nome parecido ou porta ocupada não é prova.
+- Não troque programas de terceiros, não desligue proteções do Windows e não instale serviços ou dependências sem conferir a origem.
+- Não edite o `OpenTranslator.exe`. Mude `launcher/OpenTranslatorLauncher.cs` e gere uma pasta nova com `tools/package_release.js`.
 
-## Adding an engine integration
+### Git
 
-1. Add format evidence to `src/core/engineDetector.js`; distinguish detection from actual extraction and application support.
-2. Implement the adapter under `src/engines/`, using the base contract and preserving non-display identifiers and code.
-3. Register the adapter in `src/core/engineRegistry.js`; inspect aliases before changing existing IDs.
-4. Declare affected files and output hashes through `src/core/applyContract.js`; check backup results before writing.
-5. Test extraction, stale-source refusal, actual output content and restoration with small synthetic fixtures.
-6. Register the new standalone suite in `tests/index.js` and run the relevant suite followed by the verification gate.
-7. Update `config/engineCompatibility.json` and the relevant documentation with the scope actually implemented and tested.
+- Antes de começar e antes de cada commit, rode `git status`. Outra sessão pode estar trabalhando na mesma pasta.
+- Faça commit só do que você mudou. Não coloque a pasta inteira no commit.
+- Nunca use `git reset --hard`, `git clean -fd`, force-push ou exclusão em massa para limpar esta pasta: isso apaga trabalho que ainda não foi guardado, inclusive o de outras sessões.
+- Não faça merge de PR nem publique versão sem o dono pedir.
 
-## Adding or changing a UI operation
+### Pedidos de autorização
 
-1. Trace the control in `ui/app.js` to its handler in `src/services/rpcHandlers.js` and then to its service or adapter.
-2. Verify the game key, engine, path and provider passed across those boundaries; never silently choose an unrelated game or provider.
-3. Release timers, overlays and disabled-button state on failure as well as success.
-4. Add regression coverage such as `tests/unit/uiControlContracts.test.js` or `runtimeAuditRegression.test.js`.
+- Pergunte só o que falta decidir ou autorizar. Não peça de novo o que o dono já autorizou na conversa.
 
-## Testing and evidence
+## 2. Comandos
 
-- Use the standalone assertion-based suites already in `tests/unit/` and `tests/security/`; add runner entries explicitly.
-- Use synthetic strings and temporary databases for provider, cache and load tests; do not load-test real translation services.
-- Isolate state directories before importing modules that initialize SQLite or runtime state; inspect `server.js` before launching another instance.
-- Verify file contents and hashes after apply and after rollback, not only return values; see `tests/unit/auditTranslationContracts.test.js` and `wolfRecoveryIntegrity.test.js`.
-- Run a failing regression before a correction when reproducing a new defect, and retain its post-correction result.
-- Report commands, exit codes, examined files, known limits and unresolved defects in `docs/skill-audits/` for the sequential audit requested by the owner.
-- Separate engine detection, extraction, translation, application, launch, visible translated output, gameplay preservation and verified restoration in real-game evidence.
-- Do not convert a synthetic test, engine detection or one successful game into universal compatibility claims.
+Use o Node 24 no Windows x64, a mesma versão de `.github/workflows/verify.yml`.
 
-## Boundaries
+| Para quê | Comando | Observação |
+|---|---|---|
+| Instalar dependências | `npm ci` | Apaga e recria `node_modules` |
+| Abrir o servidor | `npm start` | Fica rodando e cria arquivos em `data/`; use `node server.js --no-browser` para não abrir o navegador |
+| Um teste | `node --require ./tests/stateBootstrap.js tests/unit/lineReview.test.js` | Troque o caminho; o `--require` mantém o teste longe dos dados reais |
+| Um grupo de testes | `npm run test:unit` ou `npm run test:security` | |
+| Erros de escrita no código | `npm run lint` | Não executa o programa |
+| Sucesso declarado sem prova | `npm run audit:success` | |
+| Bateria completa | `npm run verify` | Lint, auditoria e todos os testes; cerca de 1 min 10 s |
+| Gerar o programa portátil | `node tools/package_release.js --output <pasta-nova>` | A pasta não pode existir |
 
-- Always preserve unrelated edits in the working tree; inspect `git status` before selecting changes.
-- Always identify the exact target and prepare a verified backup and temporary-copy test before modifying any game file.
-- Always preserve failed recovery sessions for investigation; use explicit backup/session identity rather than restoring a different session silently.
-- Always keep audit stages sequential and finish their evidence report before installing the next requested audit stage.
-- Clarify only missing decisions or authorizations; do not request approval again for work already explicitly authorized in the active session.
-- Never modify original games, saves or personal files as disposable test fixtures.
-- Never remove process-ownership, path-containment, backup or restore checks to make a failed operation appear successful.
-- Never use `git reset --hard`, `git clean -fd`, force-push or bulk deletion to clean this working tree.
-- Never upload private game files, saves, configuration values or credentials as diagnostic evidence.
-- Never replace third-party executables or disable system protections as part of an audit.
-- Never hand-edit `OpenTranslator.exe` as source; build a fresh destination with `tools/package_release.js` from `launcher/OpenTranslatorLauncher.cs`.
-- Never install services or dependencies blindly; inspect provenance and installation behavior first.
-- Never publish a release automatically during the sequential audit.
+- **Bateria completa:** só no final do trabalho, e depois de perguntar ao dono: "Posso fazer a bateria agora?". No meio do trabalho, rode só os testes ligados à mudança.
+- `node tests/index.js --serial` roda um teste por vez e mostra toda a saída. `--bail` para na primeira falha.
+- Teste o iniciador em uma cópia portátil separada, como em `.github/workflows/release.yml`.
+- O projeto não tem formatador, checagem de tipos, migração nem filtro de teste por nome. Não invente esses comandos.
 
-## Git and review
+## 3. Onde fica cada coisa
 
-- Follow the existing conventional commit subjects when a commit is requested; derive scope from the final change.
-- Keep manifest and lockfile changes together when updating dependencies.
-- Review an explicit diff and include the validation result and limitations with changes; do not stage the entire pre-existing dirty tree.
+| Parte | Arquivos |
+|---|---|
+| Iniciador do Windows | `launcher/OpenTranslatorLauncher.cs` |
+| Partida do servidor | `server.js` |
+| Tela | `ui/app.js`, `ui/styles/`; frases em português em `ui/i18n.js` |
+| Comunicação entre tela e servidor | `src/services/httpServer.js` (acesso) e `src/services/rpcHandlers.js` (operações) |
+| Linha de comando | `opentranslator.cmd`, `src/cli/main.js` |
+| Etapas da tradução | `src/core/translationPipeline.js` |
+| Reconhecer o tipo de jogo | `src/core/engineDetector.js`, `src/core/engineRegistry.js` |
+| Leitores de cada tipo de jogo | `src/engines/` |
+| Serviços de tradução | `src/translation/`, `src/core/providerGateway.js`, `src/core/providerHttp.js` |
+| Códigos do jogo dentro do texto | `src/core/codeProtector.js` |
+| Qualidade do texto | `src/core/qaEngine.js`, `src/core/translationQuality.js` |
+| Backup, gravação e conferência | `src/core/backupManager.js`, `applyContract.js`, `applyTransaction.js`, `applyVerifier.js` |
+| Traduções já feitas | `src/services/cache.js`, `src/core/translationMemory.js` |
+| Compatibilidade mostrada na tela | `config/engineCompatibility.json` |
+| Componentes que acompanham o programa | `resources/`, `loaders/`, `Tool/`, `third-party/`, `bin/` |
 
-## Further reading
+`data/`, `gameLib/` e `scratch/` guardam dados de uso, dados pessoais e rascunhos. Não são código e não entram no pacote.
 
-- [Project structure](docs/PROJECT_STRUCTURE.md)
-- [Documentation index](docs/INDEX.md)
-- [Distribution policy](docs/PRODUCTION_MANIFEST.md)
-- [Sequential audit evidence](docs/skill-audits/00-inventario-inicial.md)
+## 4. Como escrever o código
+
+- Use CommonJS (`require` e `module.exports`), como o resto do projeto.
+- Corrija a causa para todos os jogos do mesmo formato. Não crie exceção para o nome ou a pasta de um jogo.
+- Leia JSON, CSV, XML e scripts respeitando a estrutura deles. Não troque linhas às cegas.
+- Quando um formato não for suportado, recuse e diga o motivo.
+- Mantenha intactos os códigos do jogo, como `\V[1]` e `{name}`.
+- Toda chamada aos serviços de tradução passa por `providerHttp.js` e `providerGateway.js`, que cuidam de limite de pedidos e cancelamento.
+- O idioma da tela é separado dos idiomas da tradução. Mudar um não pode alterar `sl` (origem) nem `tl` (destino).
+- Uma resposta `{ok, data}` só diz que o pedido chegou. Confira também o resultado dentro de `data` antes de mostrar sucesso.
+
+## 5. Adicionar suporte a um tipo de jogo
+
+1. Ensine o `engineDetector.js` a reconhecer o formato por sinais próprios dele. Reconhecer não é o mesmo que traduzir.
+2. Crie o leitor em `src/engines/`, seguindo `src/core/baseEngineAdapter.js`. Para arquivos lidos como lista de textos e gravados inteiros, use `src/engines/script/documentAdapter.js`, que já cuida de backup, conferência e restauração.
+3. Registre em `src/core/engineRegistry.js`. Veja os nomes existentes antes de mudar um.
+4. Informe por `applyContract.js` os arquivos que serão gravados, inclusive os novos, e o hash de cada um.
+5. Teste com um jogo inventado: extrair, recusar arquivo que mudou, conferir o conteúdo gravado e restaurar byte a byte.
+6. Atualize `config/engineCompatibility.json`, as frases em `ui/i18n.js` e o [guia de engines](docs/engines/ENGINE_SUPPORT_MATRIX.md), só com o que foi provado.
+
+## 6. Mudar algo na tela
+
+1. Siga o caminho do botão: `ui/app.js`, depois `rpcHandlers.js`, depois o serviço ou leitor.
+2. Confira se jogo, engine, pasta e serviço de tradução chegam certos ao fim. Nunca escolha outro em silêncio.
+3. Se der erro, libere o botão, o aviso de espera e os temporizadores, como no caso de sucesso.
+4. Escreva o texto da tela em inglês e coloque a versão em português em `ui/i18n.js`.
+5. Acrescente um teste, como `tests/unit/uiControlContracts.test.js`.
+
+## 7. Testes e provas
+
+- Todo arquivo `*.test.js` precisa estar registrado em `tests/index.js`. O programa de testes não começa se faltar um.
+- Para corrigir um defeito, primeiro faça um teste que falhe por causa dele. Depois corrija e veja o teste passar.
+- Confira o conteúdo e o hash dos arquivos depois de gravar e depois de restaurar, não só a resposta da função.
+- Use textos inventados e bancos temporários. Não faça teste de carga em serviços reais de tradução.
+- Escolha uma pasta de dados temporária antes de carregar módulos que abrem o SQLite.
+- Diga separadamente o que foi provado: reconhecer, extrair, traduzir, gravar, abrir o jogo, aparecer na tela e restaurar.
+- Um teste inventado, ou um jogo que funcionou, não prova que todos funcionam.
+
+## 8. Commit e entrega
+
+- Siga o formato dos commits existentes, como `fix(core): ...` ou `docs: ...`, com um assunto por commit.
+- Revise o diff antes. Se mudar dependências, envie `package.json` e `package-lock.json` juntos.
+- No final, diga o que mudou, o que foi testado, o que falhou e o que não foi conferido.
+
+## 9. Para saber mais
+
+- [Índice da documentação](docs/INDEX.md)
+- [Guia detalhado do projeto](docs/GUIA-DETALHADO.md)
+- [Linha de comando](docs/engines/OPENTRANSLATOR_CLI.md)
+- [O que foi provado em cada engine](docs/engines/ENGINE_SUPPORT_MATRIX.md)
+- [O que entra no pacote](docs/PRODUCTION_MANIFEST.md)
+- [Registros da auditoria antiga](docs/skill-audits/00-inventario-inicial.md), que parou antes do fim
