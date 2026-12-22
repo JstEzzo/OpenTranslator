@@ -181,6 +181,9 @@ class RenpyInjector {
     }
 
     const globalSeen = new Set();
+    // What each original is written as, after the common Ren'Py strings and
+    // the variable repair: the check after applying compares with this.
+    const written = new Map();
     const buildRpyBlock = (title, entries) => {
       let content = `# OpenTranslator — ${title}\n`;
       content += `# Gerado automaticamente em ${new Date().toISOString()}\n\n`;
@@ -197,6 +200,7 @@ class RenpyInjector {
         if (healedTrans.startsWith('[PT] ') && !entry.original.includes('[PT]')) {
           healedTrans = healedTrans.slice(5);
         }
+        written.set(entry.original, healedTrans);
         const fNew = formatRenpyStringLiteral(healedTrans);
         entriesContent += `    # ${entry.file || 'source'}:${entry.line || 0}\n`;
         entriesContent += `    old ${fOld}\n`;
@@ -264,6 +268,7 @@ class RenpyInjector {
       tlDir,
       filesGenerated: modifiedFiles,
       stringsCount: totalStrings,
+      written,
       staleRpyc,
       warning: staleRpyc.length
         ? `${staleRpyc.length} arquivo(s) .rpyc antigo(s) nao puderam ser `

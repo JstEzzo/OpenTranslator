@@ -697,6 +697,8 @@ function healRenpyVariables(original, translated) {
     }
   }
 
+  healed = dropMisplacedTags(healed, pairedTags);
+
   // 3. Formatação Python %(var)s ou %s, %d
   const origFmt = original.match(/%(?:\([a-zA-Z0-9_]+\))?[-+0-9]*[a-zA-Z]/g);
   if (origFmt && origFmt.length > 0) {
@@ -713,7 +715,49 @@ function healRenpyVariables(original, translated) {
     }
   }
 
-  return healed;
+  return keepPercent(original, healed);
+}
+
+// 2026-12-20: "{/i} {i}" has one of each and still stops the game. Where the
+// style went cannot be known, so the pair is dropped and the words stay.
+function dropMisplacedTags(text, names) {
+  const pieces = text.split(/(\{\{|\{\/?[a-z]+(?:=[^}]*)?\})/);
+  const open = [], drop = new Set();
+  pieces.forEach((piece, index) => {
+    const tag = index % 2 ? /^\{(\/?)([a-z]+)/.exec(piece) : null;
+    if (!tag || !names.includes(tag[2])) return;
+    if (!tag[1]) open.push({ name: tag[2], index });
+    else if (open.at(-1)?.name === tag[2]) open.pop();
+    else drop.add(index);
+  });
+  for (const { index } of open) drop.add(index);
+  if (!drop.size) return text;
+  let out = '';
+  pieces.forEach((piece, index) => {
+    if (drop.has(index)) return;
+    out += drop.has(index - 1) && /\s$/.test(out) ? piece.replace(/^ +/, '') : piece;
+  });
+  return out;
+}
+
+// 2026-12-20: Ren'Py shows a line of dialogue or a choice through
+// `line % variables`, so there a lone "%" starts a code and "97% d..." stopped
+// a game ("%d format: a real number is required"). Text of screens does not go
+// through it, and nothing says which kind a string is. The original does: what
+// it writes as "%%" stays "%%"; where it has no "%", the word is written.
+const PERCENT_FORMAT = /%\([^)\n]+\)[-+#0-9.]*[a-zA-Z]|%[-+#0-9.]*[a-zA-Z]/g;
+function keepPercent(original, translated) {
+  if (!translated.includes('%')) return translated;
+  const source = original.replace(/%%/g, '');
+  const formats = new Set(source.match(PERCENT_FORMAT) || []);
+  const literal = source.replace(PERCENT_FORMAT, '').includes('%');
+  return translated.replace(/(\s*)(%%|%\([^)\n]+\)[-+#0-9.]*[a-zA-Z]|%[-+#0-9.]*[a-zA-Z]|%)/g, (all, space, code) => {
+    if (formats.has(code)) return all;
+    const rest = code === '%%' ? '' : code.slice(1);
+    if (original.includes('%%')) return space + '%%' + rest;
+    if (literal) return space + '%' + rest;
+    return ' por cento' + (rest ? ' ' + rest : '');
+  });
 }
 
 module.exports = {

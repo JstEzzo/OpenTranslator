@@ -14,7 +14,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const BaseEngineAdapter = require('../../../core/baseEngineAdapter');
 const CodeProtector = require('../../../core/codeProtector');
-const { healRenpyVariables } = require('../renpyCommon');
+const { healRenpyVariables, unescapeRenpyString } = require('../renpyCommon');
 const RenpyExtractor = require('../extractor/renpyExtractor');
 const RenpyTranslator = require('../translator/renpyTranslator');
 const RenpyInjector = require('../injector/renpyInjector');
@@ -95,8 +95,46 @@ class RenpyAdapter extends BaseEngineAdapter {
     return {
       success: true,
       count: res.count,
-      texts: res.texts
+      texts: options.verifyTargetLocale ? this.readBackTargetLocale(gameDir, res.texts) : res.texts
     };
+  }
+
+  /**
+   * Audit 2026-12-15: the translation lives in game/tl/pt_BR, never in the
+   * game's own scripts, and the extractor skips tl on purpose. The check
+   * after applying re-read the untouched English scripts and reported
+   * 41595 of 45814 translations missing although they were written. When
+   * the pipeline asks for the target locale, each text the tl files
+   * translate (old -> new, decoded as Ren'Py does) is given back with the
+   * written translation, at its own file and line.
+   */
+  readBackTargetLocale(gameDir, texts) {
+    const tlDir = path.join(this.injector.resolveGameSubDir(gameDir), 'tl', 'pt_BR');
+    const written = new Map();
+    const literal = /^\s*(old|new)\s+"((?:[^"\\]|\\.)*)"\s*$/;
+    const walk = dir => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) { walk(full); continue; }
+        if (!entry.name.endsWith('.rpy')) continue;
+        let old = null;
+        for (const line of fs.readFileSync(full, 'utf8').split(/\r?\n/)) {
+          const m = literal.exec(line);
+          if (!m) continue;
+          if (m[1] === 'old') old = unescapeRenpyString(m[2]);
+          else if (old !== null) {
+            if (!written.has(old)) written.set(old, unescapeRenpyString(m[2]));
+            old = null;
+          }
+        }
+      }
+    };
+    if (!fs.existsSync(tlDir)) return texts;
+    walk(tlDir);
+    return (texts || []).map(t => {
+      const translated = written.get(t.original !== undefined ? t.original : t.clean);
+      return translated === undefined ? t : { ...t, clean: translated, original: translated };
+    });
   }
 
   /**
@@ -182,12 +220,22 @@ class RenpyAdapter extends BaseEngineAdapter {
       errors.push(...validRes.errors);
     }
 
+    // Audit 2026-12-15: the value written for each text, which may differ
+    // from the provider's (common Ren'Py strings, repaired variables).
+    const writtenTranslations = new Map();
+    if (injectRes.written instanceof Map) {
+      for (const t of transList) if (t.id && injectRes.written.has(t.original)) writtenTranslations.set(t.id, injectRes.written.get(t.original));
+    }
     return {
+      writtenTranslations,
       success: injectRes.success && validRes.valid,
       error: errors.length > 0 ? errors.join('; ') : undefined,
       tlDir: injectRes.tlDir,
       count: injectRes.stringsCount,
       filesGenerated: injectRes.filesGenerated,
+      // The evidence `verify` compares later; without it every Ren'Py
+      // translation ended as "no file was written".
+      modifiedFiles: injectRes.filesGenerated,
       validation: validRes
     };
   }
