@@ -1334,7 +1334,7 @@ Serve para: Abre e grava arquivos de recursos do Unity.
 Como funciona: Usa a biblioteca UnityPy e chama os módulos abaixo.  
 Pai: `unityAdapter.js`.  
 Filhos: `unity_bundle_text.py`, `unity_i2.py`, `unity_text_asset.py`, `unity_ui.py`, `unity_utage.py`.  
-Testes que o conferem: `nonGameInputs.test.js`.
+Testes que o conferem: `nonGameInputs.test.js`, `unityLocalizationEncoding.test.py`.
 
 **`unity_bundle_text.py`** (filho)  
 Serve para: Textos dentro de pacotes Unity.  
@@ -2950,7 +2950,7 @@ Filhos: `cecil_bridge.ps1`.
 **`unityLocalizationEncoding.test.py`** (pai e filho)  
 Serve para: Campos de idioma codificados do Unity.  
 Pai: `tests/index.js`.  
-Filhos: `unity_i2.py`, `unity_text_asset.py`, `unity_utage.py`.
+Filhos: `unity_asset_bridge.py`, `unity_i2.py`, `unity_text_asset.py`, `unity_utage.py`.
 
 **`unityManagedTextFlow.test.js`** (pai e filho)  
 Serve para: Caminho do texto no código do Unity.  
