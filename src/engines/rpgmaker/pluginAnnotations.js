@@ -237,12 +237,12 @@ function isDisplayName(name, { command = false } = {}) {
 // Decides for one string inside a parameter or argument: `top` is the name of
 // the parameter it sits in, `field` the name of the struct field (or the
 // same name), `type` the declared type of that field.
-function isDisplayField({ top, field, type, command = false, siblings = [], value = '' }) {
+function isDisplayField({ top, field, type, command = false, siblings = [], value = '', verify = false }) {
   if (!TEXT_TYPES.has(type || '')) return false;
   const parts = words(field);
   if (parts.some(part => CODE_WORDS.has(part))) return false;
   if (isDisplayName(field, { command })) return true;
-  if (!command && CJK.test(value) && !parts.some(part => REFERENCE_WORDS.has(part)) && !APPEARANCE_WORDS.has(parts.at(-1))) {
+  if (!command && (verify || CJK.test(value)) && !parts.some(part => REFERENCE_WORDS.has(part)) && !APPEARANCE_WORDS.has(parts.at(-1))) {
     // "%1 の %2 が %3 回復した！": only a message has numbered gaps.
     if (/%\d/.test(value) || parts.some(part => WEAK_DISPLAY_WORDS.has(part))) return true;
   }
@@ -272,12 +272,15 @@ function looksTechnical(value) {
 // One decision for a plugin parameter, shared by the extractor, the game keys
 // and the plugin audit: 'text', or why it stays ('unset', 'key', 'setting',
 // 'technical', 'value').
-function parameterKind({ plugin = '', top, field, type, value, siblings = [], declared = null }) {
-  if (isUnsetDefault(field, value)) return 'unset';
+function parameterKind({ plugin = '', top, field, type, value, siblings = [], declared = null, verify = false }) {
+  // verify: the value is our own translation, read again after applying. It may
+  // look like an identifier or a setting ("MaxHP", "Sim"), so only the name and
+  // the declaration decide.
+  if (!verify && isUnsetDefault(field, value)) return 'unset';
   if (declared?.lookups?.has(field)) return 'key';
-  if (!isDisplayField({ top, field, type: textType(type, value, declared?.choices), siblings, value })) return 'setting';
-  if (looksTechnical(value)) return 'technical';
-  if (isSettingValue(value)) return 'value';
+  if (!isDisplayField({ top, field, type: textType(type, value, declared?.choices), siblings, value, verify })) return 'setting';
+  if (!verify && looksTechnical(value)) return 'technical';
+  if (!verify && isSettingValue(value)) return 'value';
   // A bare "name" or "label" in a plugin about fonts, pictures, sounds...
   // names that resource (FontLoad "name" is a font family).
   const parts = words(field);

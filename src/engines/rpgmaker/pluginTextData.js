@@ -30,7 +30,7 @@ function annotated(root,index,plugin,i,rows,seen,gameKeys,verify){
   const declared=Annotations.load(root,plugin.name);
   for(const [name,value] of Object.entries(plugin.parameters||{})){
     Annotations.walkValue(value,declared?.params.get(name),name,[i,'parameters',name],declared?.structs||new Map(),(text,keys,field,type,siblings)=>{
-      const kind=Annotations.parameterKind({plugin:plugin.name,top:name,field,type,value:text,siblings,declared});
+      const kind=Annotations.parameterKind({plugin:plugin.name,top:name,field,type,value:text,siblings,declared,verify});
       if(kind==='unset'||declared?.lookups.has(field))return;
       const split=typeof text==='string'?splitPieces(text,field,verify):null;
       if(split){

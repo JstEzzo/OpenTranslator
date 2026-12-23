@@ -428,10 +428,14 @@ def inject_into_game(game_dir, payload_file):
         expected = os.path.join(os.path.realpath(game_dir), os.path.relpath(resolved, os.path.abspath(game_dir)))
         if (os.path.commonpath([os.path.abspath(game_dir), resolved]) != os.path.abspath(game_dir)
                 or os.path.normcase(os.path.realpath(resolved)) != os.path.normcase(expected)
-                or not any({item.get('format') for item in items} <= family for family in families)):
+                or not {item.get('format') for item in items} <= set().union(*families)):
             return {'success': False, 'count': 0, 'modifiedFiles': [],
                     'error': 'Unsupported Unity resource format or package path'}
-    for rel_file, file_items in items_by_file.items():
+    # One .assets file may hold more than one kind (interface labels and JSON
+    # texts); each writer opens the file again and changes only its own objects.
+    batches = [(rel_file, kind) for rel_file, items in items_by_file.items() for family in families
+               for kind in [[item for item in items if item.get('format') in family]] if kind]
+    for rel_file, file_items in batches:
         full_path = os.path.join(game_dir, rel_file)
         if not os.path.exists(full_path):
             continue

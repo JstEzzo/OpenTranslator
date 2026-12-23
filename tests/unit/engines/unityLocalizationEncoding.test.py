@@ -104,4 +104,30 @@ runpy.run_path(bridge,run_name='__main__')'''
  assert run.returncode==0,run.stderr.decode('utf-8','replace')
  assert 'texts' in json.loads(run.stdout.decode('utf-8')),run.stdout[:80]
 finally:shutil.rmtree(base)
-print('pass=20 fail=0')
+# One .assets file may hold interface labels and JSON texts: both are written.
+sys.path.insert(0,str(i2_file.parent))
+spec=importlib.util.spec_from_file_location('unity_asset_bridge',i2_file.with_name('unity_asset_bridge.py'))
+bridge=importlib.util.module_from_spec(spec);spec.loader.exec_module(bridge)
+calls=[]
+class Labels:
+ def __init__(self,root):pass
+ def inject(self,filename,items):calls.append(('ui',len(items)));return len(items)
+kept={name:sys.modules.get(name) for name in ('unity_ui','unity_text_asset')}
+sys.modules['unity_ui']=types.SimpleNamespace(UIReader=Labels)
+sys.modules['unity_text_asset']=types.SimpleNamespace(inject_file=lambda filename,items:calls.append(('json',len(items))) or len(items))
+bridge.UNITYPY_AVAILABLE=True
+base=Path(tempfile.mkdtemp(prefix='ot-unity-mixed-'))
+try:
+ (base/'resources.assets').write_bytes(b'x')
+ def send(*kinds):
+  (base/'p.json').write_text(json.dumps({'items':[{'file':'resources.assets','format':kind,'pathId':n} for n,kind in enumerate(kinds)]}),encoding='utf-8')
+  return bridge.inject_into_game(str(base),str(base/'p.json'))
+ res=send('unity_ui','json_field','json_field')
+ assert res['success'] and res['count']==3 and sorted(calls)==[('json',2),('ui',1)],(res,calls)
+ assert not send('unity_ui','unknown')['success']
+finally:
+ shutil.rmtree(base)
+ for name,module in kept.items():
+  if module is None:sys.modules.pop(name,None)
+  else:sys.modules[name]=module
+print('pass=21 fail=0')

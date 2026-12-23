@@ -31,5 +31,10 @@ check('a face or a name in another script does not make an English line Japanese
     ['HP を回復する', 'HP を回復', false],
   ]) assert.equal(isTranslated(source, answer, { targetLang: 'pt' }).covered, covered, source + ' -> ' + answer);
 });
+check('Japanese punctuation kept in a Portuguese line is not Japanese', () => {
+  for (const answer of ['Até amanhã・・・', '「Bom dia」', 'Bom～dia'])
+    assert.equal(isTranslated('また明日・・・', answer, { targetLang: 'pt' }).covered, true, answer);
+  assert.equal(isTranslated('また明日・・・', 'また・・・', { targetLang: 'pt' }).covered, false);
+});
 console.log(`pass=${passes} fail=${failures}`);
 process.exitCode = failures ? 1 : 0;
