@@ -209,7 +209,7 @@ class UnityAdapter extends BaseEngineAdapter {
       // IL2CPP has no managed assembly: the texts of its code are in the metadata.
       let metadata = null;
       if (isIl2cpp && options.includeManagedLiterals !== false) {
-        metadata = Il2cpp.open(root);
+        metadata = Il2cpp.open(root, options);
         rawTexts = rawTexts.concat(metadata.units.map(unit => ({ id: `il2cpp_${unit.key}`, file: unit.file, key: unit.key,
           original: unit.value, clean: unit.value, format: Il2cpp.id })));
         if (metadata.error) diagnostics = { ...diagnostics, il2cppMetadata: { code: metadata.code, error: metadata.error } };

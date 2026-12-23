@@ -108,15 +108,20 @@ class RgssAdapter extends BaseEngineAdapter {
     };
   }
 
+  // Asked for each line before applying, so that a line that lost a game code
+  // stays pending instead of making validate() refuse the whole game.
+  refusedTranslation(text, translated) {
+    const restored = this.codeProtector.restore(translated, text.tokens || []).restoredText;
+    return PlaceholderValidator.validate(text.original || text.clean, restored).valid ? [] : ['GAME_CODES_CHANGED'];
+  }
+
   async validate(gameDir, texts, translations) {
     const errors = [];
     for (const text of texts) {
       const translated = translations instanceof Map ? translations.get(text.id) : translations?.[text.id];
       if (translated === undefined) continue;
       if (typeof translated !== 'string') { errors.push({ id: text.id, error: 'Translation must be a string' }); continue; }
-      const restored = this.codeProtector.restore(translated, text.tokens || []).restoredText;
-      const check = PlaceholderValidator.validate(text.original || text.clean, restored);
-      if (!check.valid) errors.push({ id: text.id, error: 'Placeholder integrity mismatch', issues: check.issues });
+      if (this.refusedTranslation(text, translated).length) errors.push({ id: text.id, error: 'Placeholder integrity mismatch' });
     }
     return { valid: errors.length === 0, errors, warnings: [] };
   }

@@ -34,8 +34,8 @@ NON_TRANSLATABLE_KEYWORDS = {
 
 # Mirrors src/core/quality/nonGameDocuments.js: readmes, manuals, Q&A sheets and logs
 # shipped next to the game are not text the game displays.
-DOCUMENT_PREFIX = re.compile(r'^(?:read[ _-]?me|license|licence|changelog|changes|credits|instructions|manual|faq|eula|copyright|disclaimer|qa)(?:[._ -]|$)')
-DOCUMENT_WORDS = ('説明書', '操作方法', '免责声明', '免責', 'お読みください', 'はじめに', '注意事項', '更新履歴', '変更履歴', 'セーブデータの移動方法')
+DOCUMENT_PREFIX = re.compile(r'^(?:read[ _-]?me|l[ée]a?me|leeme|leia[ _-]?me|lisez[ _-]?moi|liesmich|ofl|mit|apache|gpl|lgpl|bsd|license|licence|changelog|changes|credits|instructions|manual|faq|eula|copyright|disclaimer|qa)(?:[._ -]|$)')
+DOCUMENT_WORDS = ('説明書', '操作方法', '免责声明', '免責', 'お読みください', 'はじめに', '注意事項', '更新履歴', '変更履歴', 'セーブデータの移動方法', '说明文件', '說明文件', '使用说明', '使用說明', '읽어주세요', '사용설명')
 LOG_NAME = re.compile(r'(?:^|[._ -])(?:log|debug)$|^(?:error|output|player|crash)[._ -]?log$|_log$')
 
 def is_non_game_document(file_name):

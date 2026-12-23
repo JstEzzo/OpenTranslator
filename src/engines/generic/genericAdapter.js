@@ -74,7 +74,7 @@ class GenericAdapter extends BaseEngineAdapter {
     const textExts = new Set([".json", ".txt"]);
     const needsParser = new Set([".csv", ".po", ".xml", ".ini", ".yaml", ".yml"]);
     const unsupportedFiles=[];
-    const ignoredDirectories = new Set(["node_modules", "readme", "readmes", "doc", "docs", "documentation", "logs", "savedata", "save", "saves"]);
+    const ignoredDirectories = new Set(["node_modules", "readme", "readmes", "doc", "docs", "documentation", "license", "licenses", "licence", "licences", "logs", "savedata", "save", "saves"]);
     const rawExtracted = [];
     // FASE 9 / PASSO 59 — o relatorio decide o `success`.
     // Precisa viver no escopo do METODO: um `catch` de dentro de `scanDir`
@@ -163,7 +163,10 @@ class GenericAdapter extends BaseEngineAdapter {
 
     scanDir(gameDir);
 
-    const { translatable, filteredOut } = TextClassifier.filterTranslatable(rawExtracted, 0.65);
+    // When a translation is checked every line counts: the classifier may take
+    // a short translated line for something that is not text.
+    const { translatable, filteredOut } = options.verifyTargetLocale ? { translatable: rawExtracted, filteredOut: [] }
+      : TextClassifier.filterTranslatable(rawExtracted, 0.65);
     const finalTexts = [];
 
     for (const t of translatable) {

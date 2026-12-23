@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { check, game, adapterOf, roundTrip, refusesStale, finish, snapshot } = require('../../formatFixture');
+const { check, game, adapterOf, roundTrip, refusesStale, assertWritten, options, Pipeline, finish, snapshot } = require('../../formatFixture');
 const LocRes = require('../../../src/engines/unreal/unrealLocResProvider');
 const { Pak, priority } = require('../../../src/engines/unreal/pakFormat');
 const Il2cpp = require('../../../src/engines/unity/il2cppFormat');
@@ -128,6 +128,36 @@ const LOC_TERMS = { 'Start the long journey': 'Começar a longa jornada', 'Healt
       assert.deepEqual([result.success, result.code], [false, code]);
       assert.deepEqual(snapshot(root), before);
     }
+  });
+  // Real game, 2026-12-23: 89 written lines were reported as pending.
+  await check('a sentence that became one word is found again after writing', async () => {
+    const line = 'Go back now', terms = { 'The door is locked.': 'A porta está trancada.', [line]: 'SAIR' };
+    const win = game({ 'data.win': dataWin([WIN[0], 'The door is locked.', line]) });
+    const meta = game({ [META]: metadata(['The door is locked.', line]), 'GameAssembly.dll': 'MZ', 'UnityPlayer.dll': 'MZ', 'Game.exe': 'MZ', 'Game_Data/globalgamemanagers': '' });
+    const loose = game({ 'Game.exe': 'MZ', 'texts/lines.txt': 'The door is locked.\nGo back now\n' });
+    for (const root of [win, meta, loose]) {
+      const result = await new Pipeline().run(root, options(terms, { allowGenericScan: true }));
+      const check = result.verification || result.certificate?.verification || {};
+      assert.deepEqual([check.checked, check.missing], [2, 0], root + JSON.stringify([result.status, result.error, check]));
+    }
+  });
+  // Real game, 2026-12-23: one such line made the whole translation fail.
+  await check('one line that lost a game code stays pending and the others are written', async () => {
+    const line = 'Press [key_use] to open.', terms = { 'The door is locked.': 'A porta está trancada.', [line]: 'Aperte o botão para abrir.' };
+    const win = game({ 'data.win': dataWin([WIN[0], 'The door is locked.', line]) });
+    const pak = game({ ...ENGINE, [PAKS + 'Demo.pak']: oldPak(7, { [PLACE]: locres({ a: 'The door is locked.', b: line }) }) });
+    // RPG Maker VX Ace: Data/Actors.rvdata2 with two descriptions (Ruby Marshal 4.8).
+    const symbol = s => Buffer.concat([Buffer.from([0x3a, s.length + 5]), Buffer.from(s)]);
+    const ruby = (s, first) => Buffer.concat([Buffer.from([0x49, 0x22, s.length + 5]), Buffer.from(s), Buffer.from([6]), first ? symbol('E') : Buffer.from([0x3b, 7]), Buffer.from('T')]);
+    const actors = Buffer.concat([Buffer.from([4, 8, 0x5b, 7, 0x6f]), symbol('RPG::Actor'), Buffer.from([6]), symbol('@description'), ruby('The door is locked.', true),
+      Buffer.from([0x6f, 0x3b, 0, 6, 0x3b, 6]), ruby(line)]);
+    const ace = game({ 'Game.exe': 'MZ', 'Game.rvproj2': '', 'Data/Actors.rvdata2': actors });
+    for (const root of [win, pak, ace]) {
+      const result = await new Pipeline().run(root, options(terms, { allowPartial: true }));
+      assert.equal(result.appliedCount, 1, JSON.stringify([result.status, result.error]));
+      assert.equal(result.transactionInfo?.committed, true);
+    }
+    assert.deepEqual(readWin(fs.readFileSync(path.join(win, 'data.win'))).strings, [WIN[0], 'A porta está trancada.', line]);
   });
   await check('GameMaker: a data file changed after extraction is refused', () => refusesStale(game({ 'data.win': dataWin(WIN) }),
     root => fs.writeFileSync(path.join(root, 'data.win'), dataWin(WIN.map(value => value.replace('locked', 'closed')))), WIN_TERMS));
