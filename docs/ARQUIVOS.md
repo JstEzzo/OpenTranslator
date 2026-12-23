@@ -49,7 +49,7 @@ Este é o guia mais importante do projeto. Ele diz onde cada arquivo deve ficar,
 | `third-party/` | Bibliotecas de terceiros e licenças |
 | `bin/` | Node.js que acompanha o programa (fora do Git) |
 | `resources/gmic/` | Editor de imagens usado na tradução de imagens (fora do Git) |
-| `node_modules/` | Dependências; `npm ci` recria (fora do Git). Não organize nem apague por dentro: as duas pastas `locale` são do `dayjs`, em dois formatos |
+| `node_modules/` | Dependências; `npm ci` recria (fora do Git). Não organize nem apague por dentro |
 
 ### Pastas de desenvolvimento
 
@@ -94,13 +94,13 @@ Pai e filho foram achados por busca automática no código. Uma ligação montad
 
 ## Números
 
-Contagem de 2026-12-22. Os dados de uso mudam sozinhos.
+Contagem de 2026-12-23. Os dados de uso mudam sozinhos.
 
 | Grupo | Arquivos | Como está explicado |
 |---|---|---|
-| Do projeto | 648 | Um por um |
-| Terceiros e dados de uso | 3536 | Por pacote ou pasta |
-| **Total** | **4184** | |
+| Do projeto | 650 | Um por um |
+| Terceiros e dados de uso | 1471 | Por pacote ou pasta |
+| **Total** | **2121** | |
 
 ## O caminho principal
 
@@ -1531,8 +1531,8 @@ Testes que o conferem: `frontendPolicy.test.js`, `http_rpc_security.test.js`, `a
 Serve para: Todas as operações que a tela pode pedir.  
 Como funciona: Cada botão chama uma função daqui, que confere os dados e aciona o serviço certo.  
 Pai: `OpenTranslatorLauncher.cs`, `httpServer.js`.  
-Filhos: `engineCompatibility.json`, `UberWolfCli.exe`, `evb_unpack.py`, `rpatool.py`, `UltraBatchEndpoint.dll`, `inspection.js`, `stagingPolicy.js`, `capabilityEvidenceAggregator.js`, `engineCapabilityMatrix.js`, `engineDetector.js`, `engineRoutingGuard.js`, `engineRuntimeTriad.js`, `translationRuntimeRouter.js`, `gameEngine.js`, `gameService.js`, `imageTranslationService.js`, `screenCapture.js`, `jobSystem.js`, `shutdownCoordinator.js`, `globalCircuitBreaker.js`, `speedBenchmark.js`, `hierarchicalGlossary.js`, `untranslatedDetector.js`, `visualQAEngine.js`, `ownedProcessRegistry.js`, `runtimeProbe.js`, `runtimeSessionManager.js`, `runtimeTextManager.js`, `renpyAdapter.js`, `renpyAppDataResolver.js`, `extractor.js`, `rpgMakerPluginsFile.js`, `src/mediaExtractor/index.js`, `cache.js`, `cheatPanel.js`, `rpcResponse.js`, `updateCheck.js`, `translator.js`, `UltraTranslateOverlay.js`.  
-Testes que o conferem: `rpcPartialRestore.test.js`, `startupRecovery.test.js`, `renpyArchiveTools.test.js`, `deleteGameCacheScope.test.js`, `endToEndFlows.test.js` e mais 5.
+Filhos: `engineCompatibility.json`, `UberWolfCli.exe`, `evb_unpack.py`, `rpatool.py`, `UltraBatchEndpoint.dll`, `inspection.js`, `stagingPolicy.js`, `capabilityEvidenceAggregator.js`, `engineCapabilityMatrix.js`, `engineDetector.js`, `engineRoutingGuard.js`, `engineRuntimeTriad.js`, `translationRuntimeRouter.js`, `gameEngine.js`, `gameService.js`, `imageTranslationService.js`, `screenCapture.js`, `jobSystem.js`, `shutdownCoordinator.js`, `globalCircuitBreaker.js`, `speedBenchmark.js`, `hierarchicalGlossary.js`, `untranslatedDetector.js`, `visualQAEngine.js`, `ownedProcessRegistry.js`, `runtimeProbe.js`, `runtimeSessionManager.js`, `runtimeTextManager.js`, `renpyAdapter.js`, `renpyAppDataResolver.js`, `extractor.js`, `rpgMakerPluginsFile.js`, `src/mediaExtractor/index.js`, `cache.js`, `cheatPanel.js`, `rpcResponse.js`, `translationSheet.js`, `updateCheck.js`, `translator.js`, `UltraTranslateOverlay.js`.  
+Testes que o conferem: `rpcPartialRestore.test.js`, `startupRecovery.test.js`, `renpyArchiveTools.test.js`, `deleteGameCacheScope.test.js`, `endToEndFlows.test.js` e mais 6.
 
 **`rpcResponse.js`** (filho)  
 Serve para: Respostas honestas para a tela.  
@@ -1540,6 +1540,13 @@ Como funciona: Modelos de "deu certo", "não encontrado", "bloqueado" e "não ex
 Pai: `rpcHandlers.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `runtimeAuditRegression.test.js`, `rpcHonesty.test.js`.
+
+**`translationSheet.js`** (filho)  
+Serve para: Grava e lê a planilha de traduções (.xlsx).  
+Como funciona: Um .xlsx é um ZIP com XML dentro: grava três colunas de texto e lê o que o Excel e outros programas salvam; recusa arquivo com senha ou danificado.  
+Pai: `rpcHandlers.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `portablePackage.test.js`, `translationSheet.test.js`.
 
 **`updateCheck.js`** (filho)  
 Serve para: Avisa se há versão nova.  
@@ -2154,7 +2161,7 @@ Filhos: `engineDetector.js`, `engineRegistry.js`, `translationPipeline.js`.
 Serve para: Programa que roda todos os testes.  
 Como funciona: Tem a lista de testes, abre cada um separado e falha se algum falhar ou faltar.  
 Pai: `package.json`, `applyPathContainment.test.js`, `auditContracts.test.js`, `runnerRegistry.test.js`, `runnerStateIsolation.test.js`.  
-Filhos: os 231 arquivos de teste e apoio.
+Filhos: os 232 arquivos de teste e apoio.
 
 **`stateBootstrap.js`** (filho)  
 Serve para: Protege seus dados durante os testes.  
@@ -3064,7 +3071,7 @@ Filhos: `engineCompatibility.json`, `translator.js`, `package_release.js`.
 **`portablePackage.test.js`** (pai e filho)  
 Serve para: O pacote portátil sai completo.  
 Pai: `tests/index.js`.  
-Filhos: `opentranslator.cmd`, `stop-owned-process.ps1`, `main.js`, `shutdownCoordinator.js`, `httpServer.js`, `package_release.js`.
+Filhos: `opentranslator.cmd`, `stop-owned-process.ps1`, `main.js`, `shutdownCoordinator.js`, `httpServer.js`, `translationSheet.js`, `package_release.js`.
 
 **`projectCleanup.test.js`** (pai e filho)  
 Serve para: A limpeza guarda seus dados.  
@@ -3386,6 +3393,11 @@ Filhos: `selfTest.js`, `rpgMakerPluginsFile.js`, `rpcHandlers.js`, `rpcResponse.
 Serve para: Texto já em português não é enviado.  
 Pai: `tests/index.js`.  
 Filhos: `engineDetector.js`, `coverageGuarantor.js`, `scriptDetector.js`, `translationMemory.js`, `translationPipeline.js`, `cache.js`, `translator.js`.
+
+**`translationSheet.test.js`** (pai e filho)  
+Serve para: A planilha volta igual, lê os formatos do Excel e recusa arquivo ruim.  
+Pai: `tests/index.js`.  
+Filhos: `rpcHandlers.js`, `translationSheet.js`.
 
 **`uiControlContracts.test.js`** (pai e filho)  
 Serve para: Botões mandam o jogo e o serviço certos.  
@@ -4194,129 +4206,47 @@ O `npm ci` recria esta pasta. O pai é quem pediu a biblioteca.
 
 | Biblioteca | Arquivos | Serve para | Pai |
 |---|---|---|---|
-| `.bin` | 21 | Atalhos de comandos das bibliotecas | npm |
+| `.bin` | 9 | Atalhos de comandos das bibliotecas | npm |
 | `.package-lock.json` | 1 | Lista do que foi instalado | npm |
-| `@fast-csv/format` | 25 | Escreve arquivos CSV | fast-csv |
-| `@fast-csv/parse` | 55 | Lê arquivos CSV | fast-csv |
-| `@types/node` | 91 | Descrição das funções do Node para editores de código | @fast-csv/format, @fast-csv/parse |
-| `archiver-utils` | 6 | Funções de apoio do archiver | archiver |
-| `archiver-utils/node_modules/readable-stream` | 24 | Leitura de dados aos poucos | archiver-utils |
-| `archiver-utils/node_modules/safe-buffer` | 5 | Bytes com segurança | readable-stream, string_decoder |
-| `archiver-utils/node_modules/string_decoder` | 5 | Converte bytes em texto | readable-stream |
-| `archiver` | 10 | Cria arquivos ZIP | exceljs |
-| `async` | 137 | Organiza tarefas que rodam ao mesmo tempo | archiver |
-| `balanced-match` | 5 | Acha pares como `{` e `}` | brace-expansion |
 | `base64-js` | 6 | Converte dados em base64 | buffer |
 | `better-sqlite3` | 50 | Banco de dados SQLite; guarda o cache e a memória de tradução | o próprio OpenTranslator |
-| `big-integer` | 8 | Contas com números enormes | unzipper |
-| `binary` | 40 | Lê dados binários | unzipper |
 | `bindings` | 4 | Acha a parte compilada de uma biblioteca | better-sqlite3 |
 | `bl` | 10 | Junta pedaços de dados | tar-stream |
-| `bluebird` | 45 | Tarefas assíncronas | unzipper |
-| `brace-expansion` | 4 | Expande nomes como `{a,b}` | minimatch |
-| `buffer-crc32` | 4 | Código de conferência CRC32 | archiver, compress-commons |
-| `buffer-indexof-polyfill` | 8 | Procura dentro de bytes | unzipper |
 | `buffer` | 6 | Trabalha com bytes | bl |
-| `buffers` | 6 | Junta vários blocos de bytes | binary |
-| `chainsaw` | 7 | Encadeia chamadas | binary |
 | `chownr` | 4 | Muda o dono de arquivos | tar-fs |
-| `compress-commons` | 14 | Base para criar arquivos compactados | zip-stream |
-| `concat-map` | 7 | Junta listas | brace-expansion |
-| `core-util-is` | 4 | Confere tipos de dados | readable-stream |
-| `crc-32` | 9 | Código de conferência CRC32 | crc32-stream |
-| `crc32-stream` | 7 | CRC32 durante a leitura | compress-commons |
-| `dayjs` | 451 | Datas; as duas pastas `locale` são dele | exceljs |
 | `decompress-response` | 5 | Descompacta respostas da internet | simple-get |
 | `deep-extend` | 6 | Junta objetos | rc |
 | `detect-libc` | 8 | Reconhece o sistema Linux | prebuild-install |
-| `duplexer2` | 4 | Junta leitura e escrita | unzipper |
-| `duplexer2/node_modules/readable-stream` | 24 | Leitura de dados aos poucos | duplexer2 |
-| `duplexer2/node_modules/safe-buffer` | 5 | Bytes com segurança | readable-stream, string_decoder |
-| `duplexer2/node_modules/string_decoder` | 5 | Converte bytes em texto | readable-stream |
 | `end-of-stream` | 4 | Avisa quando uma leitura termina | pump, tar-stream |
-| `exceljs` | 519 | Lê e cria planilhas Excel | o próprio OpenTranslator |
 | `expand-template` | 6 | Preenche modelos de texto | prebuild-install |
-| `fast-csv` | 7 | Lê e escreve CSV | exceljs |
 | `file-uri-to-path` | 10 | Converte endereço em caminho | bindings |
 | `fs-constants` | 5 | Constantes de arquivos | tar-stream |
-| `fs.realpath` | 5 | Acha o caminho real | glob |
-| `fstream` | 23 | Lê e escreve pastas | unzipper |
 | `github-from-package` | 13 | Acha o GitHub de um pacote | prebuild-install |
-| `glob` | 6 | Procura arquivos por padrão | archiver-utils, rimraf |
-| `graceful-fs` | 7 | Acesso mais firme a arquivos | archiver-utils, fstream, unzipper |
 | `ieee754` | 5 | Números decimais em bytes | buffer |
-| `immediate` | 7 | Agenda uma tarefa | lie |
-| `inflight` | 4 | Evita pedidos repetidos | glob |
-| `inherits` | 5 | Herança entre classes | readable-stream, bl, fstream, glob, tar-stream |
+| `inherits` | 5 | Herança entre classes | bl, readable-stream, tar-stream |
 | `ini` | 4 | Lê arquivos INI | rc |
-| `isarray` | 8 | Confere se é uma lista | readable-stream |
-| `jszip` | 54 | Abre e cria ZIP; o Excel é um ZIP por dentro | exceljs |
-| `jszip/node_modules/readable-stream` | 24 | Leitura de dados aos poucos | jszip |
-| `jszip/node_modules/safe-buffer` | 5 | Bytes com segurança | readable-stream, string_decoder |
-| `jszip/node_modules/string_decoder` | 5 | Converte bytes em texto | readable-stream |
-| `lazystream` | 10 | Só abre quando precisa | archiver-utils |
-| `lazystream/node_modules/readable-stream` | 24 | Leitura de dados aos poucos | lazystream |
-| `lazystream/node_modules/safe-buffer` | 5 | Bytes com segurança | readable-stream, string_decoder |
-| `lazystream/node_modules/string_decoder` | 5 | Converte bytes em texto | readable-stream |
-| `lie` | 11 | Tarefas assíncronas | jszip |
-| `listenercount` | 7 | Conta ouvintes de eventos | unzipper |
-| `lodash.defaults` | 4 | Função pequena: preenche valores que faltam | archiver-utils |
-| `lodash.difference` | 4 | Função pequena: diferença entre listas | archiver-utils |
-| `lodash.escaperegexp` | 4 | Função pequena: protege símbolos de busca | @fast-csv/format, @fast-csv/parse |
-| `lodash.flatten` | 4 | Função pequena: junta listas internas | archiver-utils |
-| `lodash.groupby` | 4 | Função pequena: agrupa itens | @fast-csv/parse |
-| `lodash.isboolean` | 4 | Função pequena: confere verdadeiro ou falso | @fast-csv/format |
-| `lodash.isequal` | 4 | Função pequena: compara valores | @fast-csv/format |
-| `lodash.isfunction` | 4 | Função pequena: confere se é função | @fast-csv/format, @fast-csv/parse |
-| `lodash.isnil` | 4 | Função pequena: confere se é vazio | @fast-csv/format, @fast-csv/parse |
-| `lodash.isplainobject` | 4 | Função pequena: confere se é objeto simples | archiver-utils |
-| `lodash.isundefined` | 4 | Função pequena: confere se não existe | @fast-csv/parse |
-| `lodash.union` | 4 | Função pequena: une listas | archiver-utils |
-| `lodash.uniq` | 4 | Função pequena: tira repetidos | @fast-csv/parse |
 | `mimic-response` | 5 | Copia uma resposta da internet | decompress-response |
-| `minimatch` | 4 | Compara nomes com padrões | glob |
-| `minimist` | 24 | Lê opções de comando | mkdirp, prebuild-install, rc |
+| `minimist` | 24 | Lê opções de comando | prebuild-install, rc |
 | `mkdirp-classic` | 4 | Cria pastas | prebuild-install, tar-fs |
-| `mkdirp` | 6 | Cria pastas | fstream |
 | `napi-build-utils` | 6 | Apoio para bibliotecas compiladas | prebuild-install |
 | `node-abi` | 5 | Diz qual versão compilada serve | prebuild-install |
-| `normalize-path` | 4 | Arruma barras de caminhos | archiver-utils, compress-commons |
-| `once` | 4 | Garante uma só execução | end-of-stream, glob, inflight, pump, simple-get |
-| `pako` | 27 | Compacta e descompacta | jszip |
-| `path-is-absolute` | 4 | Confere se o caminho é completo | glob |
+| `once` | 4 | Garante uma só execução | end-of-stream, pump, simple-get |
 | `prebuild-install` | 15 | Baixa a parte compilada do SQLite na instalação | better-sqlite3 |
-| `process-nextick-args` | 4 | Agenda uma tarefa | readable-stream |
 | `pump` | 10 | Liga leituras e escritas | prebuild-install, tar-fs |
 | `rc` | 12 | Lê configurações | prebuild-install |
-| `readable-stream` | 25 | Leitura de dados aos poucos | archiver, bl, compress-commons, crc32-stream, exceljs, tar-stream, zip-stream, archiver-utils |
-| `readdir-glob` | 4 | Lista pastas por padrão | archiver |
-| `readdir-glob/node_modules/brace-expansion` | 5 | Expande nomes como `{a,b}` | minimatch |
-| `readdir-glob/node_modules/minimatch` | 6 | Compara nomes com padrões | readdir-glob |
-| `rimraf` | 5 | Apaga pastas | fstream |
-| `safe-buffer` | 5 | Bytes com segurança | readable-stream, string_decoder, tunnel-agent |
-| `saxes` | 5 | Lê XML | exceljs |
+| `readable-stream` | 25 | Leitura de dados aos poucos | bl, tar-stream |
+| `safe-buffer` | 5 | Bytes com segurança | string_decoder, tunnel-agent |
 | `semver` | 53 | Compara versões | node-abi |
-| `setimmediate` | 3 | Agenda uma tarefa | jszip, unzipper |
 | `simple-concat` | 6 | Junta dados | simple-get |
 | `simple-get` | 6 | Pedidos simples à internet | prebuild-install |
 | `string_decoder` | 4 | Converte bytes em texto | readable-stream |
 | `strip-json-comments` | 4 | Tira comentários de JSON | rc |
 | `tar-fs` | 16 | Pastas em TAR | prebuild-install |
-| `tar-stream` | 8 | Lê e cria TAR | archiver, tar-fs |
-| `tmp` | 4 | Arquivos temporários | exceljs |
-| `traverse` | 22 | Percorre objetos | chainsaw |
+| `tar-stream` | 8 | Lê e cria TAR | tar-fs |
 | `tunnel-agent` | 4 | Conexão por proxy | prebuild-install |
-| `unzipper` | 20 | Abre ZIP | exceljs |
-| `unzipper/node_modules/readable-stream` | 24 | Leitura de dados aos poucos | unzipper |
-| `unzipper/node_modules/safe-buffer` | 5 | Bytes com segurança | readable-stream, string_decoder |
-| `unzipper/node_modules/string_decoder` | 5 | Converte bytes em texto | readable-stream |
 | `util-deprecate` | 6 | Avisa função antiga | readable-stream |
-| `uuid` | 66 | Cria identificadores únicos | exceljs |
-| `wrappy` | 4 | Apoio para funções | inflight, once |
+| `wrappy` | 4 | Apoio para funções | once |
 | `ws` | 19 | Conexão contínua entre o programa e o jogo aberto | o próprio OpenTranslator |
-| `xmlchars` | 18 | Letras válidas em XML | saxes |
-| `zip-stream` | 5 | Cria ZIP aos poucos | archiver |
-| `zip-stream/node_modules/archiver-utils` | 5 | Funções de apoio do archiver | zip-stream |
 
 ### `loaders`: peças que se ligam ao jogo aberto
 
@@ -4412,6 +4342,7 @@ O programa cria estes arquivos sozinho enquanto você usa. Só contei e identifi
 
 | Lugar | Arquivos | Serve para | Pai (quem cria) |
 |---|---|---|---|
+| `data/update-check.json` | 1 | Última vez que procurou versão nova | `updateCheck.js` |
 | `data/openT.json` | 1 | Suas configurações | `cache.js` |
 | `data/openT.log` | 1 | Registro do que o programa fez | `loggerManager.js` |
 | `data/global_cache.db` | 1 | Traduções já feitas | `cache.js` |

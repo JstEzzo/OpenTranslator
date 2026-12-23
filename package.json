@@ -19,7 +19,6 @@
   "private": true,
   "dependencies": {
     "better-sqlite3": "^12.11.1",
-    "exceljs": "^4.4.0",
     "ws": "8.23.0"
   },
   "allowScripts": {

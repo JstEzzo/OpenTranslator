@@ -39,7 +39,7 @@ function compileLauncher(root, destination) {
   if (result.error || result.status !== 0) throw new Error('Falha ao compilar launcher: ' + (result.error && result.error.message || result.stderr || result.stdout));
 }
 function probeRuntime(dir) {
-  const code = `(async()=>{const Database=require('better-sqlite3');const db=new Database(':memory:');db.exec('CREATE TABLE probe(v TEXT)');db.prepare('INSERT INTO probe VALUES (?)').run('ok');if(db.prepare('SELECT v FROM probe').get().v!=='ok')throw Error('SQLite');db.close();require('ws');const Excel=require('exceljs');const book=new Excel.Workbook();book.addWorksheet('Probe').getCell('A1').value='ok';const bytes=await book.xlsx.writeBuffer();const readBack=new Excel.Workbook();await readBack.xlsx.load(bytes);if(readBack.getWorksheet('Probe').getCell('A1').value!=='ok')throw Error('Excel round trip');if(process.platform!=='win32'||process.arch!=='x64'||Number(process.versions.node.split('.')[0])!==24)throw Error('Runtime deve ser Node 24 Windows x64');console.log(JSON.stringify({node:process.version,abi:process.versions.modules,sqlite:true,ws:true,exceljs:true,xlsxRoundTrip:true}));})().catch(e=>{console.error(e.message);process.exitCode=1;});`;
+  const code = `(async()=>{const Database=require('better-sqlite3');const db=new Database(':memory:');db.exec('CREATE TABLE probe(v TEXT)');db.prepare('INSERT INTO probe VALUES (?)').run('ok');if(db.prepare('SELECT v FROM probe').get().v!=='ok')throw Error('SQLite');db.close();require('ws');const sheet=require('./src/services/translationSheet.js'),fs=require('fs'),dir=fs.mkdtempSync(require('path').join(require('os').tmpdir(),'opent-probe-')),file=dir+'/probe.xlsx';try{sheet.writeSheet(file,[{header:'Probe',width:9}],[['ok']]);if(sheet.readSheet(file)[1][0]!=='ok')throw Error('Excel round trip');}finally{fs.rmSync(dir,{recursive:true,force:true});}if(process.platform!=='win32'||process.arch!=='x64'||Number(process.versions.node.split('.')[0])!==24)throw Error('Runtime deve ser Node 24 Windows x64');console.log(JSON.stringify({node:process.version,abi:process.versions.modules,sqlite:true,ws:true,xlsxRoundTrip:true}));})().catch(e=>{console.error(e.message);process.exitCode=1;});`;
 
   const result = spawnSync(path.join(dir, 'bin', 'node.exe'), ['-e', code], {
     cwd: dir, encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, NODE_PATH: '' },
@@ -51,7 +51,7 @@ function verifyBundle(dir) {
   const required = ['OpenTranslator.exe', 'bin/node.exe', 'server.js', 'opentranslator.cmd', 'src/cli/main.js', 'package.json', 'package-lock.json',
     'src/services/httpServer.js', 'src/core/jobs/shutdownCoordinator.js', 'resources/stop-owned-process.ps1',
     'ui/index.html', 'ui/i18n.js', 'ui/app.js', 'ui/xssGuard.js',
-    'node_modules/better-sqlite3/package.json', 'node_modules/ws/package.json', 'node_modules/exceljs/package.json'];
+    'node_modules/better-sqlite3/package.json', 'node_modules/ws/package.json', 'src/services/translationSheet.js'];
   const missing = required.filter(rel => !fs.existsSync(path.join(dir, rel)) || !fs.statSync(path.join(dir, rel)).isFile() || fs.statSync(path.join(dir, rel)).size === 0);
   if (missing.length) throw new Error('Pacote incompleto: ' + missing.join(', '));
   return required.length;
@@ -73,7 +73,6 @@ function packageDecision(relative, profile = 'standard') {
   if (profile === 'cli' && (rel === 'third-party/python' || rel.startsWith('third-party/python/'))) {
     return { include: false, reason: 'optional-cli-python-assets' };
   }
-  if (/^node_modules\/exceljs\/dist(?:\/|$)/.test(rel)) return { include: false, reason: 'exceljs-browser-build-not-used-by-node-entry' };
   if (/^node_modules\/better-sqlite3\/(?:deps|src)(?:\/|$)/.test(rel)) return { include: false, reason: 'native-build-sources-runtime-addon-retained' };
   if (/^node_modules\/@types(?:\/|$)/.test(rel) || (rel.startsWith('node_modules/') && /\.d\.ts$/.test(rel))) return { include: false, reason: 'typescript-development-definitions' };
   return { include: true, reason: 'runtime-or-preserved-component' };

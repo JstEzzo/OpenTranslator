@@ -11,7 +11,7 @@ function write(root, rel, content = 'fixture') { const file = path.join(root, re
 function fixture() {
   const root = fs.mkdtempSync(path.join(temp, 'source-'));
   for (const rel of ['server.js','opentranslator.cmd','src/cli/main.js','package-lock.json','README.md','src/services/httpServer.js','src/core/jobs/shutdownCoordinator.js',
-    'resources/stop-owned-process.ps1','ui/index.html','ui/i18n.js','ui/app.js','ui/xssGuard.js','node_modules/better-sqlite3/package.json','node_modules/ws/package.json','node_modules/exceljs/package.json',
+    'resources/stop-owned-process.ps1','ui/index.html','ui/i18n.js','ui/app.js','ui/xssGuard.js','node_modules/better-sqlite3/package.json','node_modules/ws/package.json','src/services/translationSheet.js',
     'data/private.json','src/data/private.json','src/services/cache.js.bak_old','tools/patch.js']) write(root, rel);
   write(root, 'package.json', JSON.stringify({ version: '9.8.7' })); write(root, 'launcher.exe', 'MZfixture'); write(root, 'node.exe', 'MZnode');
   return root;
@@ -32,11 +32,11 @@ try {
   });
   test('standard strips verified development inputs but preserves licenses and the native addon', () => {
     const root = fixture();
-    for (const rel of ['loaders/inject.exe', 'loaders/MToolWolfCache', 'node_modules/exceljs/dist/exceljs.min.js',
+    for (const rel of ['loaders/inject.exe', 'loaders/MToolWolfCache',
       'node_modules/better-sqlite3/deps/sqlite3/sqlite3.c', 'node_modules/@types/node/index.d.ts', 'src/Tool/private.json',
       'node_modules/better-sqlite3/build/Release/better_sqlite3.node', 'node_modules/better-sqlite3/LICENSE', 'resources/game.map']) write(root, rel);
     const { outputDir, manifest } = build(root, path.join(temp, 'lean'));
-    for (const rel of ['loaders/inject.exe', 'loaders/MToolWolfCache', 'node_modules/exceljs/dist', 'node_modules/better-sqlite3/deps', 'node_modules/@types', 'src/Tool']) assert(!fs.existsSync(path.join(outputDir, rel)), rel);
+    for (const rel of ['loaders/inject.exe', 'loaders/MToolWolfCache', 'node_modules/better-sqlite3/deps', 'node_modules/@types', 'src/Tool']) assert(!fs.existsSync(path.join(outputDir, rel)), rel);
     for (const rel of ['node_modules/better-sqlite3/build/Release/better_sqlite3.node', 'node_modules/better-sqlite3/LICENSE', 'resources/game.map']) assert(fs.existsSync(path.join(outputDir, rel)), rel);
     assert.strictEqual(manifest.profile, 'standard'); assert(manifest.excluded.some(row => row.reason === 'optional-native-injector'));
   });
