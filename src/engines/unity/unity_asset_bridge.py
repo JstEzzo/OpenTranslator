@@ -500,6 +500,13 @@ if __name__ == "__main__":
     parser.add_argument("--display-fields", default=None)
     args = parser.parse_args()
 
+    # Only the answer may reach standard output: UnityPy and its native type
+    # generator write messages there ("Error generating ..."), which broke the JSON.
+    answer = os.dup(1)
+    quiet = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(quiet, 1)
+    os.close(quiet)
+
     if args.mode == "extract":
         code_fields = None
         if args.display_fields:
@@ -510,4 +517,6 @@ if __name__ == "__main__":
     else:
         res = inject_into_game(args.game_dir, args.payload)
 
-    print(json.dumps(res, ensure_ascii=False))
+    sys.stdout.flush()
+    with os.fdopen(answer, "w", encoding="utf-8") as out:
+        out.write(json.dumps(res, ensure_ascii=False) + "\n")

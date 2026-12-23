@@ -89,4 +89,19 @@ finally:
  for name in ['game/linked','alias']:
   if (base/name).exists():(base/name).rmdir()
  shutil.rmtree(base)
-print('pass=19 fail=0')
+# A library that writes to standard output must not break the JSON answer.
+base=Path(tempfile.mkdtemp(prefix='ot-unity-noise-'))
+try:
+ (base/'Demo_Data').mkdir();(base/'Demo_Data/resources.assets').write_bytes(bytes(64))
+ noisy='''import os,sys,types,runpy
+fake=types.ModuleType('UnityPy')
+def load(*a,**k):
+ os.write(1,b'Error generating type tree\\n');print('noise');raise ValueError('synthetic')
+fake.load=load;sys.modules['UnityPy']=fake
+bridge=sys.argv[1];sys.argv=[bridge,'--game-dir',sys.argv[2],'--mode','extract']
+runpy.run_path(bridge,run_name='__main__')'''
+ run=subprocess.run([sys.executable,'-c',noisy,str(i2_file.with_name('unity_asset_bridge.py')),str(base)],capture_output=True)
+ assert run.returncode==0,run.stderr.decode('utf-8','replace')
+ assert 'texts' in json.loads(run.stdout.decode('utf-8')),run.stdout[:80]
+finally:shutil.rmtree(base)
+print('pass=20 fail=0')
