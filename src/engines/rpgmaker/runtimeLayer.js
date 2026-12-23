@@ -11,9 +11,21 @@ const NAME = 'OpenTranslatorRuntime';
 const FOLDER = 'opentranslator';
 const TEMPLATE = path.resolve(__dirname, '../../../resources/templates/' + NAME + '.js');
 
+// Audit 2026-12-23: some games load their plugins by a script of their own and
+// have no js/plugins.js. They are still MV/MZ: index.html and the engine's core.
+const isOpenRoot = dir => fs.existsSync(path.join(dir, 'index.html')) && ['rpg_core.js', 'rmmz_core.js'].some(name => fs.existsSync(path.join(dir, 'js', name)));
+const isRoot = dir => fs.existsSync(path.join(dir, 'js', 'plugins.js')) || isOpenRoot(dir);
+// The folder with index.html, js and data, or null when it is not MV/MZ.
 // MV keeps the game in www/; MZ in the game folder itself.
-function webRoot(game) {
-  return fs.existsSync(path.join(game, 'www', 'js', 'plugins.js')) ? path.join(game, 'www') : game;
+function findRoot(game) { return [path.join(game, 'www'), game].find(isRoot) || null; }
+function webRoot(game) { return findRoot(game) || game; }
+const MAIN_TAG = /<script\b[^>]*\bsrc\s*=\s*["']js\/main\.js["'][^>]*>/i;
+const OWN_TAG = '<script type="text/javascript" src="js/' + NAME + '.js"></script>';
+const pluginFiles = root => [path.join(root, 'js', 'plugins', NAME + '.js'), path.join(root, 'js', NAME + '.js')];
+function refuseForeign(file) {
+  if (fs.existsSync(file) && !fs.readFileSync(file, 'utf8').startsWith('/* OpenTranslator:')) {
+    throw new Error('Refusing to overwrite a plugin not owned by OpenTranslator');
+  }
 }
 const folder = game => path.join(webRoot(game), FOLDER);
 
@@ -23,16 +35,21 @@ function readJson(file, fallback) {
 
 function plan(game) {
   const root = webRoot(game), index = path.join(root, 'js', 'plugins.js');
-  if (!fs.existsSync(index)) return null;
+  if (!fs.existsSync(index)) {
+    // Loaded by index.html itself, just before the game starts.
+    const page = path.join(root, 'index.html');
+    if (!isOpenRoot(root) || !MAIN_TAG.test(fs.readFileSync(page, 'utf8'))) return null;
+    const file = path.join(root, 'js', NAME + '.js'), table = path.join(folder(game), 'runtime.json');
+    refuseForeign(file);
+    return { page, file, table, created: !fs.existsSync(file), tableCreated: !fs.existsSync(table) };
+  }
   const text = fs.readFileSync(index, 'utf8');
   const start = text.indexOf('['), end = text.lastIndexOf(']');
   if (start < 0 || end < start) throw new Error('Unsupported RPG Maker plugin index');
   const plugins = JSON.parse(text.slice(start, end + 1));
   if (!Array.isArray(plugins)) throw new Error('RPG Maker plugin index must contain an array');
   const file = path.join(root, 'js', 'plugins', NAME + '.js');
-  if (fs.existsSync(file) && !fs.readFileSync(file, 'utf8').startsWith('/* OpenTranslator:')) {
-    throw new Error('Refusing to overwrite a plugin not owned by OpenTranslator');
-  }
+  refuseForeign(file);
   const table = path.join(folder(game), 'runtime.json');
   return { index, file, text, start, end, plugins, table, created: !fs.existsSync(file), tableCreated: !fs.existsSync(table) };
 }
@@ -41,6 +58,12 @@ function plan(game) {
 function install(game, prepared) {
   const update = prepared || plan(game);
   if (!update) return { installed: false, reason: 'No supported plugin index found' };
+  if (update.page) {
+    fs.writeFileSync(update.file, fs.readFileSync(TEMPLATE, 'utf8'), 'utf8');
+    const html = fs.readFileSync(update.page, 'utf8');
+    if (!html.includes(OWN_TAG)) fs.writeFileSync(update.page, html.replace(MAIN_TAG, tag => OWN_TAG + tag), 'utf8');
+    return { installed: true, files: [update.file, update.page] };
+  }
   const plugins = update.plugins.filter(item => item.name !== NAME);
   plugins.push({ name: NAME, status: true, description: 'OpenTranslator runtime text layer', parameters: {} });
   fs.mkdirSync(path.dirname(update.file), { recursive: true });
@@ -69,7 +92,10 @@ function forgetOwnText(game, ownTexts, target = '') {
   const kept = captured.filter(text => {
     if (typeof text !== 'string') return false;
     const value = plain(text);
-    return value && !own.has(value) && !(value.length >= 4 && all.includes(value)) && !isTarget(text, target);
+    if (require('../../translation/uiTerms').lookup(value, target)) return true;
+    // One Latin word inside a line proves nothing: "Continue" is also Portuguese.
+    const piece = value.length >= 4 && !/^[\p{Script=Latin}\p{M}\p{P}]+$/u.test(value) && all.includes(value);
+    return value && !own.has(value) && !piece && !isTarget(text, target);
   });
   if (kept.length !== captured.length) fs.writeFileSync(file, JSON.stringify(kept, null, 1), 'utf8');
   return { kept: kept.length, dropped: captured.length - kept.length };
@@ -113,9 +139,9 @@ function writeTable(game, entries) {
 // After a rollback took the plugin away, the captured text and table go too.
 function cleanup(game) {
   const root = webRoot(game);
-  if (fs.existsSync(path.join(root, 'js', 'plugins', NAME + '.js'))) return false;
+  if (pluginFiles(root).some(file => fs.existsSync(file))) return false;
   fs.rmSync(folder(game), { recursive: true, force: true });
   return true;
 }
 
-module.exports = { NAME, FOLDER, plan, install, texts, forgetOwnText, writeTable, cleanup, webRoot, idFor };
+module.exports = { NAME, FOLDER, plan, install, texts, forgetOwnText, writeTable, cleanup, findRoot, webRoot, idFor };

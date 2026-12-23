@@ -1136,7 +1136,7 @@ Testes que o conferem: `pluginCorpusRules.test.js`.
 **`installCheats.js`** (pai e filho)  
 Serve para: Põe o painel de trapaças no MV/MZ.  
 Como funciona: Copia o plugin e registra por último em `plugins.js`; é reversível.  
-Pai: `rpgMakerAdapter.js`, `smokeTest.js`, `cheatPanel.js`.  
+Pai: `rpgMakerAdapter.js`, `cheatPanel.js`.  
 Filhos: `OpenTranslatorCheats.js`.  
 Testes que o conferem: `rpgMakerCheats.test.js`.
 
@@ -1223,16 +1223,16 @@ Filhos: `marshal_bridge.py`, `baseEngineHandler.js`, `rgss3a_bridge.py`, `python
 
 **`runtimeLayer.js`** (pai e filho)  
 Serve para: Texto que só nasce com o jogo aberto (MV/MZ).  
-Como funciona: Instala um plugin nosso que anota e mostra traduções de uma tabela.  
-Pai: `rpgMakerAdapter.js`.  
-Filhos: `OpenTranslatorRuntime.js`, `scriptDetector.js`.  
+Como funciona: Instala um plugin nosso que anota e mostra traduções de uma tabela. Sem `js/plugins.js`, entra por uma linha no `index.html`.  
+Pai: `rpgMakerAdapter.js`, `smokeTest.js`.  
+Filhos: `OpenTranslatorRuntime.js`, `scriptDetector.js`, `uiTerms.js`.  
 Testes que o conferem: `rpgmakerRuntimeLayer.test.js`.
 
 **`smokeTest.js`** (pai e filho)  
 Serve para: Comando `smoke`: abre o jogo e procura erros.  
-Como funciona: Usa uma pasta temporária, passa pelos mapas e compara com o original.  
+Como funciona: Usa uma pasta temporária com perfil próprio do NW.js, passa pelos mapas e compara com o original.  
 Pai: `main.js`.  
-Filhos: `OpenTranslatorSmoke.js`, `inspection.js`, `src/engines/rpgmaker/installCheats.js`.  
+Filhos: `OpenTranslatorSmoke.js`, `inspection.js`, `runtimeLayer.js`.  
 Testes que o conferem: `rpgmakerSmokeTest.test.js`.
 
 **`translationRegistry.js`** (filho)  
@@ -1637,7 +1637,7 @@ Testes que o conferem: `test_coverage_guarantor_and_cache_integrity.test.js`, `p
 **`uiTerms.js`** (filho)  
 Serve para: Palavras soltas de menu já traduzidas.  
 Como funciona: Tabela pronta para termos como "Normal" e "Sim".  
-Pai: `translationPipeline.js`.  
+Pai: `translationPipeline.js`, `runtimeLayer.js`, `rpgMakerAdapter.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `uiTermsGlossary.test.js`.
 

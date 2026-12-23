@@ -15,6 +15,8 @@ const PT = new Map(Object.entries({
   '音量': 'Volume', '全画面': 'Tela cheia', 'フルスクリーン': 'Tela cheia', 'ウィンドウ': 'Janela',
   '常時ダッシュ': 'Sempre correr', 'コマンド記憶': 'Lembrar comando',
   '低画質': 'Qualidade baixa', '高画質': 'Qualidade alta', '画質': 'Qualidade',
+  // English spelled like a Portuguese verb form: services give it back unchanged.
+  'Continue': 'Continuar',
   // Simplified and traditional Chinese.
   '一般': 'Normal', '默认': 'Padrão', '預設': 'Padrão', '开': 'Ligado', '关': 'Desligado', '開': 'Ligado', '關': 'Desligado',
   '是': 'Sim', '否': 'Não', '确定': 'Confirmar', '確定': 'Confirmar', '取消': 'Cancelar', '返回': 'Voltar', '关闭': 'Fechar',
@@ -27,4 +29,7 @@ function lookup(text, targetLanguage) {
   return key && PT.has(key) ? PT.get(key) : null;
 }
 
-module.exports = { lookup, PT };
+// The Latin-script ones: a running game draws them where no file has them.
+const latin = targetLanguage => [...PT].filter(([key]) => /^[A-Za-z ]+$/.test(key) && lookup(key, targetLanguage));
+
+module.exports = { lookup, latin, PT };

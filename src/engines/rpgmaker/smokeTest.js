@@ -15,7 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
-const { resolveRoot } = require('./installCheats');
+const { findRoot } = require('./runtimeLayer');
 
 const SCRIPT = path.join(__dirname, '..', '..', '..', 'resources', 'templates', 'OpenTranslatorSmoke.js');
 const OWN_FILES = new Set(['index.html', 'package.json', 'save']);
@@ -42,7 +42,7 @@ function parseMaps(value) {
 }
 
 function plan(gameDir) {
-  const root = resolveRoot(gameDir);
+  const root = findRoot(gameDir);
   if (!root || !fs.existsSync(path.join(root, 'index.html'))) return { ok: false, status: 'NOT_RPGMAKER_MV_MZ' };
   const exe = findExecutable(gameDir, root);
   if (!exe) return { ok: false, status: 'GAME_EXECUTABLE_NOT_FOUND' };
@@ -143,6 +143,10 @@ function prepare(gameDir, options = {}) {
     throw error;
   }
 }
+
+// Audit 2026-12-23: all games shared one NW.js profile, and a game with an older
+// NW.js stopped at "profile is from a newer version". Each run has its own.
+const launchArgs = temp => ['--user-data-dir=' + path.join(temp, 'ot-profile'), temp];
 
 function cleanup(prepared) {
   if (!prepared || !prepared.temp) return { removed: false };
@@ -294,7 +298,7 @@ async function run(gameDir, options = {}) {
 }
 
 function countMaps(gameDir) {
-  const root = resolveRoot(gameDir);
+  const root = findRoot(gameDir);
   try { return JSON.parse(fs.readFileSync(path.join(root, 'data', 'MapInfos.json'), 'utf8')).filter(Boolean).length; }
   catch { return 300; }
 }
@@ -313,7 +317,7 @@ async function runOnce(gameDir, options = {}) {
   if (!prepared.ok) return prepared;
   const onProgress = options.onProgress || (() => {});
   const limitMs = limit;
-  const launch = options.spawnGame || ((exe, dir) => spawn(exe, [dir], { cwd: dir, stdio: 'ignore', windowsHide: true }));
+  const launch = options.spawnGame || ((exe, dir) => spawn(exe, launchArgs(dir), { cwd: dir, stdio: 'ignore', windowsHide: true }));
   let child = null, timedOut = false;
   try {
     child = launch(prepared.exe, prepared.temp);
@@ -395,4 +399,4 @@ function describeProgress(event) {
   return null;
 }
 
-module.exports = { describe, describeProgress, cleanStale, plan, prepare, cleanup, summarize, run, runOnce, compare, errorKey, originalOverlay, parseMaps, findExecutable };
+module.exports = { launchArgs, describe, describeProgress, cleanStale, plan, prepare, cleanup, summarize, run, runOnce, compare, errorKey, originalOverlay, parseMaps, findExecutable };
