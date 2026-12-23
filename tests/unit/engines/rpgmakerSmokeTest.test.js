@@ -128,6 +128,15 @@ function fakeLauncher(seen) {
     assert.strictEqual(Smoke.plan(game).ok, true);
   });
 
+  await check('each run has its own NW.js profile, inside its temporary folder', () => {
+    // A profile shared by all games was refused by a game with an older NW.js.
+    const { game } = makeGame('profile'), runs = [Smoke.prepare(game), Smoke.prepare(game)];
+    const profiles = runs.map(run => Smoke.launchArgs(run.temp).find(arg => arg.startsWith('--user-data-dir=')).slice(16));
+    profiles.forEach((profile, i) => assert(profile.startsWith(runs[i].temp + path.sep), profile));
+    assert.notStrictEqual(profiles[0], profiles[1]);
+    for (const run of runs) assert.strictEqual(Smoke.cleanup(run).removed, true);
+  });
+
   await check('the same error in both runs compares equal whatever the temporary folder', () => {
     const a = Smoke.errorKey({ message: 'X is not defined\n    at chrome-extension://aaa/ot-app/js/plugins/P.js:3:9' });
     const b = Smoke.errorKey({ message: 'X is not defined\n    at chrome-extension://bbb/js/plugins/P.js:3:9' });

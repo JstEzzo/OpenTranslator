@@ -1230,7 +1230,7 @@ Testes que o conferem: `rpgmakerRuntimeLayer.test.js`.
 
 **`smokeTest.js`** (pai e filho)  
 Serve para: Comando `smoke`: abre o jogo e procura erros.  
-Como funciona: Usa uma pasta temporária, passa pelos mapas e compara com o original.  
+Como funciona: Usa uma pasta temporária com perfil próprio do NW.js, passa pelos mapas e compara com o original.  
 Pai: `main.js`.  
 Filhos: `OpenTranslatorSmoke.js`, `inspection.js`, `runtimeLayer.js`.  
 Testes que o conferem: `rpgmakerSmokeTest.test.js`.

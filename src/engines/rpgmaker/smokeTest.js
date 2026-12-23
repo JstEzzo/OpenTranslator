@@ -144,6 +144,10 @@ function prepare(gameDir, options = {}) {
   }
 }
 
+// Audit 2026-12-23: all games shared one NW.js profile, and a game with an older
+// NW.js stopped at "profile is from a newer version". Each run has its own.
+const launchArgs = temp => ['--user-data-dir=' + path.join(temp, 'ot-profile'), temp];
+
 function cleanup(prepared) {
   if (!prepared || !prepared.temp) return { removed: false };
   for (const link of prepared.junctions || []) {
@@ -313,7 +317,7 @@ async function runOnce(gameDir, options = {}) {
   if (!prepared.ok) return prepared;
   const onProgress = options.onProgress || (() => {});
   const limitMs = limit;
-  const launch = options.spawnGame || ((exe, dir) => spawn(exe, [dir], { cwd: dir, stdio: 'ignore', windowsHide: true }));
+  const launch = options.spawnGame || ((exe, dir) => spawn(exe, launchArgs(dir), { cwd: dir, stdio: 'ignore', windowsHide: true }));
   let child = null, timedOut = false;
   try {
     child = launch(prepared.exe, prepared.temp);
@@ -395,4 +399,4 @@ function describeProgress(event) {
   return null;
 }
 
-module.exports = { describe, describeProgress, cleanStale, plan, prepare, cleanup, summarize, run, runOnce, compare, errorKey, originalOverlay, parseMaps, findExecutable };
+module.exports = { launchArgs, describe, describeProgress, cleanStale, plan, prepare, cleanup, summarize, run, runOnce, compare, errorKey, originalOverlay, parseMaps, findExecutable };
