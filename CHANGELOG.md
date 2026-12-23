@@ -21,4 +21,4 @@
 
 ## Versioning note
 
-The current package manifest reports version 1.0.0. Older phase reports used 2.0/2.1 labels for development stages; those labels must not be treated as published package versions. Consult Git history and dated reports for earlier changes. Test counts are recorded per execution rather than maintained as permanent product guarantees.
+The package manifest carries the number of the download it is built for, such as `1.0.0-preview.2`; the update notice compares it with the GitHub releases. Older phase reports used 2.0/2.1 labels for development stages; those labels must not be treated as published package versions. Consult Git history and dated reports for earlier changes. Test counts are recorded per execution rather than maintained as permanent product guarantees.
