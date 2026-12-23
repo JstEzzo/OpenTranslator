@@ -149,8 +149,23 @@ try {
     const args = JSON.parse(fs.readFileSync(path.join(data, 'Map001.json'), 'utf8')).events[1].pages[0].list[0].parameters[3];
     assert.deepStrictEqual(args, { Text: 'Tesouro encontrado!', ElementName: 'Fire', SrcEventIdOrName: 'Chest', Mode: 'fade', name: 'popupA' });
   });
+check('a translation that looks like a setting is found again after writing', () => {
+  const again = fs.mkdtempSync(path.join(os.tmpdir(), 'ot-rpgm-reread-'));
+  fs.cpSync(root, again, { recursive: true });
+  const map = path.join(again, 'data', 'Map001.json'), json = JSON.parse(fs.readFileSync(map, 'utf8'));
+  json.events[1].pages[0].list[0].parameters[3].Text = 'true';
+  fs.writeFileSync(map, JSON.stringify(json));
+  fs.writeFileSync(path.join(again, 'js', 'plugins.js'), 'var $plugins = ' + JSON.stringify([{ name: 'Menu', status: true, parameters: { SceneChoiceYes: 'MaxHP_1' } }]) + ';');
+  const originals = verify => [...Native.extract(again, { verify }).texts, ...Plugins.extract(again, { verify })].map(row => row.original);
+  for (const value of ['true', 'MaxHP_1']) {
+    assert(!originals(false).includes(value), value + ' is not a text to translate');
+    assert(originals(true).includes(value), value + ' written by us must be found');
+  }
+  fs.rmSync(again, { recursive: true, force: true });
+});
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }
+
 console.log(`pass=${pass} fail=${fail}`);
 if (fail) process.exitCode = 1;

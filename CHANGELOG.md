@@ -1,5 +1,13 @@
 # Changelog
 
+## Next version
+
+- One line that lost a game code stays pending instead of stopping the whole game (GameMaker, Unreal packages, RPG Maker XP/VX/VX Ace).
+- Unity games are read even when a library prints messages, and files that hold two kinds of text are written.
+- Portuguese lines that keep the Japanese middle dot are accepted.
+- Written texts that look like a setting or a single word are no longer reported as missing.
+- Readmes in more languages and licence folders are not translated.
+
 ## 1.0.0 Preview 2 — December 2026
 
 - Writing is undone on the next start if the application dies half way, now also for Ren'Py, Unity, Godot, Wolf RPG, Electron and RPG Maker XP/VX/VX Ace.

@@ -57,11 +57,12 @@ const write = (file, content) => { fs.mkdirSync(path.dirname(file), { recursive:
 
     // Logs and readmes are not game text; a localization table is.
     for (const name of ['bakinplayer_log.txt', 'output_log.txt', 'debug.log.txt', 'QA_EN.txt', 'ReadMe.txt',
-      'readme_jp.txt', 'Read Me DLC  EN.txt', '◆ 操作方法 ◆.txt', '(免责声明) .txt', '説明書.txt', 'お読みください.txt', 'ErrorLog.txt']) {
+      'readme_jp.txt', 'Read Me DLC  EN.txt', '◆ 操作方法 ◆.txt', '(免责声明) .txt', '説明書.txt', 'お読みください.txt', 'ErrorLog.txt',
+      'Léame_Español.txt', '说明文件_简体中文.txt', '說明文件_繁體中文.txt', '읽어주세요_한국어.txt', 'LEIA-ME.txt', 'OFL-NotoSans.txt', 'MIT-three.js.txt']) {
       assert.strictEqual(isNonGameDocument(name), true, name);
       pass++;
     }
-    for (const name of ['dialogue.json', 'Strings_EN.txt', 'catalog.txt', 'blog.json', 'dialog.txt']) {
+    for (const name of ['dialogue.json', 'Strings_EN.txt', 'catalog.txt', 'blog.json', 'dialog.txt', 'mitra.json', 'oflaherty.txt', 'mitsuki_lines.txt']) {
       assert.strictEqual(isNonGameDocument(name), false, name);
       pass++;
     }
@@ -79,6 +80,7 @@ const write = (file, content) => { fs.mkdirSync(path.dirname(file), { recursive:
     const docsOnly = path.join(root, 'docs-only');
     write(path.join(docsOnly, 'Game.exe'), 'MZ');
     write(path.join(docsOnly, 'readme_jp.txt'), 'This is a readme with installation notes for players.\n');
+    write(path.join(docsOnly, 'licenses', 'WARNING.txt'), 'Do not remove this folder from the package.\n');
     const docsDry = await pipeline.dryRun(docsOnly);
     assert.strictEqual(docsDry.success, false);
     assert.strictEqual(docsDry.status, 'NO_DISPLAY_TEXT_FOUND');

@@ -62,7 +62,7 @@ class UntranslatedDetector {
 
     // 1. Scripts Orientais
     const hasHiragana = /[\u3040-\u309F]/.test(clean);
-    const hasKatakana = /[\u30A0-\u30FF]/.test(clean);
+    const hasKatakana = /[\u30A1-\u30FA\u30FC-\u30FF]/.test(clean);
     const hasKanji = /[\u4E00-\u9FFF]/.test(clean);
     const hasHangul = /[\uAC00-\uD7AF\u1100-\u11FF]/.test(clean);
     const hasCyrillic = /[\u0400-\u04FF]/.test(clean);

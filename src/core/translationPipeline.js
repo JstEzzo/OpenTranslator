@@ -1082,7 +1082,7 @@ class TranslationPipeline {
     }
 
     if (!valResult || !valResult.valid) {
-      const errList = valResult && valResult.errors ? valResult.errors : ['Validação do adapter retornou inválido sem detalhes.'];
+      const errList = valResult && valResult.errors ? valResult.errors.map(e => (typeof e === 'string' ? e : [e?.id, e?.error].filter(Boolean).join(': '))) : ['Validação do adapter retornou inválido sem detalhes.'];
       if (global.log) global.log('error', '[Pipeline] Validação falhou: ' + errList.join('; '));
       return { success: false, error: 'Validação pré-aplicação falhou.', details: errList };
     }

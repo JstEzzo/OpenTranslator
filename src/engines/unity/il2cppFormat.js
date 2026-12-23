@@ -24,7 +24,7 @@ const isText = value => /\p{L}/u.test(value) && (/\s/.test(value.trim()) || /[\u
   && classifyDisplayText(value).display
   && !/Exception|\bnull\b|\bshader\b|\bassembly\b|^\s*(?:at|SELECT|Error|Failed|Cannot|Could not|Invalid|Missing|Unable|Unexpected|Argument)\b|[{};]\s*$|=\s*["{]/i.test(value);
 
-function open(gameDir) {
+function open(gameDir, options = {}) {
   const fail = (code, error) => ({ units: [], plan: () => [], code, error });
   const file = find(gameDir);
   if (!file) return fail('IL2CPP_METADATA_NOT_FOUND', 'global-metadata.dat was not found.');
@@ -41,7 +41,8 @@ function open(gameDir) {
     const raw = bytes.subarray(start, start + size), value = raw.toString('utf8');
     literals.push({ at, raw });
     // Kept only when the bytes survive a round trip.
-    if (isText(value) && Buffer.from(value, 'utf8').equals(raw)) units.push({ file, key: 'literal:' + (literals.length - 1), value, literal: literals.length - 1 });
+    // A checked translation may be a single word, which is not offered.
+    if ((options.verifyTargetLocale || isText(value)) && Buffer.from(value, 'utf8').equals(raw)) units.push({ file, key: 'literal:' + (literals.length - 1), value, literal: literals.length - 1 });
   }
   const plan = changes => {
     const head = Buffer.from(bytes);
