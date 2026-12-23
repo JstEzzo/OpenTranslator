@@ -52,6 +52,19 @@ const check = async (name, fn) => { try { await fn(); pass++; console.log('  ok 
     assert((await adapter.rollback(dir, { sessionId: 's1' })).success);
     for (const file of files) assert(fs.readFileSync(at(file)).equals(before.get(file)), file);
   });
+  await check('an English label the game still draws from its own code goes to the runtime layer', async () => {
+    const { dir: drawn } = game('drawn'), www = path.join(drawn, 'www');
+    fs.mkdirSync(path.join(www, 'js')); fs.writeFileSync(path.join(www, 'js/rpg_core.js'), '');
+    fs.writeFileSync(path.join(www, 'index.html'), '<script src="js/main.js"></script>');
+    fs.mkdirSync(path.join(www, 'opentranslator'));
+    fs.writeFileSync(path.join(www, 'opentranslator/captured.json'), JSON.stringify(['Quit', 'New Game']));
+    const { texts } = await adapter.extract(drawn, {});
+    assert.deepStrictEqual(texts.filter(text => text.nativeKind === 'runtime').map(text => text.clean), ['Quit', 'New Game']);
+    // Before a new translation: the data files of such a game are not our text.
+    fs.writeFileSync(path.join(www, 'opentranslator/captured.json'), JSON.stringify(['薬', 'New Game']));
+    await adapter.beforeRestore(drawn, { tl: 'pt-BR', sessions: 1 });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(www, 'opentranslator/captured.json'), 'utf8')), ['薬', 'New Game']);
+  });
   await check('text shown from the registry is not called a leftover', () => {
     const left = rpgMaker(path.join(dir, 'www'));
     assert.strictEqual(left.total, 1, 'only the window title has no translation');

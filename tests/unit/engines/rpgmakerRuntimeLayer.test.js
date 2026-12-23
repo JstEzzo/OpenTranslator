@@ -52,6 +52,27 @@ async function translateAll(adapter, root) {
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 
+  // Audit 2026-12-23: a game that loads its plugins by its own script has no
+  // js/plugins.js, so the layer was skipped without a word and its menus stayed.
+  await check('without js/plugins.js the layer goes in through index.html, before main.js, and the undo is exact', async () => {
+    const root = game();
+    try {
+      fs.rmSync(path.join(root, 'js', 'plugins.js')); fs.rmSync(path.join(root, 'js', 'plugins'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'js', 'rpg_core.js'), '');
+      const page = path.join(root, 'index.html'), html = '<title>x</title>\n<body>\n  <script type="text/javascript" src="js/loader.js"></script>\n  <script type="text/javascript" src="js/main.js"></script>\n</body>\n';
+      fs.writeFileSync(page, html);
+      const adapter = new Adapter(), { applied } = await translateAll(adapter, root);
+      assert.strictEqual(applied.runtime?.installed, true, JSON.stringify(applied.runtime));
+      const scripts = [...fs.readFileSync(page, 'utf8').matchAll(/src="([^"]+)"/g)].map(match => match[1]);
+      assert.deepStrictEqual(scripts, ['js/loader.js', 'js/' + Runtime.NAME + '.js', 'js/main.js']);
+      Runtime.install(root);
+      assert.strictEqual(fs.readFileSync(page, 'utf8').split(Runtime.NAME).length, 2, 'only one tag');
+      assert.strictEqual((await adapter.rollback(root, {})).success, true);
+      assert.strictEqual(fs.readFileSync(page, 'utf8'), html);
+      assert.ok(!fs.existsSync(path.join(root, 'js', Runtime.NAME + '.js')));
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
   await check('captured text outside the data files is translated into the runtime table', async () => {
     const root = game();
     try {
@@ -136,6 +157,16 @@ async function translateAll(adapter, root) {
       assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), ['Quest board']);
       const { texts } = await adapter.extract(root, { tl: 'pt-BR' });
       assert.deepStrictEqual(texts.filter(t => t.nativeKind === 'runtime').map(t => t.original), ['Quest board']);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  await check('one word that also occurs inside a translated line is not taken for our own text', () => {
+    const root = game(), folder = path.join(root, Runtime.FOLDER);
+    try {
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'captured.json'), JSON.stringify(['Continue', 'pela estrada', 'Sair']));
+      Runtime.forgetOwnText(root, ['Continue andando pela estrada', 'Sair']);
+      assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(folder, 'captured.json'), 'utf8')), ['Continue']);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 

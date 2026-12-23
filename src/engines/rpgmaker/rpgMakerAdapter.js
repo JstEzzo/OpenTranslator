@@ -141,7 +141,9 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     // Text the running game drew that the data files do not hold (runtimeLayer.js).
     if (nativeData) {
       const known = new Set();
-      for (const t of rawTexts) for (const value of [t.clean, t.original, t.currentOriginal]) if (typeof value === 'string') known.add(value);
+      // Audit 2026-12-23: a registry game also draws labels from its own code. One seen
+      // in its original form was not covered by the files, even when they hold it too.
+      if (!language?.keepsData || verify) for (const t of rawTexts) for (const value of [t.clean, t.original, t.currentOriginal]) if (typeof value === 'string') known.add(value);
       if (language) for (const t of nativeData.texts) for (const value of [t.clean, t.original, ...(t.sourceLines || [])]) known.add(value);
       rawTexts.push(...RuntimeLayer.texts(gameDir, { known, applied: options.verifyTargetLocale === true,
         target: options.verifyTargetLocale === true ? '' : options.tl }));
@@ -367,7 +369,9 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     if (!sessions) { RuntimeLayer.cleanup(gameDir); return; }
     if (!fs.existsSync(path.join(RuntimeLayer.webRoot(gameDir), RuntimeLayer.FOLDER, 'captured.json'))) return;
     const { texts } = await this.extract(gameDir, { verifyTargetLocale: true });
-    const own = texts.filter(text => text.nativeKind !== 'runtime' || text.clean !== text.key).map(text => text.clean);
+    // With a registry only its texts are ours: the data files still hold the original.
+    const registry = texts.some(text => text.id.startsWith('rpgm-registry:'));
+    const own = texts.filter(text => text.nativeKind === 'language' || (text.nativeKind !== 'runtime' && !registry) || text.nativeKind === 'runtime' && text.clean !== text.key).map(text => text.clean);
     const { dropped, kept } = RuntimeLayer.forgetOwnText(gameDir, own, tl);
     if (dropped) global.log?.('info', `[Camada em tempo real] ${dropped} textos anotados eram a propria traducao e sairam da lista; ${kept} ficam.`);
   }

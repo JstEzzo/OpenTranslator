@@ -120,6 +120,14 @@ function fakeLauncher(seen) {
     assert.strictEqual(result.status, 'SMOKE_NEW_ERRORS');
   });
 
+  await check('a game without js/plugins.js, loaded by its own script, is tested too', () => {
+    const { game, root } = makeGame('own-loader');
+    fs.rmSync(path.join(root, 'js', 'plugins.js'));
+    assert.strictEqual(Smoke.plan(game).status, 'NOT_RPGMAKER_MV_MZ');
+    fs.writeFileSync(path.join(root, 'js', 'rpg_core.js'), '');
+    assert.strictEqual(Smoke.plan(game).ok, true);
+  });
+
   await check('the same error in both runs compares equal whatever the temporary folder', () => {
     const a = Smoke.errorKey({ message: 'X is not defined\n    at chrome-extension://aaa/ot-app/js/plugins/P.js:3:9' });
     const b = Smoke.errorKey({ message: 'X is not defined\n    at chrome-extension://bbb/js/plugins/P.js:3:9' });

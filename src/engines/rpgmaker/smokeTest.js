@@ -15,7 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
-const { resolveRoot } = require('./installCheats');
+const { findRoot } = require('./runtimeLayer');
 
 const SCRIPT = path.join(__dirname, '..', '..', '..', 'resources', 'templates', 'OpenTranslatorSmoke.js');
 const OWN_FILES = new Set(['index.html', 'package.json', 'save']);
@@ -42,7 +42,7 @@ function parseMaps(value) {
 }
 
 function plan(gameDir) {
-  const root = resolveRoot(gameDir);
+  const root = findRoot(gameDir);
   if (!root || !fs.existsSync(path.join(root, 'index.html'))) return { ok: false, status: 'NOT_RPGMAKER_MV_MZ' };
   const exe = findExecutable(gameDir, root);
   if (!exe) return { ok: false, status: 'GAME_EXECUTABLE_NOT_FOUND' };
@@ -294,7 +294,7 @@ async function run(gameDir, options = {}) {
 }
 
 function countMaps(gameDir) {
-  const root = resolveRoot(gameDir);
+  const root = findRoot(gameDir);
   try { return JSON.parse(fs.readFileSync(path.join(root, 'data', 'MapInfos.json'), 'utf8')).filter(Boolean).length; }
   catch { return 300; }
 }
