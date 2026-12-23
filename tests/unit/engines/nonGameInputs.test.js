@@ -85,7 +85,7 @@ const write = (file, content) => { fs.mkdirSync(path.dirname(file), { recursive:
     pass++;
 
     // The app applies validated texts by default; the owner can still opt out.
-    const ui = fs.readFileSync(path.join(global.ROOT, 'ui/app.js'), 'utf8');
+    const ui = require('../../screenSource').screenSource();
     assert.match(ui, /<input id="mAllowPartial" type="checkbox" checked>/);
     pass++;
 

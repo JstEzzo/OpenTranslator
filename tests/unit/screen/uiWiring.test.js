@@ -62,7 +62,7 @@ async function runAll() {
   }
 }
 
-const APP = fs.readFileSync(path.join(ROOT, 'ui', 'app.js'), 'utf8');
+const APP = require('../../screenSource').screenSource();
 const RPC = fs.readFileSync(path.join(ROOT, 'src', 'services', 'rpcHandlers.js'), 'utf8');
 
 /** Handlers realmente chamados pela UI. */
@@ -360,6 +360,47 @@ test('W18 a cobertura de handlers subiu com o wiring', () => {
   console.log(`       handlers alcançáveis pela UI: ${alcancaveis}/${h.size} (${pct}%)`);
   assert.ok(pct >= 60,
     `cobertura de handlers caiu para ${pct}% — a UI deve alcançar a maioria`);
+});
+
+test('W19 no part of the screen uses a name of another part without importing it', () => {
+  // Without the import, the button only fails when somebody clicks it.
+  const acorn = require('../../../resources/javascript/acorn.cjs');
+  const { UI, screenFiles } = require('../../screenSource');
+  const parts = screenFiles().map((name) => {
+    const tree = acorn.parse(fs.readFileSync(path.join(UI, name), 'utf8'),
+      { ecmaVersion: 'latest', sourceType: 'module' });
+    const made = new Set(), used = new Set(), exported = new Set();
+    const bind = (p) => {
+      if (!p) return;
+      if (p.type === 'Identifier') made.add(p.name);
+      else for (const x of p.properties || p.elements || [p.left || p.argument]) bind(x?.type === 'Property' ? x.value : x);
+    };
+    const walk = (n) => {
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (!n || typeof n.type !== 'string') return;
+      if (n.type === 'Identifier') used.add(n.name);
+      if (n.type === 'VariableDeclarator') bind(n.id);
+      if (/Function/.test(n.type)) { bind(n.id); n.params.forEach(bind); }
+      if (n.type === 'CatchClause') bind(n.param);
+      if (n.type === 'ImportDeclaration') { n.specifiers.forEach((x) => bind(x.local)); return; }
+      for (const key of Object.keys(n)) {
+        const plainName = (n.type === 'MemberExpression' && key === 'property')
+          || (n.type === 'Property' && key === 'key');
+        if (!plainName || n.computed) walk(n[key]);
+      }
+    };
+    walk(tree);
+    for (const n of tree.body) {
+      if (n.type !== 'ExportNamedDeclaration') continue;
+      if (n.declaration.id) exported.add(n.declaration.id.name);
+      for (const d of n.declaration.declarations || []) exported.add(d.id.name);
+    }
+    return { name, made, used, exported };
+  });
+  const shared = new Set(parts.flatMap((p) => [...p.exported]));
+  assert.ok(shared.size > 40, 'the parts export what they share');
+  const missing = parts.flatMap((p) => [...p.used].filter((n) => shared.has(n) && !p.made.has(n)).map((n) => `${p.name}: ${n}`));
+  assert.deepStrictEqual(missing, []);
 });
 
 runAll();

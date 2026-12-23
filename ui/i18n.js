@@ -370,7 +370,7 @@
     "No saved jobs for this game.": "Nenhum trabalho salvo para este jogo.",
     "Skipped to preserve game files": "Ignorado para preservar os arquivos do jogo",
     "Enter the full path of the game.": "Informe o caminho completo do jogo.",
-    "Choose a valid game number.": "Escolha um número de jogo válido.",
+    "Choose a game for this tool:": "Escolha o jogo para esta ferramenta:",
     "Game data files translated.": "Arquivos de dados do jogo traduzidos.",
     "Images ·": "Imagens ·",
 
@@ -442,7 +442,8 @@
     "Excel workbook created on your Desktop.": "Planilha do Excel criada na sua Área de Trabalho.",
     "Excel export error:": "Erro ao exportar para Excel:",
     "Select a game in the library before importing.": "Escolha um jogo na biblioteca antes de importar.",
-    "Import cancelled. No path was entered.": "Importação cancelada. Nenhum caminho foi informado.",
+    "This workbook is too large to import (limit: 5.5 MB).": "Esta planilha é grande demais para importar (limite: 5,5 MB).",
+    "Import cancelled. No file was chosen.": "Importação cancelada. Nenhum arquivo foi escolhido.",
     "Importing and merging translations from Excel...": "Importando e mesclando traduções do Excel...",
     "Excel import failed:": "Falha ao importar do Excel:",
     "Excel import error:": "Erro ao importar do Excel:",

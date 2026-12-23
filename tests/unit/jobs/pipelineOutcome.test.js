@@ -162,7 +162,7 @@ function cli(args, preload = []) {
   });
 
   await check('the UI words each outcome and offers the generic scan only as an explicit option', async () => {
-    const app = fs.readFileSync(path.join(repo, 'ui/app.js'), 'utf8');
+    const app = require('../../screenSource').screenSource();
     const i18n = fs.readFileSync(path.join(repo, 'ui/i18n.js'), 'utf8');
     assert.match(app, /<input id="mAllowGeneric" type="checkbox">/, 'unchecked by default');
     assert.match(app, /allowGenericFallback: \$\("mAllowGeneric"\)\?\.checked === true/);

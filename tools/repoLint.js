@@ -61,6 +61,38 @@ function collectJsFiles(dir, out = []) {
   return out;
 }
 
+/** ui/app.js e ui/app/ são módulos do navegador (import/export). */
+function isScreenModule(rootPath, file) {
+  const name = path.relative(rootPath, file).replace(/\\/g, '/');
+  return name === 'ui/app.js' || name.startsWith('ui/app/');
+}
+
+/**
+ * Confere a sintaxe e se cada nome importado é exportado pelo outro arquivo.
+ * No navegador, um nome errado deixa a janela em branco.
+ */
+function checkScreenModule(file, src) {
+  // eslint-disable-next-line global-require
+  const acorn = require('../resources/javascript/acorn.cjs');
+  const options = { ecmaVersion: 'latest', sourceType: 'module' };
+  for (const node of acorn.parse(src, options).body) {
+    if (node.type !== 'ImportDeclaration') continue;
+    const target = path.join(path.dirname(file), node.source.value);
+    const exported = new Set();
+    for (const other of acorn.parse(fs.readFileSync(target, 'utf8'), options).body) {
+      if (other.type !== 'ExportNamedDeclaration') continue;
+      const made = other.declaration;
+      if (made?.id) exported.add(made.id.name);
+      for (const item of made?.declarations || []) exported.add(item.id.name);
+    }
+    for (const item of node.specifiers) {
+      if (!exported.has(item.imported.name)) {
+        throw new Error(`${item.imported.name} não é exportado por ${node.source.value}`);
+      }
+    }
+  }
+}
+
 /**
  * Verifica sintaxe sem executar o módulo.
  * `new vm.Script(source)` faz o parse completo; um erro de sintaxe lança.
@@ -87,8 +119,9 @@ function checkSyntax(rootPath) {
       continue;
     }
     try {
+      if (isScreenModule(rootPath, file)) checkScreenModule(file, src);
       // eslint-disable-next-line no-new
-      new vm.Script(src, { filename: file });
+      else new vm.Script(src, { filename: file });
     } catch (e) {
       issues.push({
         type: 'SYNTAX_ERROR',

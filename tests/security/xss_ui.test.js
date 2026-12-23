@@ -214,7 +214,7 @@ test('XSS: escape de & nao cria entidade dupla', () => {
 // Testes ESTATICOS sobre app.js: os sinks nao podem regredir.
 // --------------------------------------------------------------------------
 function appSource() {
-  return fs.readFileSync(path.join(ROOT, 'ui', 'app.js'), 'utf8');
+  return require('../screenSource').screenSource();
 }
 
 test('STATIC: app.js declara o token no header X-OpenTranslator-Token', () => {
