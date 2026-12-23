@@ -1903,7 +1903,7 @@ Filhos: nenhum.
 Testes que o conferem: `uiControlContracts.test.js`.
 
 **`OpenTranslator.png`** (filho)  
-Serve para: Imagem do ícone.  
+Serve para: Imagem do ícone: balão de fala com os botões de um controle.  
 Como funciona: Aparece na tela do aplicativo.  
 Pai: `staticAssetPolicy.js`, `page.js`, `index.html`.  
 Filhos: nenhum.
