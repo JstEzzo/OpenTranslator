@@ -11,7 +11,9 @@
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { execFileSync } = require('child_process');
+const { randomUUID } = require('crypto');
 const BaseEngineAdapter = require('../../core/detection/baseEngineAdapter');
 const CodeProtector = require('../../core/quality/codeProtector');
 const BackupManager = require('../../core/backup/backupManager');
@@ -149,16 +151,17 @@ class WolfAdapter extends BaseEngineAdapter {
     // 2. Cria backup seguro com manifesto SHA-256
     const filesToBackup = Array.from(filesToBackupSet);
     if (options.skipBackup !== true && filesToBackup.length > 0) {
-      this.backupManager.createSessionBackup(gameDir, filesToBackup, {
+      const backup = this.backupManager.createSessionBackup(gameDir, filesToBackup, {
         sessionId: options.sessionId,
         transactionId: options.transactionId,
         backupId: options.backupId,
         engine: "wolf"
       });
+      if (!backup.success) return { success: false, count: 0, modifiedFiles: [], error: "Backup failed; no files were modified: " + backup.error };
     }
 
     // 3. Executa injeção através da ponte Python
-    const payloadFile = path.join(gameDir, "opentranslator_wolf_payload.json");
+    const payloadFile = path.join(os.tmpdir(), `opentranslator-wolf-${randomUUID()}.json`);
     try {
       fs.writeFileSync(payloadFile, JSON.stringify({ items: itemsToInject }, null, 2), "utf-8");
 
@@ -169,27 +172,27 @@ class WolfAdapter extends BaseEngineAdapter {
         { maxBuffer: 100 * 1024 * 1024, cwd: gameDir }
       ).toString("utf-8");
 
-      if (fs.existsSync(payloadFile)) {
-        try { fs.unlinkSync(payloadFile); } catch (e) {}
-      }
-
       const res = JSON.parse(stdout);
+      // The bridge skips a file it cannot write; that is a failure, not a success.
+      if (res.success !== true || res.count !== itemsToInject.length) {
+        return { success: false, modifiedFiles: res.modifiedFiles || [], count: 0,
+          error: res.error || `Wolf RPG wrote ${res.count || 0} of ${itemsToInject.length} texts` };
+      }
       return {
-        success: res.success !== false,
+        success: true,
         modifiedFiles: res.modifiedFiles || filesToBackup,
-        count: res.count || itemsToInject.length,
+        count: res.count,
         message: `Tradução Wolf RPG aplicada com sucesso (${res.count || itemsToInject.length} textos em ${(res.modifiedFiles || filesToBackup).length} arquivos).`
       };
     } catch (err) {
-      if (fs.existsSync(payloadFile)) {
-        try { fs.unlinkSync(payloadFile); } catch (e) {}
-      }
       return {
         success: false,
         modifiedFiles: [],
         count: 0,
         error: err.message
       };
+    } finally {
+      fs.rmSync(payloadFile, { force: true });
     }
   }
 

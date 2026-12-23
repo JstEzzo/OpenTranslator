@@ -416,10 +416,20 @@ class GodotAdapter extends BaseEngineAdapter {
   }
 
   async apply(gameDir, texts, translations, options = {}) {
-    const result = await this.applyTranslations(gameDir, texts, translations, options);
+    // The cheat panel, installed at the end, also changes override.cfg.
+    const override = path.join(gameDir, 'override.cfg');
+    const alsoBackUp = [...new Set([...options.alsoBackUp || [], ...fs.existsSync(override) ? [override] : []])];
+    const result = await this.applyTranslations(gameDir, texts, translations, { ...options, alsoBackUp });
     // The cheat panel comes with the translation (option cheats:false turns it off) and leaves with its rollback.
     if (result && result.success && options.cheats !== false && options.skipBackup !== true) result.cheats = this.installCheats(gameDir);
     return result;
+  }
+
+  // Files that the layer and the cheat panel create; the write guard removes
+  // them if the application dies half way.
+  filesOutsideBackup() {
+    return ['override.cfg', ...['translations.json', LAYER_MARK, 'override.cfg.original', 'ot_runtime.gd'].map(name => path.join(RuntimeLayer.FOLDER, name)),
+      ...[CHEATS_MARK, 'ot_cheats.gd'].map(name => path.join(Cheats.FOLDER, name))];
   }
 
   installCheats(gameDir) {

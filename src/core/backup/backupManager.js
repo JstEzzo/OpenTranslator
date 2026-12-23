@@ -320,6 +320,8 @@ class BackupManager {
       const metadataTemp = metaPath + '.pending';
       fs.writeFileSync(metadataTemp, JSON.stringify(metadata, null, 2), { encoding: 'utf8', flag: 'wx' });
       fs.renameSync(metadataTemp, metaPath);
+      // Without the journal record nothing may be written: this backup then fails.
+      require('./applyTransaction').noteSessionBackup(gameDir, metadata, originalFilesDir);
 
       return {
         success: true,

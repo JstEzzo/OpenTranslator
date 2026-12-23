@@ -1124,6 +1124,7 @@ class TranslationPipeline {
     }
     if (isCancelled()) return cancellation;
     options.onProgress?.('applying', 0, 0);
+    let writeGuard = null;
     try {
     const podeUsarTransacao = !!(adapter && adapter.transactional === true
       && Array.isArray(options.filesToBackup) && options.filesToBackup.length > 0);
@@ -1163,11 +1164,18 @@ class TranslationPipeline {
     } else {
       if (global.log) {
         global.log('info',
-          '[Pipeline] Aplicação sem transação: o adapter não declara '
-          + '`transactional`/`filesToBackup`. Segue com apply direto e '
-          + 'verificação pós-apply (applyVerifier).');
+          '[Pipeline] Gravação protegida pela cópia da sessão: o diário é aberto '
+          + 'antes da primeira escrita e a verificação pós-apply (applyVerifier) segue.');
       }
-      applyResult = await adapter.apply(targetDir, texts, translations, options);
+      if (!options.sessionId) options = { ...options, sessionId: crypto.randomUUID() };
+      writeGuard = require('./backup/applyTransaction').openWriteGuard({
+        gameDir: targetDir, engine: detection.engine, extraFiles: adapter.filesOutsideBackup?.() || [],
+      });
+      applyResult = await writeGuard.run(() => adapter.apply(targetDir, texts, translations, options));
+      if (applyResult?.success) {
+        const { used, journalId, files } = writeGuard.info();
+        if (used) transactionInfo = { used, status: 'COMMITTED', committed: writeGuard.commit(), journalId, files, durationMs: null };
+      }
     }
     finishStage('apply');
 
@@ -1204,6 +1212,8 @@ class TranslationPipeline {
         } catch (rbErr) {
           rollbackInfo = { attempted: true, ok: false, detail: `rollback lançou: ${rbErr.message}` };
         }
+        // Not confirmed: the journal stays open and the next start tries again.
+        if (rollbackInfo.ok) writeGuard?.undone();
         if (global.log) {
           global.log(
             rollbackInfo.ok ? 'warn' : 'error',
@@ -1535,6 +1545,7 @@ class TranslationPipeline {
       } catch (rbErr) {
         rollback = { attempted: true, ok: false, detail: `rollback lançou: ${rbErr.message}` };
       }
+      if (rollback.ok) writeGuard?.undone();
 
       if (global.log) {
         global.log(
