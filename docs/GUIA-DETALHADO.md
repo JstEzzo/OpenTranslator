@@ -18,7 +18,7 @@ Default ports are 8080 for HTTP/RPC and 16005 for game integrations. Changing on
 |---|---|
 | `server.js` | Backend initialization and lifecycle |
 | `launcher/` | Native Windows launcher source |
-| `ui/` | Browser interface, styles, fonts, and overlays |
+| `ui/` | Browser interface, styles, fonts, and overlays; `app.js` starts the page and `ui/app/` has one file per subject |
 | `src/core/` | Orchestration at its root; one folder per subject: `detection`, `providers`, `quality`, `backup`, `jobs`, `images`, `running` |
 | `src/engines/` | Engine-specific readers, writers, and bridges |
 | `src/services/` | HTTP/RPC, cache, translation, and supporting services |
@@ -52,7 +52,7 @@ Cached translations are not a general offline translation model. External provid
 
 Backup, transaction, journal, partial-result, accounting, and verification modules cover different parts of the write path. A successful return must correspond to actual writes and verified output; an empty extraction is not evidence that a whole game was translated.
 
-Rollback must account for original files, newly created files, backup integrity, and failure recovery. Do not assume all adapters and external tools have identical guarantees. Keep original game files and test restoration on a copy before relying on a new format integration.
+Rollback must account for original files, newly created files, backup integrity, and failure recovery. Before the first write, every adapter has a verified copy and an open record in `data/transactions`: either a planned transaction (`applyTransaction`) or, for Ren'Py, Unity, Godot, Wolf, Electron and RGSS, its own session backup watched by `openWriteGuard`. If the application dies half way, the next start brings the originals back (`recoverAtStartup`). `tests/unit/backup/writeCrash.test.js` proves this with synthetic games only. Keep original game files and test restoration on a copy before relying on a new format integration.
 
 ## Engine and runtime coverage
 

@@ -98,9 +98,9 @@ Contagem de 2026-12-23. Os dados de uso mudam sozinhos.
 
 | Grupo | Arquivos | Como está explicado |
 |---|---|---|
-| Do projeto | 650 | Um por um |
+| Do projeto | 667 | Um por um |
 | Terceiros e dados de uso | 1471 | Por pacote ou pasta |
-| **Total** | **2121** | |
+| **Total** | **2138** | |
 
 ## O caminho principal
 
@@ -177,7 +177,7 @@ Filhos: `server.js`.
 Serve para: Página de apresentação no GitHub.  
 Como funciona: É só texto.  
 Pai: `INDEX.md`.  
-Filhos: `LICENSE`, `GUIA-DETALHADO.md`, `INDEX.md`, `PRODUCTION_MANIFEST.md`, `REFERENCIA-RPC.md`, `ENGINE_SUPPORT_MATRIX.md`, `OPENTRANSLATOR_CLI.md`, `TROUBLESHOOTING.md`, `USER_GUIDE.md`, `package.json`.
+Filhos: `LICENSE`, `GUIA-DETALHADO.md`, `INDEX.md`, `PRODUCTION_MANIFEST.md`, `REFERENCIA-RPC.md`, `ENGINE_SUPPORT_MATRIX.md`, `OPENTRANSLATOR_CLI.md`, `TROUBLESHOOTING.md`, `USER_GUIDE.md`, `compatibility.png`, `games.png`, `translate.png`, `package.json`.
 
 **`opentranslator.cmd`** (pai e filho)  
 Serve para: Atalho da linha de comando.  
@@ -239,7 +239,7 @@ Serve para: A linha de comando inteira.
 Como funciona: Lê o comando (`detect`, `translate`, `verify`, `rollback`…), chama o serviço certo e devolve texto ou JSON com código de saída.  
 Pai: `opentranslator.cmd`.  
 Filhos: `automationCompatibilityEvidence.json`, `engineCompatibility.json`, `opentranslator.cmd`, `afterTranslate.js`, `appClient.js`, `inspection.js`, `backupManager.js`, `saveBackup.js`, `verificationReceipt.js`, `engineDetector.js`, `engineRegistry.js`, `gameService.js`, `imageFolderTranslation.js`, `jobSystem.js`, `shutdownCoordinator.js`, `leftovers.js`, `gameObservation.js`, `runtimePlugins.js`, `godotRuntimeLayer.js`, `engineCheck.js`, `smokeTest.js`, `installSpeed.js`, `cache.js`, `cheatPanel.js`, `offlineDisabled.js`.  
-Testes que o conferem: `mzRuntimeFixture.js`, `cocosCompiledLocalization.test.js`, `electronWebBundle.test.js`, `renpyVerifyTargetLocale.test.js`, `rpgmakerSmokeTest.test.js` e mais 9.
+Testes que o conferem: `mzRuntimeFixture.js`, `writeCrash.test.js`, `cocosCompiledLocalization.test.js`, `electronWebBundle.test.js`, `renpyVerifyTargetLocale.test.js` e mais 10.
 
 ### `src/core`: centro do programa
 
@@ -262,7 +262,7 @@ Serve para: O passo a passo da tradução.
 Como funciona: Extrai, separa o que já foi traduzido, protege códigos, traduz, confere, grava, relê o disco e dá o resultado final.  
 Pai: `gameService.js`.  
 Filhos: `applyTransaction.js`, `applyVerifier.js`, `backupManager.js`, `saveBackup.js`, `verificationReceipt.js`, `engineDetector.js`, `engineRegistry.js`, `jobCancellation.js`, `jobPersistence.js`, `globalCircuitBreaker.js`, `codeProtector.js`, `coverageGuarantor.js`, `lineReview.js`, `numberTemplate.js`, `qaEngine.js`, `scriptDetector.js`, `translationAccounting.js`, `translationCertificate.js`, `translationMemory.js`, `translationQuality.js`, `cache.js`, `buildUniverse.js`, `reviewExtraction.js`, `fixRules.js`, `glossaryTerms.js`, `nameBoxNames.js`, `nameGlossary.js`, `offlineDisabled.js`, `protectedTextRetry.js`, `translator.js`, `uiTerms.js`.  
-Testes que o conferem: `formatFixture.js`, `applyVerification.test.js`, `partialApplicationPolicy.test.js`, `partialWriteReport.test.js`, `pipelineTransaction.test.js` e mais 22.
+Testes que o conferem: `formatFixture.js`, `applyVerification.test.js`, `partialApplicationPolicy.test.js`, `partialWriteReport.test.js`, `pipelineTransaction.test.js` e mais 23.
 
 ### `src/core/backup`: gravação segura, cópias e restauração
 
@@ -276,7 +276,7 @@ Testes que o conferem: `applyContainmentAlias.test.js`, `applyContract.test.js`,
 **`applyTransaction.js`** (pai e filho)  
 Serve para: Gravação "tudo ou nada".  
 Como funciona: Copia, grava, confere e confirma; se algo falhar ou o programa cair, devolve os arquivos originais.  
-Pai: `server.js`, `applyContract.js`, `gameService.js`, `translationPipeline.js`.  
+Pai: `server.js`, `applyContract.js`, `backupManager.js`, `gameService.js`, `translationPipeline.js`.  
 Filhos: `applyContract.js`, `gameMutationLock.js`, `transactionJournal.js`.  
 Testes que o conferem: `applyContract.test.js`, `applyTransaction.test.js`, `crashRecoveryRefusals.test.js`, `pipelineTransaction.test.js`, `startupRecovery.test.js` e mais 5.
 
@@ -290,8 +290,8 @@ Testes que o conferem: `applyVerification.test.js`, `compatibilityRepair.test.js
 **`backupManager.js`** (pai e filho)  
 Serve para: Cria e restaura os backups.  
 Como funciona: Cada sessão tem identidade, lista de arquivos e código SHA-256, conferidos antes de restaurar.  
-Pai: `main.js`, `pluginSafePatcher.js`, `gameEngine.js`, `gameService.js`, `jobSystem.js`, `leftovers.js`, `translationPipeline.js`, `cocos2dxAdapter.js`, `cocosCreatorAdapter.js`, `constructAdapter.js`, `defoldAdapter.js`, `electronAdapter.js`, `gameMakerAdapter.js`, `gdevelopAdapter.js`, `genericAdapter.js`, `godotAdapter.js`, `rgssAdapter.js`, `rpgMakerAdapter.js`, `documentAdapter.js`, `unityAdapter.js`, `unrealAdapter.js`, `wolfAdapter.js`.  
-Filhos: `partialApply.js`.  
+Pai: `main.js`, `pluginSafePatcher.js`, `gameEngine.js`, `gameService.js`, `jobSystem.js`, `leftovers.js`, `translationPipeline.js`, `cocos2dxAdapter.js`, `cocosCreatorAdapter.js`, `constructAdapter.js`, `defoldAdapter.js`, `electronAdapter.js`, `gameMakerAdapter.js`, `gdevelopAdapter.js`, `genericAdapter.js`, `godotAdapter.js`, `renpyAdapter.js`, `rgssAdapter.js`, `rpgMakerAdapter.js`, `documentAdapter.js`, `unityAdapter.js`, `unrealAdapter.js`, `wolfAdapter.js`.  
+Filhos: `applyTransaction.js`, `partialApply.js`.  
 Testes que o conferem: `backupRefusals.test.js`, `backupSessionIntegrity.test.js`, `backupSessionOrder.test.js`, `recoveryEvidence.test.js`, `restorePreviousTranslations.test.js` e mais 4.
 
 **`gameMutationLock.js`** (pai e filho)  
@@ -808,7 +808,7 @@ Filhos: nenhum.
 **`rollbackResult.js`** (filho)  
 Serve para: Relatório honesto ao desfazer.  
 Como funciona: Só lista arquivos que o backup confirmou ter restaurado.  
-Pai: `cocos2dxAdapter.js`, `cocosCreatorAdapter.js`, `constructAdapter.js`, `defoldAdapter.js`, `electronAdapter.js`, `gameMakerAdapter.js`, `gdevelopAdapter.js`, `genericAdapter.js`, `godotAdapter.js`, `rgssAdapter.js`, `rpgMakerAdapter.js`, `documentAdapter.js`, `unityAdapter.js`, `unrealAdapter.js`, `wolfAdapter.js`.  
+Pai: `cocos2dxAdapter.js`, `cocosCreatorAdapter.js`, `constructAdapter.js`, `defoldAdapter.js`, `electronAdapter.js`, `gameMakerAdapter.js`, `gdevelopAdapter.js`, `genericAdapter.js`, `godotAdapter.js`, `renpyAdapter.js`, `rgssAdapter.js`, `rpgMakerAdapter.js`, `documentAdapter.js`, `unityAdapter.js`, `unrealAdapter.js`, `wolfAdapter.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `engineAndRollback.test.js`.
 
@@ -881,7 +881,7 @@ Serve para: Monta de novo o pacote `.asar`.
 Como funciona: Junta os arquivos e recalcula os códigos de integridade.  
 Pai: `electronAdapter.js`.  
 Filhos: nenhum.  
-Testes que o conferem: `adapterReview.test.js`, `electronExtractNoWrite.test.js`, `electronWebBundle.test.js`, `scriptEngines.test.js`.
+Testes que o conferem: `writeCrash.test.js`, `adapterReview.test.js`, `electronExtractNoWrite.test.js`, `electronWebBundle.test.js`, `scriptEngines.test.js`.
 
 **`asarUtil.js`** (filho)  
 Serve para: Lê o pacote `.asar`.  
@@ -956,7 +956,7 @@ Filhos: nenhum.
 Serve para: Lê e grava jogos Godot 2, 3 e 4.  
 Como funciona: Coordena o Python, os arquivos de idioma, os scripts e a camada dentro do jogo.  
 Pai: `engineRegistry.js`.  
-Filhos: `backupManager.js`, `partialApply.js`, `baseEngineAdapter.js`, `codeProtector.js`, `placeholderIntegrityValidator.js`, `translationQuality.js`, `dialogicLine.js`, `embeddedPck.js`, `godotLocalizationProvider.js`, `godotRuntimeLayer.js`, `godotScriptStrings.js`, `godot_bridge.py`, `src/engines/godot/installCheats.js`, `rollbackResult.js`, `pythonResolver.js`.  
+Filhos: `backupManager.js`, `partialApply.js`, `baseEngineAdapter.js`, `codeProtector.js`, `placeholderIntegrityValidator.js`, `translationQuality.js`, `dialogicLine.js`, `embeddedPck.js`, `godotLocalizationProvider.js`, `godotRuntimeLayer.js`, `godotScriptStrings.js`, `godot_bridge.py`, `src/engines/godot/installCheats.js`, `ot_cheats.gd`, `ot_runtime.gd`, `rollbackResult.js`, `pythonResolver.js`.  
 Testes que o conferem: `adapterRuntimeContract.test.js`, `compatibilityRepair.test.js`, `godotDialogicLines.test.js`, `godotDialogueJson.test.js`, `godotRuntimeLayer.test.js` e mais 2.
 
 **`godotInflate.js`** (filho)  
@@ -1030,14 +1030,14 @@ Testes que o conferem: `godotCheats.test.js`, `godotRuntimeLayer.test.js`.
 **`ot_cheats.gd`** (filho)  
 Serve para: O painel F8 dentro do jogo Godot 4.  
 Como funciona: Mostra e trava valores dos gerenciadores do jogo, só na memória.  
-Pai: `src/engines/godot/installCheats.js`.  
+Pai: `godotAdapter.js`, `src/engines/godot/installCheats.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `godotCheats.test.js`.
 
 **`ot_runtime.gd`** (filho)  
 Serve para: Camada de tradução para Godot 4.  
 Como funciona: Mostra as traduções e anota o que ainda falta.  
-Pai: `godotRuntimeLayer.js`.  
+Pai: `godotAdapter.js`, `godotRuntimeLayer.js`.  
 Filhos: nenhum.
 
 **`ot_runtime2.gd`** (filho)  
@@ -1065,7 +1065,7 @@ Testes que o conferem: `renpyEngineCheck.test.js`.
 Serve para: Lê e grava jogos Ren'Py.  
 Como funciona: Coordena extração, tradução, gravação, validação e desfazer.  
 Pai: `engineRegistry.js`, `rpcHandlers.js`.  
-Filhos: `unpack_renpy_all.py`, `baseEngineAdapter.js`, `codeProtector.js`, `renpyCommon.js`, `renpyExtractor.js`, `renpyInjector.js`, `renpyRuntime.js`, `renpyTranslator.js`, `renpyValidator.js`.  
+Filhos: `unpack_renpy_all.py`, `backupManager.js`, `baseEngineAdapter.js`, `codeProtector.js`, `renpyCommon.js`, `renpyExtractor.js`, `renpyInjector.js`, `renpyRuntime.js`, `renpyTranslator.js`, `renpyValidator.js`, `rollbackResult.js`.  
 Testes que o conferem: `renpy_variable_healing.test.js`, `renpyEngineCheck.test.js`, `renpyVerifyTargetLocale.test.js`.
 
 **`renpyAppDataResolver.js`** (pai e filho)  
@@ -1531,7 +1531,7 @@ Testes que o conferem: `frontendPolicy.test.js`, `http_rpc_security.test.js`, `a
 Serve para: Todas as operações que a tela pode pedir.  
 Como funciona: Cada botão chama uma função daqui, que confere os dados e aciona o serviço certo.  
 Pai: `OpenTranslatorLauncher.cs`, `httpServer.js`.  
-Filhos: `engineCompatibility.json`, `UberWolfCli.exe`, `evb_unpack.py`, `rpatool.py`, `UltraBatchEndpoint.dll`, `inspection.js`, `stagingPolicy.js`, `capabilityEvidenceAggregator.js`, `engineCapabilityMatrix.js`, `engineDetector.js`, `engineRoutingGuard.js`, `engineRuntimeTriad.js`, `translationRuntimeRouter.js`, `gameEngine.js`, `gameService.js`, `imageTranslationService.js`, `screenCapture.js`, `jobSystem.js`, `shutdownCoordinator.js`, `globalCircuitBreaker.js`, `speedBenchmark.js`, `hierarchicalGlossary.js`, `untranslatedDetector.js`, `visualQAEngine.js`, `ownedProcessRegistry.js`, `runtimeProbe.js`, `runtimeSessionManager.js`, `runtimeTextManager.js`, `renpyAdapter.js`, `renpyAppDataResolver.js`, `extractor.js`, `rpgMakerPluginsFile.js`, `src/mediaExtractor/index.js`, `cache.js`, `cheatPanel.js`, `rpcResponse.js`, `translationSheet.js`, `updateCheck.js`, `translator.js`, `UltraTranslateOverlay.js`.  
+Filhos: `engineCompatibility.json`, `UberWolfCli.exe`, `evb_unpack.py`, `rpatool.py`, `UltraBatchEndpoint.dll`, `inspection.js`, `stagingPolicy.js`, `capabilityEvidenceAggregator.js`, `engineCapabilityMatrix.js`, `engineDetector.js`, `engineRoutingGuard.js`, `engineRuntimeTriad.js`, `translationRuntimeRouter.js`, `gameEngine.js`, `gameService.js`, `imageTranslationService.js`, `screenCapture.js`, `jobSystem.js`, `shutdownCoordinator.js`, `globalCircuitBreaker.js`, `speedBenchmark.js`, `hierarchicalGlossary.js`, `untranslatedDetector.js`, `visualQAEngine.js`, `ownedProcessRegistry.js`, `runtimeProbe.js`, `runtimeSessionManager.js`, `runtimeTextManager.js`, `renpyAdapter.js`, `renpyAppDataResolver.js`, `extractor.js`, `rpgMakerPluginsFile.js`, `src/mediaExtractor/index.js`, `cache.js`, `cheatPanel.js`, `rpcResponse.js`, `translationSheet.js`, `updateCheck.js`, `translator.js`, `replaceFile.js`, `UltraTranslateOverlay.js`.  
 Testes que o conferem: `rpcPartialRestore.test.js`, `startupRecovery.test.js`, `renpyArchiveTools.test.js`, `deleteGameCacheScope.test.js`, `endToEndFlows.test.js` e mais 6.
 
 **`rpcResponse.js`** (filho)  
@@ -1683,7 +1683,7 @@ Testes que o conferem: `renpyArchiveSafety.test.js`, `godotDialogicLines.test.js
 **`replaceFile.js`** (filho)  
 Serve para: Grava um arquivo sem risco de ficar pela metade.  
 Como funciona: Escreve ao lado e troca o nome no fim.  
-Pai: `compiledLocalization.js`, `serializedLabels.js`, `godotRuntimeLayer.js`, `src/engines/godot/installCheats.js`, `languageFiles.js`, `nativeTextData.js`, `pluginTextData.js`.  
+Pai: `compiledLocalization.js`, `serializedLabels.js`, `godotRuntimeLayer.js`, `src/engines/godot/installCheats.js`, `languageFiles.js`, `nativeTextData.js`, `pluginTextData.js`, `rpcHandlers.js`.  
 Filhos: nenhum.
 
 **`utils.js`** (pai e filho)  
@@ -1704,11 +1704,10 @@ Pai: `rpcHandlers.js`.
 Filhos: nenhum.
 
 **`app.js`** (pai e filho)  
-Serve para: Toda a tela do aplicativo.  
-Como funciona: Desenha as abas, reage aos botões e pede as operações ao servidor.  
+Serve para: Partida da tela.  
+Como funciona: Monta a página e liga cada parte de `ui/app/` na ordem certa.  
 Pai: `OpenTranslatorLauncher.cs`, `index.html`.  
-Filhos: `OpenTranslator.png`, `base.css`, `layout.css`.  
-Testes que o conferem: `uiControlContracts.test.js`, `uiFrontendDefaults.test.js`, `uiHealth.test.js`.
+Filhos: `cheats.js`, `compatibility.js`, `core.js`, `games.js`, `jobs.js`, `library.js`, `logPanel.js`, `page.js`, `saves.js`, `settings.js`, `tools.js`.
 
 **`favicon.ico`** (filho)  
 Serve para: Ícone da janela e da aba.  
@@ -1741,6 +1740,88 @@ Pai: `index.html`.
 Filhos: nenhum.  
 Testes que o conferem: `uiHealth.test.js`.
 
+### `ui/app`: partes da tela, uma por assunto
+
+**`cheats.js`** (pai e filho)  
+Serve para: Aba Trapaças.  
+Como funciona: Mostra e muda valores do jogo aberto e os atalhos de teclado.  
+Pai: `app.js`.  
+Filhos: `core.js`, `games.js`, `jobs.js`, `library.js`, `texts.js`.
+
+**`compatibility.js`** (pai e filho)  
+Serve para: Aba Compatibilidade.  
+Como funciona: Mostra o que foi provado em cada tipo de jogo e mede a velocidade.  
+Pai: `app.js`, `library.js`.  
+Filhos: `core.js`, `texts.js`.
+
+**`core.js`** (pai e filho)  
+Serve para: Base que toda a tela usa.  
+Como funciona: Fala com o servidor, guarda o estado, protege textos contra código e salva as configurações.  
+Pai: `app.js`, `cheats.js`, `compatibility.js`, `editGame.js`, `games.js`, `jobs.js`, `library.js`, `logPanel.js`, `page.js`, `saves.js`, `settings.js`, `tools.js`.  
+Filhos: `library.js`, `texts.js`.  
+Testes que o conferem: `imageTranslationUi.py`, `mzRuntimeFixture.html`.
+
+**`editGame.js`** (pai e filho)  
+Serve para: Janela de um jogo.  
+Como funciona: Traduzir, prévia, recuperação, detalhes e ferramentas do jogo.  
+Pai: `library.js`, `settings.js`.  
+Filhos: `core.js`, `games.js`, `jobs.js`, `library.js`, `logPanel.js`, `texts.js`.
+
+**`games.js`** (pai e filho)  
+Serve para: Jogos da biblioteca.  
+Como funciona: Carrega, salva, remove, reconhece o tipo e abre o jogo.  
+Pai: `app.js`, `cheats.js`, `editGame.js`, `library.js`, `settings.js`.  
+Filhos: `core.js`, `library.js`, `logPanel.js`, `texts.js`.
+
+**`jobs.js`** (pai e filho)  
+Serve para: Fim das traduções.  
+Como funciona: Avisa quando terminam, mostra os pendentes, abre a revisão de linhas e avisa de versão nova.  
+Pai: `app.js`, `cheats.js`, `editGame.js`, `tools.js`.  
+Filhos: `core.js`.
+
+**`library.js`** (pai e filho)  
+Serve para: Aba Jogos e janelas de aviso.  
+Como funciona: Recebe o jogo arrastado, mostra a lista, faz perguntas e abre a escolha de arquivo.  
+Pai: `app.js`, `cheats.js`, `core.js`, `editGame.js`, `games.js`, `saves.js`, `settings.js`, `tools.js`.  
+Filhos: `compatibility.js`, `core.js`, `editGame.js`, `games.js`, `saves.js`, `texts.js`.
+
+**`logPanel.js`** (pai e filho)  
+Serve para: Aba Log.  
+Como funciona: Busca as linhas novas enquanto a janela está visível.  
+Pai: `app.js`, `editGame.js`, `games.js`.  
+Filhos: `core.js`.
+
+**`page.js`** (pai e filho)  
+Serve para: Desenho da página.  
+Como funciona: Escreve o menu e as abas no HTML.  
+Pai: `app.js`.  
+Filhos: `OpenTranslator.png`, `core.js`, `texts.js`, `base.css`, `layout.css`.
+
+**`saves.js`** (pai e filho)  
+Serve para: Aba Saves.  
+Como funciona: Lista os saves, abre a pasta e apaga só depois de confirmar.  
+Pai: `app.js`, `library.js`, `settings.js`.  
+Filhos: `core.js`, `library.js`, `texts.js`, `tools.js`.
+
+**`settings.js`** (pai e filho)  
+Serve para: Aba Configurações e glossário.  
+Como funciona: Salva cada campo quando ele muda.  
+Pai: `app.js`.  
+Filhos: `core.js`, `editGame.js`, `games.js`, `library.js`, `saves.js`, `texts.js`.
+
+**`texts.js`** (filho)  
+Serve para: Textos em inglês e listas de idiomas.  
+Como funciona: Cada parte da tela pega daqui os nomes; o português fica em `ui/i18n.js`.  
+Pai: `cheats.js`, `compatibility.js`, `core.js`, `editGame.js`, `games.js`, `library.js`, `page.js`, `saves.js`, `settings.js`, `tools.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `godotPckHeader.test.py`.
+
+**`tools.js`** (pai e filho)  
+Serve para: Botões de ferramentas.  
+Como funciona: Pacotes, planilha do Excel, autoteste, diagnóstico e limpeza do cache.  
+Pai: `app.js`, `saves.js`.  
+Filhos: `core.js`, `jobs.js`, `library.js`, `texts.js`.
+
 ### `ui/NotoSans/cjk`
 
 **`NotoSansCJKsc-Regular.otf`** (filho)  
@@ -1762,7 +1843,7 @@ Filhos: nenhum.
 **`base.css`** (pai e filho)  
 Serve para: Cores, letras, botões e campos.  
 Como funciona: O navegador aplica em todas as abas.  
-Pai: `app.js`, `layout.css`.  
+Pai: `page.js`, `layout.css`.  
 Filhos: `NotoSansCJKsc-Regular.otf`, `notdef.ttf`, `layout.css`.  
 Testes que o conferem: `uiControlContracts.test.js`.
 
@@ -1775,7 +1856,7 @@ Filhos: nenhum.
 **`layout.css`** (pai e filho)  
 Serve para: Posição de cada parte da tela.  
 Como funciona: Define colunas, listas e janelas.  
-Pai: `app.js`, `base.css`.  
+Pai: `page.js`, `base.css`.  
 Filhos: `base.css`.  
 Testes que o conferem: `shutdownHttp.test.js`.
 
@@ -1824,7 +1905,7 @@ Testes que o conferem: `uiControlContracts.test.js`.
 **`OpenTranslator.png`** (filho)  
 Serve para: Imagem do ícone.  
 Como funciona: Aparece na tela do aplicativo.  
-Pai: `staticAssetPolicy.js`, `app.js`, `index.html`.  
+Pai: `staticAssetPolicy.js`, `page.js`, `index.html`.  
 Filhos: nenhum.
 
 **`UberWolfCli.exe`** (filho)  
@@ -1916,9 +1997,9 @@ Filhos: nenhum.
 **`acorn.cjs`** (filho)  
 Serve para: Lê código JavaScript com precisão.  
 Como funciona: Transforma o código em árvore, para trocar só os textos certos.  
-Pai: `compiledLocalization.js`, `serializedLabels.js`, `webBundleStrings.js`.  
+Pai: `compiledLocalization.js`, `serializedLabels.js`, `webBundleStrings.js`, `repoLint.js`.  
 Filhos: nenhum.  
-Testes que o conferem: `electronWebBundle.test.js`.
+Testes que o conferem: `electronWebBundle.test.js`, `uiWiring.test.js`.
 
 ### `resources/renpy`
 
@@ -2068,7 +2149,7 @@ Filhos: `gameKeys.js`, `nativeTextData.js`, `pluginAnnotations.js`, `pluginTextD
 Serve para: Procura erros de escrita no código.  
 Como funciona: Confere a sintaxe de todos os `.js` e as regras do projeto.  
 Pai: `package.json`.  
-Filhos: `OpenTranslator.exe`, `opentranslator.cmd`, `skills-lock.json`, `successAudit.js`.
+Filhos: `OpenTranslator.exe`, `opentranslator.cmd`, `acorn.cjs`, `skills-lock.json`, `successAudit.js`.
 
 **`reprocessIdentity.js`** (pai)  
 Serve para: Acha linhas de Ren'Py que ficaram iguais ao original.  
@@ -2163,6 +2244,12 @@ Como funciona: Tem a lista de testes, abre cada um separado e falha se algum fal
 Pai: `package.json`, `applyPathContainment.test.js`, `auditContracts.test.js`, `runnerRegistry.test.js`, `runnerStateIsolation.test.js`.  
 Filhos: os 232 arquivos de teste e apoio.
 
+**`screenSource.js`** (filho)  
+Serve para: Código da tela para os testes.  
+Como funciona: Junta `ui/app.js` e `ui/app/` em um texto só.  
+Pai: `xss_ui.test.js`, `nonGameInputs.test.js`, `jobFinishMessage.test.js`, `pipelineOutcome.test.js`, `englishStartup.test.js`, `uiControlContracts.test.js`, `uiFrontendDefaults.test.js`, `uiHealth.test.js`, `uiLanguage.test.js`, `uiWiring.test.js`.  
+Filhos: nenhum.
+
 **`stateBootstrap.js`** (filho)  
 Serve para: Protege seus dados durante os testes.  
 Como funciona: Cria uma pasta de dados temporária antes de cada teste.  
@@ -2193,11 +2280,11 @@ Como funciona: Usa a tela de verdade para pausar e continuar.
 Pai: nenhum.  
 Filhos: nenhum.
 
-**`imageTranslationUi.py`** (sozinho)  
+**`imageTranslationUi.py`** (pai)  
 Serve para: Teste manual da aba de imagens.  
 Como funciona: Abre a tela num servidor separado e percorre as etapas.  
 Pai: nenhum.  
-Filhos: nenhum.
+Filhos: `core.js`.
 
 **`makeVisualOcrFixtures.py`** (sozinho)  
 Serve para: Cria imagens inventadas com texto.  
@@ -2205,11 +2292,11 @@ Como funciona: Gera sempre as mesmas imagens e as respostas certas.
 Pai: nenhum.  
 Filhos: nenhum.
 
-**`mzRuntimeFixture.html`** (filho)  
+**`mzRuntimeFixture.html`** (pai e filho)  
 Serve para: Página de um jogo MZ inventado.  
 Como funciona: Usada pelo arquivo `.js` de mesmo nome.  
 Pai: `mzRuntimeFixture.js`.  
-Filhos: nenhum.
+Filhos: `core.js`.
 
 **`mzRuntimeFixture.js`** (pai)  
 Serve para: Teste manual com jogo MZ inventado.  
@@ -2436,10 +2523,10 @@ Serve para: Pacotes Ren'Py maliciosos não rodam código nem gravam fora da past
 Pai: `tests/index.js`, `renpyArchiveSafety.test.js`.  
 Filhos: `rpatool.py`, `unpack_renpy_all.py`.
 
-**`xss_ui.test.js`** (filho)  
+**`xss_ui.test.js`** (pai e filho)  
 Serve para: Texto de jogo ou serviço não vira código na tela.  
 Pai: `tests/index.js`.  
-Filhos: nenhum.
+Filhos: `screenSource.js`.
 
 ### `tests/unit/backup`: testes de gravação e backup
 
@@ -2566,7 +2653,7 @@ Filhos: `verificationReceipt.js`.
 **`writeCrash.test.js`** (pai e filho)  
 Serve para: Queda em cada arquivo gravado: tudo volta igual.  
 Pai: `engineCompatibility.json`, `ENGINE_SUPPORT_MATRIX.md`, `tests/index.js`.  
-Filhos: `applyTransaction.js`, `engineDetector.js`, `engineRegistry.js`, `xp3.js`, `pakFormat.js`, `unrealLocResProvider.js`, `formatFixture.js`.
+Filhos: `main.js`, `applyTransaction.js`, `engineDetector.js`, `engineRegistry.js`, `translationPipeline.js`, `asarRepacker.js`, `xp3.js`, `pakFormat.js`, `unrealLocResProvider.js`, `formatFixture.js`.
 
 ### `tests/unit/engines`: testes dos leitores de jogos
 
@@ -2648,7 +2735,7 @@ Filhos: `godotAdapter.js`, `godotRuntimeLayer.js`, `godotScriptStrings.js`.
 **`godotPckHeader.test.py`** (pai e filho)  
 Serve para: Cabeçalho do pacote Godot, com recusa dos inválidos.  
 Pai: `automationCompatibilityEvidence.json`, `tests/index.js`.  
-Filhos: `godot_binary_scene.py`, `godot_bridge.py`.
+Filhos: `godot_binary_scene.py`, `godot_bridge.py`, `texts.js`.
 
 **`godotRuntimeLayer.test.js`** (pai e filho)  
 Serve para: Camada de tradução do Godot com o jogo aberto.  
@@ -2673,7 +2760,7 @@ Filhos: `OpenTranslatorTextWrap.js`, `qaEngine.js`, `installTextWrap.js`, `nativ
 **`nonGameInputs.test.js`** (pai e filho)  
 Serve para: Leia-me, registros e pasta vazia não passam por texto de jogo.  
 Pai: `engineCompatibility.json`, `tests/index.js`.  
-Filhos: `engineDetector.js`, `nonGameDocuments.js`, `translationPipeline.js`, `genericAdapter.js`, `unity_asset_bridge.py`, `pythonResolver.js`.
+Filhos: `engineDetector.js`, `nonGameDocuments.js`, `translationPipeline.js`, `genericAdapter.js`, `unity_asset_bridge.py`, `pythonResolver.js`, `screenSource.js`.
 
 **`packedContentDiagnostics.test.js`** (pai e filho)  
 Serve para: Pacote que não dá para ler é dito como não confirmado.  
@@ -3009,7 +3096,7 @@ Filhos: `inspect-rpgmaker-runtime.js`, `rpgMakerObservationProbe.js`, `imageTran
 **`jobFinishMessage.test.js`** (pai e filho)  
 Serve para: Todo trabalho terminado aparece na tela.  
 Pai: `tests/index.js`.  
-Filhos: `gameService.js`, `jobSystem.js`.
+Filhos: `gameService.js`, `jobSystem.js`, `screenSource.js`.
 
 **`loggerRepeats.test.js`** (pai e filho)  
 Serve para: O log conta as repetições.  
@@ -3019,7 +3106,7 @@ Filhos: `loggerManager.js`.
 **`pipelineOutcome.test.js`** (pai e filho)  
 Serve para: Cada tipo de final é diferente dos outros.  
 Pai: `tests/index.js`.  
-Filhos: `main.js`, `engineRegistry.js`, `translationCertificate.js`, `translationPipeline.js`.
+Filhos: `main.js`, `engineRegistry.js`, `translationCertificate.js`, `translationPipeline.js`, `screenSource.js`.
 
 **`registryInitialization.test.js`** (pai e filho)  
 Serve para: A lista de leitores não é recriada por acidente.  
@@ -3377,7 +3464,7 @@ Filhos: `gameEngine.js`.
 **`englishStartup.test.js`** (pai e filho)  
 Serve para: Mudar o idioma da tela não muda o da tradução.  
 Pai: `tests/index.js`.  
-Filhos: `engineCompatibility.json`.
+Filhos: `engineCompatibility.json`, `screenSource.js`.
 
 **`hookLifecycle.test.js`** (pai e filho)  
 Serve para: O servidor dos jogos aguenta porta ocupada.  
@@ -3402,27 +3489,27 @@ Filhos: `rpcHandlers.js`, `translationSheet.js`.
 **`uiControlContracts.test.js`** (pai e filho)  
 Serve para: Botões mandam o jogo e o serviço certos.  
 Pai: `tests/index.js`.  
-Filhos: `OpenTranslatorLauncher.cs`, `OpenTranslator.ico`, `package_release.js`, `app.js`, `base.css`.
+Filhos: `OpenTranslatorLauncher.cs`, `OpenTranslator.ico`, `screenSource.js`, `package_release.js`, `base.css`.
 
 **`uiFrontendDefaults.test.js`** (pai e filho)  
 Serve para: Estado inicial da tela.  
 Pai: `tests/index.js`.  
-Filhos: `app.js`.
+Filhos: `screenSource.js`.
 
 **`uiHealth.test.js`** (pai e filho)  
 Serve para: O painel dos serviços não inventa nada.  
 Pai: `tests/index.js`.  
-Filhos: `app.js`, `xssGuard.js`.
+Filhos: `screenSource.js`, `xssGuard.js`.
 
 **`uiLanguage.test.js`** (pai e filho)  
 Serve para: Tela em português e inglês.  
 Pai: `tests/index.js`.  
-Filhos: `engineCompatibility.json`.
+Filhos: `engineCompatibility.json`, `screenSource.js`.
 
 **`uiWiring.test.js`** (pai e filho)  
 Serve para: Botões ligados a funções que existem.  
 Pai: `tests/index.js`.  
-Filhos: `runtimeProbe.js`, `rpcHandlers.js`.
+Filhos: `acorn.cjs`, `runtimeProbe.js`, `rpcHandlers.js`, `screenSource.js`.
 
 ## 6. Guias e skills
 
@@ -3592,6 +3679,26 @@ Serve para: Manual do usuário.
 Como funciona: Passo a passo do aplicativo.  
 Pai: `README.md`, `INDEX.md`.  
 Filhos: `TROUBLESHOOTING.md`.
+
+### `docs/user/images`: fotos do readme
+
+**`compatibility.png`** (filho)  
+Serve para: Foto da aba Compatibilidade no README.  
+Como funciona: Mesma cópia de teste.  
+Pai: `README.md`.  
+Filhos: nenhum.
+
+**`games.png`** (filho)  
+Serve para: Foto da biblioteca no README.  
+Como funciona: Tirada de uma cópia de teste com jogos inventados.  
+Pai: `README.md`.  
+Filhos: nenhum.
+
+**`translate.png`** (filho)  
+Serve para: Foto da janela de tradução no README.  
+Como funciona: Mesma cópia de teste.  
+Pai: `README.md`.  
+Filhos: nenhum.
 
 ### `.agents/rules`
 

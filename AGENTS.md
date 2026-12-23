@@ -57,7 +57,7 @@ Use o Node 24 no Windows x64, a mesma versão de `.github/workflows/verify.yml`.
 |---|---|
 | Iniciador do Windows | `launcher/OpenTranslatorLauncher.cs` |
 | Partida do servidor | `server.js` |
-| Tela | `ui/app.js`, `ui/styles/`; frases em português em `ui/i18n.js` |
+| Tela | `ui/app.js` (partida) e `ui/app/`, um arquivo por assunto; `ui/styles/`; frases em português em `ui/i18n.js` |
 | Comunicação entre tela e servidor | `src/services/httpServer.js` (acesso) e `src/services/rpcHandlers.js` (operações) |
 | Linha de comando | `opentranslator.cmd`, `src/cli/main.js` |
 | Etapas da tradução | `src/core/translationPipeline.js` |
@@ -97,7 +97,7 @@ O mapa completo está em [Todos os arquivos](docs/ARQUIVOS.md), o guia mais impo
 
 ## 6. Mudar algo na tela
 
-1. Siga o caminho do botão: `ui/app.js`, depois `rpcHandlers.js`, depois o serviço ou leitor.
+1. Siga o caminho do botão: o arquivo do assunto em `ui/app/`, depois `rpcHandlers.js`, depois o serviço ou leitor.
 2. Confira se jogo, engine, pasta e serviço de tradução chegam certos ao fim. Nunca escolha outro em silêncio.
 3. Se der erro, libere o botão, o aviso de espera e os temporizadores, como no caso de sucesso.
 4. Escreva o texto da tela em inglês e coloque a versão em português em `ui/i18n.js`.

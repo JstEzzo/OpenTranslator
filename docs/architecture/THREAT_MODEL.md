@@ -159,7 +159,7 @@ Não se presume administrador, alteração da proteção do Windows, quebra crip
 | src/core/backup/stagingPolicy.js | Separar original e workspace | TM-002 |
 | src/core/backup/backupManager.js | Sessão, manifestos e restauração verificável | TM-002 |
 | src/engines/ | Writers e encaminhamento de identidade distintos | TM-002 |
-| ui/app.js | Fontes dinâmicas para DOM e RPC | TM-003 |
+| ui/app.js, ui/app/ | Fontes dinâmicas para DOM e RPC | TM-003 |
 | ui/xssGuard.js | Política de HTML/atributos | TM-003 |
 | src/services/httpServer.js | Sessão, lifecycle e headers | TM-003/008 |
 | src/security/sessionGuard.js | Host/Origin/token e confiança local | TM-008 |
