@@ -444,7 +444,7 @@ async function translate(game, args) {
     if ((await jobs.getJob(args.resume)).job?.gameDir !== game) throw usage('Job does not match --game.');
     started = await jobs.resume(args.resume);
   } else {
-    // The same options as the app's Translate button (ui/app.js jobOptions):
+    // The same options as the app's Translate button (ui/app/editGame.js jobOptions):
     // the saved configuration supplies what the command line leaves out.
     const cfg = await jobs.cfg();
     const Offline = require('../translation/offlineDisabled');

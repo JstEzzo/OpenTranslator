@@ -62,4 +62,31 @@ for content,item in [
 ]:
  try:edit(content,[item]);raise AssertionError('Stale Unity text accepted')
  except ValueError:pass
-print('pass=17 fail=0')
+# The game folder may be reached by another name (a short Windows name, a junction);
+# a junction inside the game must still be refused.
+import json,shutil,subprocess,tempfile
+sys.path.insert(0,str(i2_file.parent))
+import unity_asset_bridge as bridge
+base=Path(tempfile.mkdtemp(prefix='ot-unity-link-'))
+def link(name,target):
+ subprocess.run(['cmd','/c','mklink','/J',str(name),str(target)],check=True,stdout=subprocess.DEVNULL)
+def lines(folder):
+ folder.mkdir(parents=True);(folder/'lines.txt').write_text('Hello\n',encoding='utf-8')
+payload=base/'payload.json'
+def write(game,relative):
+ payload.write_text(json.dumps({'items':[{'file':relative,'format':'text_line','line':1,'original':'Hello','translation':'Olá'}]}),encoding='utf-8')
+ return bridge.inject_into_game(str(game),str(payload))
+try:
+ lines(base/'game/texts');lines(base/'outside');link(base/'alias',base/'game');link(base/'game/linked',base/'outside')
+ done=write(base/'alias','texts/lines.txt')
+ assert done['success'] and done['count']==1,done
+ assert (base/'game/texts/lines.txt').read_text(encoding='utf-8')=='Olá\n'
+ for relative in ['linked/lines.txt','../outside/lines.txt']:
+  assert write(base/'game',relative)['success'] is False,relative
+  assert write(base/'alias',relative)['success'] is False,relative
+ assert (base/'outside/lines.txt').read_text(encoding='utf-8')=='Hello\n'
+finally:
+ for name in ['game/linked','alias']:
+  if (base/name).exists():(base/name).rmdir()
+ shutil.rmtree(base)
+print('pass=19 fail=0')

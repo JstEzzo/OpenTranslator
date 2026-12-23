@@ -47,6 +47,29 @@ class RenpyInjector {
     return path.join(gameDir, 'game');
   }
 
+  /** Every file `inject` writes or removes, and what the game compiles from them. */
+  layerFiles(gameDir) {
+    const tlDir = path.join(this.resolveGameSubDir(gameDir), 'tl', 'pt_BR');
+    return ['000_opentranslator_init', 'strings', 'dialogues', 'screens']
+      .flatMap(name => [`${name}.rpy`, `${name}.rpyc`]).map(name => path.join(tlDir, name));
+  }
+
+  removeEmptyLayer(gameDir) {
+    const tl = path.join(this.resolveGameSubDir(gameDir), 'tl');
+    for (const folder of [path.join(tl, 'pt_BR'), tl]) {
+      if (fs.existsSync(folder) && !fs.readdirSync(folder).length) fs.rmdirSync(folder);
+    }
+  }
+
+  /** Removes scripts that carry our header, with their compiled copy. */
+  removeOwnScripts(gameDir) {
+    for (const file of this.layerFiles(gameDir).filter(name => name.endsWith('.rpy'))) {
+      if (!fs.existsSync(file) || !fs.readFileSync(file, 'utf8').startsWith('# OpenTranslator — ')) continue;
+      fs.rmSync(file);
+      fs.rmSync(file + 'c', { force: true });
+    }
+  }
+
   /**
    * Analisa se o jogo já possui sistema de idioma, seletor ou preferências pré-existentes
    */

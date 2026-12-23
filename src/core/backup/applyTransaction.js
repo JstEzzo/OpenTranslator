@@ -43,6 +43,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 
 const STATUS = Object.freeze({
   COMMITTED: 'COMMITTED',
@@ -474,17 +475,75 @@ function settleTxBackup(gameDir, tx, journal, proof) {
   const parent = path.dirname(tx.backupDir);
   if (path.basename(parent) === '.ot_tx_backup') {
     try { fs.rmdirSync(parent); } catch (_) { /* other transactions still keep copies */ }
+  } else if (path.basename(parent) === 'sessions') {
+    try { fs.rmdirSync(parent); fs.rmdirSync(path.dirname(parent)); } catch (_) { /* other sessions remain */ }
   }
   try { if (tx.id) journal.setBackupRemoved(tx.id, evidence.reason); } catch (_) { /* the removal itself is reported below */ }
   return { retained: false, removed: tx.backupDir, reason: evidence.reason };
 }
 
-/** Removes "<file>.opent-<id>.tmp": what a safe replacement leaves beside the file when it is killed. */
+/**
+ * Write guard for the adapters that make their own session backup instead of
+ * planning a transaction (Ren'Py, Unity, Godot, Wolf, Electron, RGSS). While
+ * `run` is active, every session backup of the game opens a journal record
+ * before the adapter's first write. If the application dies, the next start
+ * finds the record and brings the originals back from that session.
+ * `extraFiles` are files the adapter may create outside its backup.
+ */
+const guardScope = new AsyncLocalStorage();
+
+function openWriteGuard({ gameDir, engine = 'generic', extraFiles = [], journal = require('./transactionJournal') }) {
+  const scope = {
+    gameDir: path.resolve(gameDir), engine, journal, ids: [], seen: new Set(),
+    created: extraFiles.map(file => path.resolve(gameDir, file)).filter(file => !fs.existsSync(file)),
+  };
+  const settle = (method) => {
+    for (const id of scope.ids) journal[method](id);
+    return scope.ids.length > 0;
+  };
+  return {
+    run: work => guardScope.run(scope, work),
+    commit: () => settle('setCommitted'),
+    undone: () => settle('setRolledBack'),
+    info: () => ({ used: scope.ids.length > 0, journalId: scope.ids[0] || null, files: scope.seen.size }),
+  };
+}
+
+/** Called by the backup manager when a session backup is complete and verified. */
+function noteSessionBackup(gameDir, metadata, originalFilesDir) {
+  const scope = guardScope.getStore();
+  if (!scope) return;
+  const root = path.resolve(gameDir);
+  const fromScope = path.relative(scope.gameDir, root);
+  if (fromScope.startsWith('..') || path.isAbsolute(fromScope)) return;
+  // The first copy of a file is the original; a later session holds our own output.
+  const fresh = (relative) => {
+    const key = path.join(root, relative).toLowerCase();
+    if (scope.seen.has(key)) return false;
+    scope.seen.add(key);
+    return true;
+  };
+  const originals = metadata.files.filter(file => fresh(file.relPath));
+  const created = [...(metadata.createdFiles || []),
+    ...scope.created.map(file => path.relative(root, file).replace(/\\/g, '/')).filter(file => !file.startsWith('..') && !path.isAbsolute(file))]
+    .filter(fresh);
+  if (!originals.length && !created.length) return;
+  const record = scope.journal.createTransaction(root, scope.engine, { backupDir: originalFilesDir, sessionCopy: true });
+  scope.ids.push(record.id);
+  for (const file of originals) scope.journal.recordFile(record.id, file.relPath, file.sha256, null);
+  for (const file of created) scope.journal.recordFile(record.id, file, null, null, { absentBefore: true });
+  scope.journal.setCommitting(record.id);
+}
+
+/** Removes the temporary files our writers leave beside a file when they are killed. */
 function removeHalfWritten(target) {
   const folder = path.dirname(target), base = path.basename(target);
   if (!fs.existsSync(folder)) return;
   for (const name of fs.readdirSync(folder)) {
-    if (name.startsWith(base) && /^\.opent-[0-9a-f-]+\.tmp$/.test(name.slice(base.length))) fs.rmSync(path.join(folder, name), { force: true });
+    const ours = /^\.opent-(?:managed|i2|text|ui|pck|restore)-/.test(name)
+      || (name.startsWith(base) && /^\.opent-(?:[0-9a-f-]+\.tmp|replaced-[0-9a-f]+)$/.test(name.slice(base.length)));
+    const file = path.join(folder, name);
+    if (ours && fs.lstatSync(file).isFile()) fs.rmSync(file, { force: true });
   }
 }
 
@@ -532,6 +591,10 @@ function recoverInterrupted({ journal = require('./transactionJournal'), gameDir
           outcome.failed.push({ file: relative, error: error.message });
           continue;
         }
+        // The folder made for the new file goes too, when nothing else is in it.
+        if (path.dirname(target) !== path.resolve(game)) {
+          try { fs.rmdirSync(path.dirname(target)); } catch (_) { /* the game keeps other files there */ }
+        }
         outcome.restored.push(relative);
         continue;
       }
@@ -561,7 +624,7 @@ function recoverInterrupted({ journal = require('./transactionJournal'), gameDir
     } else {
       outcome.status = 'RECOVERED';
       try { journal.setRolledBack(record.id); } catch (error) { outcome.journalWarning = error.message; }
-      outcome.txBackup = settleTxBackup(game, { id: record.id, backupDir }, journal,
+      outcome.txBackup = settleTxBackup(game, { id: record.id, backupDir: record.sessionCopy ? path.dirname(backupDir) : backupDir }, journal,
         () => ({ proven: true, reason: 'every recorded file matches its original hash' }));
     }
     results.push(outcome);
@@ -674,6 +737,8 @@ async function rollback(gameDir, options, tx, adapter) {
 
 module.exports = {
   applyTransaction,
+  openWriteGuard,
+  noteSessionBackup,
   recoverInterrupted,
   recoverAtStartup,
   rollback,

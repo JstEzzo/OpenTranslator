@@ -18,6 +18,8 @@ const { healRenpyVariables, unescapeRenpyString } = require('./renpyCommon');
 const RenpyExtractor = require('./renpyExtractor');
 const RenpyTranslator = require('./renpyTranslator');
 const RenpyInjector = require('./renpyInjector');
+const BackupManager = require('../../core/backup/backupManager');
+const { rollbackResult } = require('../rollbackResult');
 const RenpyValidator = require('./renpyValidator');
 const RenpyRuntime = require('./renpyRuntime');
 
@@ -29,6 +31,7 @@ class RenpyAdapter extends BaseEngineAdapter {
     this.extractor = new RenpyExtractor(options);
     this.translator = new RenpyTranslator(options.dictionary || {});
     this.injector = new RenpyInjector(options);
+    this.backupManager = new BackupManager({ backupDirName: '.opent_renpy_backup' });
     this.validator = new RenpyValidator(options);
     this.runtime = new RenpyRuntime(options);
   }
@@ -203,6 +206,10 @@ class RenpyAdapter extends BaseEngineAdapter {
       }
     }
 
+    if (options.skipBackup !== true) {
+      const backup = this.backupLayer(gameDir, options);
+      if (!backup.success) return { success: false, count: 0, filesGenerated: [], error: 'Backup failed; no files were modified: ' + backup.error };
+    }
     const injectRes = await this.injector.inject(gameDir, transList, options);
     if (!injectRes.success) {
       return {
@@ -240,11 +247,35 @@ class RenpyAdapter extends BaseEngineAdapter {
     };
   }
 
+  // The layer's scripts, and the .rpyc the game compiles from them, go into
+  // the session: what the game already had is copied, the rest is removed on
+  // restore. Scripts left by a translation without a session are ours and
+  // leave first, so that they are never taken for the original.
+  backupLayer(gameDir, options) {
+    const planned = this.injector.layerFiles(gameDir);
+    if (!this.backupManager.listSessions(gameDir).length) this.injector.removeOwnScripts(gameDir);
+    return this.backupManager.createSessionBackup(gameDir, planned.filter(file => fs.existsSync(file)), {
+      sessionId: options.sessionId, transactionId: options.transactionId, engine: 'renpy',
+      createdFiles: planned.filter(file => !fs.existsSync(file)).map(file => path.relative(gameDir, file)),
+    });
+  }
+
+  // Ren'Py takes every folder of game/tl for a language, even an empty one.
+  afterRestore(gameDir) {
+    this.injector.removeEmptyLayer(gameDir);
+  }
+
   /**
    * Rollback atômico removendo game/tl/pt_BR/
    */
   async rollback(gameDir, options = {}) {
     this.runtime.removeController(gameDir);
+    if (options.sessionId || this.backupManager.listSessions(gameDir).length) {
+      const restored = this.backupManager.restoreSessionBackup(gameDir, options);
+      if (restored.success) this.afterRestore(gameDir);
+      return rollbackResult(restored, 'renpy');
+    }
+    // A translation made before 2026-12-23 has no session.
     return await this.injector.rollback(gameDir);
   }
 }

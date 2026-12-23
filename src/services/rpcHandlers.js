@@ -1855,10 +1855,12 @@ const handlers = {
       return { ok: false, error: e.message };
     }
   },
-  async importExcel({ gameKey, excelPath }) {
+  // `data`: the bytes of the file chosen on the screen, in base64.
+  async importExcel({ gameKey, excelPath, data }) {
     const { readSheet } = require("./translationSheet");
-    const safeExcelPath = sanitizePath(excelPath);
-    if (!safeExcelPath || !fs.existsSync(safeExcelPath))
+    const { replaceFile } = require("../utils/replaceFile");
+    const safeExcelPath = data ? "" : sanitizePath(excelPath);
+    if (!data && (!safeExcelPath || !fs.existsSync(safeExcelPath)))
       return { ok: false, error: "Arquivo Excel não encontrado" };
 
     const games = handlers.loadGames().games;
@@ -1870,11 +1872,11 @@ const handlers = {
     const gameDir = path.dirname(exe);
 
     try {
-      global.log("info", "Lendo traduções do arquivo Excel: " + excelPath);
+      global.log("info", "Lendo traduções do arquivo Excel" + (data ? "" : ": " + excelPath));
       const importedTranslations = {};
       let count = 0;
 
-      for (const [key, , translated = ""] of readSheet(safeExcelPath).slice(1)) {
+      for (const [key, , translated = ""] of readSheet(data ? Buffer.from(String(data), "base64") : safeExcelPath).slice(1)) {
         const val = translated.trim();
         if (!key || !val) continue;
         importedTranslations[key] = val;
@@ -1901,10 +1903,8 @@ const handlers = {
           const cd = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
           existingTranslations = cd.translations || {};
         } catch (e) {
-          global.log(
-            "warn",
-            "Erro ao ler cache existente para mesclagem: " + e.message
-          );
+          // Going on would replace every saved translation with only the imported ones.
+          throw new Error("As traduções já salvas do jogo não puderam ser lidas (" + e.message + "). Nada foi alterado.");
         }
       }
 
@@ -1912,7 +1912,7 @@ const handlers = {
         existingTranslations[k] = v;
       }
 
-      fs.writeFileSync(
+      replaceFile(
         cacheFile,
         JSON.stringify(
           {

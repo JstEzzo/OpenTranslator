@@ -42,7 +42,7 @@ Operations exported by `src/services/rpcHandlers.js`. Signatures describe source
 | `getTriadInfo` | `params = {}` | no |
 | `heartbeat` | ` ` | no |
 | `imageTranslation` | `{ action, input, gameKey, id, regions, boxes, orientations, previewHash, evidencePath }` | no |
-| `importExcel` | `{ gameKey, excelPath }` | yes |
+| `importExcel` | `{ gameKey, excelPath, data }` | yes |
 | `installOverlay` | `{ gameKey }` | no |
 | `installUnity` | `{ gameKey }` | no |
 | `launchGame` | `{ key }` | yes |

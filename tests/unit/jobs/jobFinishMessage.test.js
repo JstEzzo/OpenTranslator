@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../../..');
-const APP = fs.readFileSync(path.join(ROOT, 'ui', 'app.js'), 'utf8');
+const APP = require('../../screenSource').screenSource();
 let pass = 0, fail = 0;
 function check(name, fn) {
   try { fn(); pass++; console.log('ok ' + name); } catch (error) { fail++; console.log('FAIL ' + name + ' ' + error.message); }

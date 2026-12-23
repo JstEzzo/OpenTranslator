@@ -4,11 +4,11 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const root = path.resolve(__dirname, '../../..');
-const source = fs.readFileSync(path.join(root, 'ui/app.js'), 'utf8');
+const source = require('../../screenSource').screenSource();
 
 async function main() {
-  const start = source.indexOf('  async function loadCfg()');
-  const end = source.indexOf('  const LANGS =', start);
+  const start = source.indexOf('async function loadCfg()');
+  const end = source.indexOf('const LANGS =', start);
   const code = source.slice(start, end);
   let passed = 0;
   // The UI language is the local choice from ui/i18n.js (_lang), whatever the

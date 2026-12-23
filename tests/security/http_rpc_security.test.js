@@ -267,12 +267,12 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- S14-15
-  const s14 = await rawRequest({ method: 'GET', path: '/app.js' });
-  test('S14 /app.js servido (asset legitimo)', () => {
+  const s14 = await rawRequest({ method: 'GET', path: '/app/core.js' });
+  test('S14 /app/core.js servido (asset legitimo)', () => {
     assert.strictEqual(s14.status, 200, `esperado 200, veio ${s14.status}`);
     assert(/javascript/.test(s14.headers['content-type'] || ''), `content-type errado: ${s14.headers['content-type']}`);
     assert.strictEqual(s14.headers['x-content-type-options'], 'nosniff', 'deve enviar nosniff');
-    assert(s14.body.length > 10000, `app.js deveria ter >10KB, veio ${s14.body.length}`);
+    assert(s14.body.length > 10000, `app/core.js deveria ter >10KB, veio ${s14.body.length}`);
   });
 
   const s15 = await rawRequest({ method: 'GET', path: '/loaders/opent_PGMMV_font.ttf' });

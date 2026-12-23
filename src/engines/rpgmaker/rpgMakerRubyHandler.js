@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFile } = require('child_process');
+const { randomUUID } = require('crypto');
 const BaseEngineHandler = require('../baseEngineHandler');
 
 class RpgMakerRubyHandler extends BaseEngineHandler {
@@ -155,17 +156,13 @@ class RpgMakerRubyHandler extends BaseEngineHandler {
    */
   async injectTranslation({ gameDir, translationMap, options = {} }) {
     try {
-      const payloadFile = path.join(gameDir, 'opentranslator_ruby_payload.json');
-      fs.writeFileSync(payloadFile, JSON.stringify(translationMap, null, 2), 'utf-8');
-
-      const bridgeResult = await this._runSidecarMarshalBridge({ 
-        gameDir, 
-        mode: 'inject', 
-        payloadFile 
-      });
-
-      if (fs.existsSync(payloadFile)) {
-        fs.unlinkSync(payloadFile);
+      const payloadFile = path.join(os.tmpdir(), `opentranslator-ruby-${randomUUID()}.json`);
+      let bridgeResult;
+      try {
+        fs.writeFileSync(payloadFile, JSON.stringify(translationMap, null, 2), { encoding: 'utf-8', flag: 'wx' });
+        bridgeResult = await this._runSidecarMarshalBridge({ gameDir, mode: 'inject', payloadFile });
+      } finally {
+        fs.rmSync(payloadFile, { force: true });
       }
 
       return {

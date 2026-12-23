@@ -28,7 +28,7 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 | A-20 | Defeito confirmado | `providerErrorClassifier.classify` | Corrigido |
 | A-21 | Defeito confirmado (teste) | `tests/unit/engines/renpyPercentEscaping.test.js` | Corrigido |
 | A-22 | Defeito confirmado | `rpcHandlers.deleteGameCache` | Corrigido |
-| A-23 | Sugestão | `rpcHandlers.importExcel` | Registrado |
+| A-23 | Sugestão | `rpcHandlers.importExcel` | Corrigido em 2026-12-23 |
 | A-24 | Defeito confirmado | gravação temporária + `rename` (RPG Maker, Cocos) | Corrigido |
 | A-25 | Defeito confirmado | `translationPipeline.providerStopStatus` | Corrigido |
 | A-26 | Defeito confirmado | `providerRotation.translateRotating` | Corrigido |
@@ -215,7 +215,7 @@ Prioridade: perda de dados, backup inválido, tradução no texto errado, arquiv
 
 ## A-23 — Importação do Excel grava o cache sem arquivo temporário
 
-- **Arquivo:** `src/services/rpcHandlers.js`, `importExcel`: `writeFileSync` direto no `trans_cache.json`. Uma interrupção deixa o JSON truncado; na leitura seguinte o `catch` descarta as traduções existentes. Sugestão: gravar pelo mesmo caminho temporário + `rename` de `src/utils/replaceFile.js`. Não alterado.
+- **Arquivo:** `src/services/rpcHandlers.js`, `importExcel`: `writeFileSync` direto no `trans_cache.json`. Uma interrupção deixa o JSON truncado; na leitura seguinte o `catch` descarta as traduções existentes. Corrigido em 2026-12-23: grava por `src/utils/replaceFile.js` e recusa a importação se o cache existente não puder ser lido. Teste `translationSheet`.
 
 ## A-24 — Falha de gravação deixava arquivo temporário na pasta do jogo
 

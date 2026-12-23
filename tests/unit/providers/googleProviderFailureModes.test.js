@@ -60,7 +60,7 @@ async function run(name, source, answer, options) {
   } finally { adapter.apply = apply; }
 }
 const lines = tag => ({ a: `The guard waits at the north gate (${tag}).`, b: `Bring three apples to the old farmer (${tag}).` });
-// Exactly what ui/app.js jobOptions() sends for a Google job.
+// Exactly what ui/app/editGame.js jobOptions() sends for a Google job.
 const ui = { provider: 'google', translateImages: false, allowPartial: true };
 const strict = { engine: 'google', allowNetworkFallback: false, allowProviderFallback: false };
 

@@ -84,6 +84,7 @@ class TransactionJournal {
       // Audit 2026-12-06: where the pre-write copy lives. Without it a new
       // process cannot find the copy after a crash between two writes.
       backupDir: (meta && typeof meta.backupDir === 'string') ? meta.backupDir : null,
+      ...(meta && meta.sessionCopy === true ? { sessionCopy: true } : {}),
       status: "staged", // staged -> committing -> committed | rolled_back | failed
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),

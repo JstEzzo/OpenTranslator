@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../../../ui/app.js'), 'utf8');
+const source = require('../../screenSource').screenSource();
 let pass = 0;
 
 // 1. Offline translation was removed (2026-12-05): Google is the default and
@@ -49,7 +49,7 @@ pass++;
 // 5. app.js keeps English base text; Portuguese comes only from ui/i18n.js
 // (owner decision of 2026-12-05: English and Portuguese, see uiLanguage).
 const start = source.indexOf('const LANG = {');
-const end = source.indexOf('\n  };', start) + 4;
+const end = source.indexOf('\n};', start) + 2;
 const LANG = vm.runInNewContext('(' + source.slice(start + 'const LANG = '.length, end) + ')');
 for (const key of ['ok', 'tabImages', 'tabCheats', 'tabCompatibility', 'cfgEngineGoogle', 'jobAllowPartial', 'jobPauseImages']) {
   assert(LANG.en[key], 'Missing English string: ' + key);

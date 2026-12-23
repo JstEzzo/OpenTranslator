@@ -77,7 +77,22 @@ test('the Export and Import buttons keep the keys and save the edited translatio
   writeSheet(out.path, columns, rows.slice(1));
   assert.deepStrictEqual(await handlers.importExcel({ gameKey: 'g', excelPath: out.path }), { ok: true, count: 1 });
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(cache, 'utf8')).translations, { ...keys, 'Map001.json:events.1:Hello\nthere': 'Oi' });
-  const before = fs.readFileSync(cache);
+  // The screen sends the bytes of the chosen file.
+  const data = fs.readFileSync(out.path).toString('base64');
+  assert.deepStrictEqual(await handlers.importExcel({ gameKey: 'g', data }), { ok: true, count: 1 });
+  // A write that fails half-way keeps the saved translations and leaves nothing behind.
+  const before = fs.readFileSync(cache), rename = fs.renameSync;
+  fs.renameSync = () => { throw new Error('power cut'); };
+  const cut = await handlers.importExcel({ gameKey: 'g', data });
+  fs.renameSync = rename;
+  assert.strictEqual(cut.ok, false);
+  assert(before.equals(fs.readFileSync(cache)));
+  assert.deepStrictEqual(fs.readdirSync(game).sort(), ['Game.exe', 'trans_cache.json']);
+  // Saved translations that cannot be read are not replaced.
+  fs.writeFileSync(cache, '{"translations":{"a":"b"');
+  assert.strictEqual((await handlers.importExcel({ gameKey: 'g', data })).ok, false);
+  assert.strictEqual(fs.readFileSync(cache, 'utf8'), '{"translations":{"a":"b"');
+  fs.writeFileSync(cache, before);
   fs.writeFileSync(out.path, 'broken');
   assert.strictEqual((await handlers.importExcel({ gameKey: 'g', excelPath: out.path })).ok, false);
   assert(before.equals(fs.readFileSync(cache)), 'a refused spreadsheet must not touch the cache');

@@ -78,6 +78,23 @@ async function check(name, fn) {
     const report = await verifyApplied({ adapter, targetDir: root, texts, translations: extra });
     assert.strictEqual(report.missing, 1);
   });
+  await check('undo removes what the game compiled, keeps the language files of the game, and handles an older translation', async () => {
+    const layer = path.join(game, 'tl', 'pt_BR'), own = path.join(layer, 'strings.rpy');
+    const again = fs.mkdtempSync(path.join(os.tmpdir(), 'ot-renpy-own-'));
+    fs.cpSync(root, again, { recursive: true });
+    const here = file => path.join(again, path.relative(root, file));
+    // No session: the scripts there were left by an older version and are ours.
+    fs.rmSync(path.join(again, '.opent_renpy_backup'), { recursive: true, force: true });
+    fs.writeFileSync(here(own), '# from the game\n');
+    const { texts } = await adapter.extract(again, { sl: 'en' });
+    const done = await adapter.apply(again, texts, new Map(texts.map(text => [text.id, 'Texto traduzido aqui.'])), { sessionId: 'own' });
+    assert.strictEqual(done.success, true, done.error);
+    fs.writeFileSync(here(path.join(layer, 'dialogues.rpyc')), 'compiled by the game');
+    assert.strictEqual((await adapter.rollback(again, { sessionId: 'own' })).success, true);
+    assert.deepStrictEqual(fs.readdirSync(here(layer)), ['strings.rpy']);
+    assert.strictEqual(fs.readFileSync(here(own), 'utf8'), '# from the game\n');
+    fs.rmSync(again, { recursive: true, force: true });
+  });
   await check('rollback with no session undoes a Ren\'Py translation (removes game/tl/pt_BR)', async () => {
     assert.ok(fs.existsSync(path.join(game, 'tl', 'pt_BR')));
     const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ot-renpy-data-'));

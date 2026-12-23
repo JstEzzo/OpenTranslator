@@ -10,6 +10,7 @@ const AsarRepacker = require("./asarRepacker");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { randomUUID } = require("crypto");
 const BaseEngineAdapter = require("../../core/detection/baseEngineAdapter");
 const CodeProtector = require("../../core/quality/codeProtector");
 const BackupManager = require("../../core/backup/backupManager");
@@ -432,7 +433,7 @@ class ElectronAdapter extends BaseEngineAdapter {
       }
 
       // Re-empacota via AsarRepacker
-      const tempOutAsar = asarPath + ".tmp";
+      const tempOutAsar = `${asarPath}.opent-${randomUUID()}.tmp`;
       const packRes = AsarRepacker.pack(stagingDir, tempOutAsar, { integrity: withIntegrity });
 
       if (!packRes.success) {

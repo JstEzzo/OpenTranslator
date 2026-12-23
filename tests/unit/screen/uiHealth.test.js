@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const guard = require('../../../ui/xssGuard');
-const source = fs.readFileSync(path.resolve(__dirname, '../../../ui/app.js'), 'utf8');
-const functionSource = source.slice(source.indexOf('  async function refreshProviderHealth()'), source.indexOf('  let SESSION_TOKEN'));
+const source = require('../../screenSource').screenSource();
+const functionSource = source.slice(source.indexOf('async function refreshProviderHealth()'), source.indexOf('let SESSION_TOKEN'));
 async function render(health) {
   const elements = {
     'provider-health-grid': { innerHTML: '' },
@@ -28,17 +28,17 @@ async function main() {
   assert(!limited['provider-health-notice'].innerHTML.includes('Tradução pausada'));
   const hostile = await render({ 'google:gtx': { state: '<img src=x onerror=alert(1)>' } });
   assert(!hostile['provider-health-grid'].innerHTML.includes('<img'));
-  const detectionCode = source.slice(source.indexOf('  async function detectEngine(exePath, exeDir)'), source.indexOf('  function engineInfo(eng)'));
+  const detectionCode = source.slice(source.indexOf('async function detectEngine(exePath, exeDir)'), source.indexOf('function engineInfo(eng)'));
   const context = { rpc: async () => { throw new Error('server unavailable'); }, console: { warn() {} } };
   vm.runInNewContext(detectionCode + ';this.detect = detectEngine;', context);
   assert.strictEqual(await context.detect('missing.exe'), 'unknown');
   context.rpc = async () => 'mz';
   assert.strictEqual(await context.detect('game.exe'), 'mz');
-  const statuses = source.slice(source.indexOf('  const SUPPORTED_ENGINES ='), source.indexOf('  function engineIsJS'));
+  const statuses = source.slice(source.indexOf('const SUPPORTED_ENGINES ='), source.indexOf('function engineIsJS'));
   vm.runInNewContext(statuses + ';this.status = engineSupportStatus;', context);
   assert.strictEqual(context.status('unity'), 'partial');
   assert.strictEqual(context.status('bakin'), 'planned');
-  const sessionCode = source.slice(source.indexOf('  let SESSION_TOKEN'), source.indexOf('  function basename('));
+  const sessionCode = source.slice(source.indexOf('let SESSION_TOKEN'), source.indexOf('function basename('));
   let currentToken = 'before-restart';
   let deniedReason = 'TOKEN_INVALID';
   let pings = 0;
@@ -61,13 +61,13 @@ async function main() {
   vm.runInNewContext(sessionCode + ';this.refreshSession = pingServer;', client);
   await client.refreshSession();
   currentToken = 'after-restart';
-  const requests = await Promise.all([client.window.rpc('first'), client.window.rpc('second')]);
+  const requests = await Promise.all([client.rpc('first'), client.rpc('second')]);
   assert.deepStrictEqual(requests.map(result => result.method), ['first', 'second']);
   assert.deepStrictEqual(attempts, ['before-restart', 'before-restart', 'after-restart', 'after-restart']);
   assert.strictEqual(pings, 2);
   currentToken = 'different-token';
   deniedReason = 'ORIGIN_NOT_ALLOWED';
-  await assert.rejects(client.window.rpc('third'), error => error.reason === 'ORIGIN_NOT_ALLOWED');
+  await assert.rejects(client.rpc('third'), error => error.reason === 'ORIGIN_NOT_ALLOWED');
   assert.strictEqual(pings, 2);
   assert.strictEqual(attempts.length, 5);
   console.log('pass=8 fail=0');

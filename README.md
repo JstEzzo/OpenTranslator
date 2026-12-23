@@ -15,13 +15,24 @@
 
 OpenTranslator finds the text inside a game, sends it to an online translation service, checks the answer, and writes the translation into the game's own files. The interface is available in English and Portuguese.
 
+![The library with four sample games](docs/user/images/games.png)
+
+<details>
+<summary>More screens</summary>
+
+![Choosing the languages and starting a translation](docs/user/images/translate.png)
+
+![What was proven for each engine](docs/user/images/compatibility.png)
+
+</details>
+
 ## Download
 
 1. Download **OpenTranslator-Win64-Portable.zip** from the [Releases page](https://github.com/JstEzzo/OpenTranslator/releases).
 2. Extract the whole archive to a folder.
 3. Open `OpenTranslator.exe` and keep the other folders beside it.
 
-The available download, [1.0.0 Preview 1](https://github.com/JstEzzo/OpenTranslator/releases/tag/1.0.0-preview.1) (November 2026), is a test version and **older than this page**: some of what is described here is only in the source code for now. `SHA256SUMS.txt` on the release page lets you verify the ZIP. **Code → Download ZIP** gives you the source code, not the application.
+The downloads are **test versions** (previews). This page follows the source code, so it may describe something newer than the latest download. `SHA256SUMS.txt` on the release page lets you verify the ZIP. **Code → Download ZIP** gives you the source code, not the application.
 
 ## Translate a game
 

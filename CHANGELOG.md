@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0 Preview 2 — December 2026
+
+- Writing is undone on the next start if the application dies half way, now also for Ren'Py, Unity, Godot, Wolf RPG, Electron and RPG Maker XP/VX/VX Ace.
+- Ren'Py translations have a backup session; undoing one keeps language files that the game already had.
+- Wolf RPG no longer writes when the backup fails, nor reports success when texts were not written.
+- Spreadsheets are chosen in the file window; an interrupted import keeps the saved translations.
+- Interface in English or Portuguese, redesigned, with line review, pending reasons and an update notice.
+- More games read: TyranoScript, Kirikiri (KAG), ChoiceScript, Visual Novel Maker, GameMaker `data.win`, Unreal `.pak` and Construct.
+- Offline translation was removed.
+
 ## Unreleased — English interface and documentation
 
 - Start the application in English even when an older configuration selects Portuguese. (Superseded: the interface now follows the browser language, English or Portuguese.)

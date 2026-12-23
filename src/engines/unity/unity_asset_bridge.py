@@ -423,8 +423,11 @@ def inject_into_game(game_dir, payload_file):
     ]
     for relative, items in items_by_file.items():
         resolved = os.path.abspath(os.path.join(game_dir, relative))
+        # The game folder may be written with a short Windows name (RUNNER~1);
+        # links are refused only from the game folder down.
+        expected = os.path.join(os.path.realpath(game_dir), os.path.relpath(resolved, os.path.abspath(game_dir)))
         if (os.path.commonpath([os.path.abspath(game_dir), resolved]) != os.path.abspath(game_dir)
-                or os.path.normcase(os.path.realpath(resolved)) != os.path.normcase(resolved)
+                or os.path.normcase(os.path.realpath(resolved)) != os.path.normcase(expected)
                 or not any({item.get('format') for item in items} <= family for family in families)):
             return {'success': False, 'count': 0, 'modifiedFiles': [],
                     'error': 'Unsupported Unity resource format or package path'}

@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '../../..');
 const i18nSource = fs.readFileSync(path.join(root, 'ui/i18n.js'), 'utf8');
 const imageSource = fs.readFileSync(path.join(root, 'ui/imageTranslation.js'), 'utf8');
-const appSource = fs.readFileSync(path.join(root, 'ui/app.js'), 'utf8');
+const appSource = require('../../screenSource').screenSource();
 const compatibility = JSON.parse(fs.readFileSync(path.join(root, 'config/engineCompatibility.json'), 'utf8'));
 let pass = 0;
 
@@ -101,7 +101,7 @@ pass++;
 
 // 6. The LANG table in app.js is covered, except brand and unit names that stay the same.
 const start = appSource.indexOf('const LANG = {');
-const end = appSource.indexOf('\n  };', start) + 4;
+const end = appSource.indexOf('\n};', start) + 2;
 const LANG = vm.runInNewContext('(' + appSource.slice(start + 'const LANG = '.length, end) + ')');
 const sameInBothLanguages = /^(Google|Bing|Multi|Gemini|Google GTX|Google Cloud|HP|MP|OpenTranslator v[\d.]+|Claude\/Anthropic|Ollama\/LM Studio \(Local\)|Google 🌐|Bing 🔍)$/;
 for (const value of Object.values(LANG.en)) if (!sameInBothLanguages.test(value.trim())) need(value);

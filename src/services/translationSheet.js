@@ -142,9 +142,12 @@ function sharedStrings(xml) {
 
 const columnIndex = reference => [...reference.match(/^[A-Z]*/i)[0].toUpperCase()].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
 
-/** @returns {string[][]} every row of the translation sheet, header included; an empty cell is ''. */
-function readSheet(file) {
-  const read = unzip(fs.readFileSync(file));
+/**
+ * @param {string|Buffer} source a file path or the bytes of the file
+ * @returns {string[][]} every row of the translation sheet, header included; an empty cell is ''.
+ */
+function readSheet(source) {
+  const read = unzip(Buffer.isBuffer(source) ? source : fs.readFileSync(source));
   const main = relations(read, '').find(r => r.kind === 'officeDocument')?.file || 'xl/workbook.xml';
   const links = relations(read, main), sheets = [];
   scan(read(main) || '', { open(tag, attributes) {
