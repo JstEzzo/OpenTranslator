@@ -60,6 +60,7 @@ const check = async (name, fn) => { try { await fn(); pass++; console.log('  ok 
     fs.writeFileSync(path.join(www, 'opentranslator/captured.json'), JSON.stringify(['Quit', 'New Game']));
     const { texts } = await adapter.extract(drawn, {});
     assert.deepStrictEqual(texts.filter(text => text.nativeKind === 'runtime').map(text => text.clean), ['Quit', 'New Game']);
+    assert(texts.every(text => text.nativeKind !== 'runtime' || text.sourceLanguage === 'en'), 'the language the game is read in');
     // Before a new translation: the data files of such a game are not our text.
     fs.writeFileSync(path.join(www, 'opentranslator/captured.json'), JSON.stringify(['薬', 'New Game']));
     await adapter.beforeRestore(drawn, { tl: 'pt-BR', sessions: 1 });

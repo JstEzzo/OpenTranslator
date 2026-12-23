@@ -1225,7 +1225,7 @@ Filhos: `marshal_bridge.py`, `baseEngineHandler.js`, `rgss3a_bridge.py`, `python
 Serve para: Texto que só nasce com o jogo aberto (MV/MZ).  
 Como funciona: Instala um plugin nosso que anota e mostra traduções de uma tabela. Sem `js/plugins.js`, entra por uma linha no `index.html`.  
 Pai: `rpgMakerAdapter.js`, `smokeTest.js`.  
-Filhos: `OpenTranslatorRuntime.js`, `scriptDetector.js`.  
+Filhos: `OpenTranslatorRuntime.js`, `scriptDetector.js`, `uiTerms.js`.  
 Testes que o conferem: `rpgmakerRuntimeLayer.test.js`.
 
 **`smokeTest.js`** (pai e filho)  
@@ -1637,7 +1637,7 @@ Testes que o conferem: `test_coverage_guarantor_and_cache_integrity.test.js`, `p
 **`uiTerms.js`** (filho)  
 Serve para: Palavras soltas de menu já traduzidas.  
 Como funciona: Tabela pronta para termos como "Normal" e "Sim".  
-Pai: `translationPipeline.js`.  
+Pai: `translationPipeline.js`, `runtimeLayer.js`, `rpgMakerAdapter.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `uiTermsGlossary.test.js`.
 

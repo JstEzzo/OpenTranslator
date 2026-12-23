@@ -92,6 +92,7 @@ function forgetOwnText(game, ownTexts, target = '') {
   const kept = captured.filter(text => {
     if (typeof text !== 'string') return false;
     const value = plain(text);
+    if (require('../../translation/uiTerms').lookup(value, target)) return true;
     // One Latin word inside a line proves nothing: "Continue" is also Portuguese.
     const piece = value.length >= 4 && !/^[\p{Script=Latin}\p{M}\p{P}]+$/u.test(value) && all.includes(value);
     return value && !own.has(value) && !piece && !isTarget(text, target);

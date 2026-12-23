@@ -33,7 +33,7 @@ const fake = text => text.replace('Hello there', 'Olá').replace('Quest board', 
 async function translateAll(adapter, root) {
   const extracted = await adapter.extract(root, {});
   const translations = new Map(extracted.texts.map(t => [t.id, fake(t.protectedText)]));
-  const applied = await adapter.apply(root, extracted.texts, translations, { sessionId: 'runtime-test-' + Date.now() });
+  const applied = await adapter.apply(root, extracted.texts, translations, { sessionId: 'runtime-test-' + Date.now(), tl: 'pt-BR' });
   assert.strictEqual(applied.success, true, JSON.stringify(applied));
   return { extracted, applied };
 }
@@ -85,9 +85,10 @@ async function translateAll(adapter, root) {
       const runtimeRows = extracted.texts.filter(t => t.nativeKind === 'runtime');
       assert.deepStrictEqual(runtimeRows.map(t => t.original), ['Quest board']);
       const table = JSON.parse(fs.readFileSync(path.join(root, Runtime.FOLDER, 'runtime.json'), 'utf8'));
-      assert.deepStrictEqual(table, { 'Quest board': 'Quadro de missões' });
+      assert.strictEqual(table['Quest board'], 'Quadro de missões');
+      assert.strictEqual(table.Continue, 'Continuar', 'menu words go along without being recorded');
       const reread = await adapter.extract(root, { verifyTargetLocale: true });
-      assert.deepStrictEqual(reread.texts.filter(t => t.nativeKind === 'runtime').map(t => t.clean), ['Quadro de missões']);
+      assert.deepStrictEqual(reread.texts.filter(t => t.nativeKind === 'runtime').map(t => t.clean), ['Quadro de missões', 'Continuar']);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 
@@ -165,7 +166,9 @@ async function translateAll(adapter, root) {
     try {
       fs.mkdirSync(folder, { recursive: true });
       fs.writeFileSync(path.join(folder, 'captured.json'), JSON.stringify(['Continue', 'pela estrada', 'Sair']));
-      Runtime.forgetOwnText(root, ['Continue andando pela estrada', 'Sair']);
+      // A whole translated line may be that word too; the menu dictionary knows it is not ours.
+      Runtime.forgetOwnText(root, ['Continue andando pela estrada', 'Continue', 'Sair'], 'pt-BR');
+      assert.strictEqual(require('../../../src/translation/uiTerms').lookup('Continue', 'pt-BR'), 'Continuar');
       assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(folder, 'captured.json'), 'utf8')), ['Continue']);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });

@@ -146,7 +146,9 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       if (!language?.keepsData || verify) for (const t of rawTexts) for (const value of [t.clean, t.original, t.currentOriginal]) if (typeof value === 'string') known.add(value);
       if (language) for (const t of nativeData.texts) for (const value of [t.clean, t.original, ...(t.sourceLines || [])]) known.add(value);
       rawTexts.push(...RuntimeLayer.texts(gameDir, { known, applied: options.verifyTargetLocale === true,
-        target: options.verifyTargetLocale === true ? '' : options.tl }));
+        target: options.verifyTargetLocale === true ? '' : options.tl })
+        // Drawn while the game runs in the registry's language.
+        .map(text => language?.keepsData ? { ...text, sourceLanguage: language.stringTables.chosen } : text));
     }
     const allTexts = [];
 
@@ -328,7 +330,7 @@ class RpgMakerAdapter extends BaseEngineAdapter {
     const languageResult = LanguageFiles.apply(gameDir, texts.filter(text => text.nativeKind === 'language'), restoredMap);
     const runtimeEntries = texts.filter(text => text.nativeKind === 'runtime' && restoredMap.has(text.id))
       .map(text => [text.sourceText, restoredMap.get(text.id)]).filter(([source, value]) => value && value !== source);
-    const runtimeTable = runtimeEntries.length ? RuntimeLayer.writeTable(gameDir, runtimeEntries) : null;
+    const runtimeTable = runtimeEntries.length ? RuntimeLayer.writeTable(gameDir, [...require('../../translation/uiTerms').latin(options.tl || options.targetLang || 'pt'), ...runtimeEntries]) : null;
     const pluginResult = PluginTextData.commit(pluginPlan);
     const scriptResult = PluginScriptText.commit(scriptPlan);
     const patchedCount = nativeResult ? nativeResult.count + languageResult.count + pluginResult.count + scriptResult.count : patchGameData(gameDir, texts, restoredMap);
