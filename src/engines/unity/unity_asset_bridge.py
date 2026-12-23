@@ -34,8 +34,8 @@ NON_TRANSLATABLE_KEYWORDS = {
 
 # Mirrors src/core/quality/nonGameDocuments.js: readmes, manuals, Q&A sheets and logs
 # shipped next to the game are not text the game displays.
-DOCUMENT_PREFIX = re.compile(r'^(?:read[ _-]?me|license|licence|changelog|changes|credits|instructions|manual|faq|eula|copyright|disclaimer|qa)(?:[._ -]|$)')
-DOCUMENT_WORDS = ('説明書', '操作方法', '免责声明', '免責', 'お読みください', 'はじめに', '注意事項', '更新履歴', '変更履歴', 'セーブデータの移動方法')
+DOCUMENT_PREFIX = re.compile(r'^(?:read[ _-]?me|l[ée]a?me|leeme|leia[ _-]?me|lisez[ _-]?moi|liesmich|ofl|mit|apache|gpl|lgpl|bsd|license|licence|changelog|changes|credits|instructions|manual|faq|eula|copyright|disclaimer|qa)(?:[._ -]|$)')
+DOCUMENT_WORDS = ('説明書', '操作方法', '免责声明', '免責', 'お読みください', 'はじめに', '注意事項', '更新履歴', '変更履歴', 'セーブデータの移動方法', '说明文件', '說明文件', '使用说明', '使用說明', '읽어주세요', '사용설명')
 LOG_NAME = re.compile(r'(?:^|[._ -])(?:log|debug)$|^(?:error|output|player|crash)[._ -]?log$|_log$')
 
 def is_non_game_document(file_name):
@@ -428,10 +428,14 @@ def inject_into_game(game_dir, payload_file):
         expected = os.path.join(os.path.realpath(game_dir), os.path.relpath(resolved, os.path.abspath(game_dir)))
         if (os.path.commonpath([os.path.abspath(game_dir), resolved]) != os.path.abspath(game_dir)
                 or os.path.normcase(os.path.realpath(resolved)) != os.path.normcase(expected)
-                or not any({item.get('format') for item in items} <= family for family in families)):
+                or not {item.get('format') for item in items} <= set().union(*families)):
             return {'success': False, 'count': 0, 'modifiedFiles': [],
                     'error': 'Unsupported Unity resource format or package path'}
-    for rel_file, file_items in items_by_file.items():
+    # One .assets file may hold more than one kind (interface labels and JSON
+    # texts); each writer opens the file again and changes only its own objects.
+    batches = [(rel_file, kind) for rel_file, items in items_by_file.items() for family in families
+               for kind in [[item for item in items if item.get('format') in family]] if kind]
+    for rel_file, file_items in batches:
         full_path = os.path.join(game_dir, rel_file)
         if not os.path.exists(full_path):
             continue
@@ -500,6 +504,13 @@ if __name__ == "__main__":
     parser.add_argument("--display-fields", default=None)
     args = parser.parse_args()
 
+    # Only the answer may reach standard output: UnityPy and its native type
+    # generator write messages there ("Error generating ..."), which broke the JSON.
+    answer = os.dup(1)
+    quiet = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(quiet, 1)
+    os.close(quiet)
+
     if args.mode == "extract":
         code_fields = None
         if args.display_fields:
@@ -510,4 +521,6 @@ if __name__ == "__main__":
     else:
         res = inject_into_game(args.game_dir, args.payload)
 
-    print(json.dumps(res, ensure_ascii=False))
+    sys.stdout.flush()
+    with os.fdopen(answer, "w", encoding="utf-8") as out:
+        out.write(json.dumps(res, ensure_ascii=False) + "\n")

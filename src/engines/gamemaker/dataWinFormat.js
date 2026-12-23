@@ -68,7 +68,7 @@ function lastLetter(bytes, chunk) {
 const isText = value => /\p{L}/u.test(value) && (/\s/.test(value.trim()) || /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(value))
   && classifyDisplayText(value).display && !/^gml_|[{};]\s*$|\bvoid main\b/.test(value);
 
-function open(gameDir) {
+function open(gameDir, options = {}) {
   const fail = (code, error) => ({ units: [], plan: () => [], code, error });
   const name = FILES.find(file => fs.existsSync(path.join(gameDir, file)));
   if (!name) return fail('GAMEMAKER_DATA_NOT_FOUND', 'No GameMaker data file was found.');
@@ -82,8 +82,10 @@ function open(gameDir) {
   const code = chunks.get('CODE');
   if (!code || code.end - code.start < 8) return fail('GAMEMAKER_YYC', 'This game was compiled with YYC: its texts are inside the executable, not in ' + name + '.');
   const named = namedAddresses(bytes, chunks, strings);
+  // When a translation is checked every place counts: "Go back" may have become
+  // one word ("Voltar"), which is not offered for translation.
   const free = strings.filter(item => !named.has(item.address) && /\p{L}/u.test(item.value));
-  const units = free.filter(item => isText(item.value)).map(item => ({ file: name, key: 'strg:' + item.index, value: item.value, entry: item.entry }));
+  const units = free.filter(item => options.verifyTargetLocale || isText(item.value)).map(item => ({ file: name, key: 'strg:' + item.index, value: item.value, entry: item.entry }));
   const warnings = [];
   if (free.length > units.length) warnings.push(`${free.length - units.length} short strings were left out: a single word may be a menu label or a key the game's code needs.`);
   const last = lastLetter(bytes, chunks.get('FONT'));

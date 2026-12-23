@@ -41,22 +41,24 @@ Current profile descriptions are maintained in [config/engineCompatibility.json]
 | Electron / HTML5 | not proven | invented game | invented game | not proven | invented game |
 | GameMaker | copy of a real game | copy of a real game | copy of a real game | not proven | copy of a real game |
 | GDevelop | invented game | invented game | invented game | not proven | invented game |
-| Godot | invented game | invented game | invented game | invented game | invented game |
+| Godot | copy of a real game | copy of a real game | copy of a real game | invented game | copy of a real game |
 | Kirikiri 2 / Z | invented game | invented game | invented game | not proven | invented game |
 | Pixel Game Maker MV | invented game | invented game | invented game | not proven | invented game |
-| Ren’Py | invented game | invented game | invented game | not proven | invented game |
+| Ren’Py | copy of a real game | copy of a real game | copy of a real game | not proven | copy of a real game |
 | RPG Developer Bakin | invented game | not proven | not proven | not proven | not proven |
 | RPG Maker MV / MZ | copy of a real game | copy of a real game | copy of a real game | not proven | copy of a real game |
-| RPG Maker XP / VX / VX Ace | not proven | not proven | not proven | not proven | not proven |
+| RPG Maker XP / VX / VX Ace | copy of a real game | copy of a real game | copy of a real game | not proven | copy of a real game |
 | SMILE GAME BUILDER | not proven | not proven | not proven | not proven | not proven |
 | SRPG Studio | invented game | invented game | invented game | not proven | invented game |
 | TyranoBuilder / TyranoScript | invented game | invented game | invented game | not proven | invented game |
-| Unity | invented game | invented game | invented game | not proven | invented game |
+| Unity | copy of a real game | copy of a real game | copy of a real game | invented game | copy of a real game |
 | Unreal Engine | invented game | invented game | invented game | not proven | invented game |
 | Visual Novel Maker | invented game | invented game | invented game | not proven | invented game |
 | Wolf RPG Editor | not proven | not proven | not proven | not proven | invented game |
 
 A write cut short is also tested by killing the application inside each file it writes ([writeCrash](../../tests/unit/backup/writeCrash.test.js)). On 2026-12-22 the same was done on temporary copies of an MV, an MZ and a GameMaker game: every file came back identical.
+
+On 2026-12-23, temporary copies of 29 real game folders (RPG Maker XP/VX/VX Ace, MV and MZ, Ren’Py, Unity, Godot, GameMaker) were read, written with invented words, checked and undone. 26 were written, and their own files came back identical after undoing. The other three: one folder had no game data, one Godot package is encrypted, and one web game keeps its texts in scrambled packs, so only a loose notice file was read. No game was opened, and translation quality was not judged.
 
 ## Known issues and remaining work
 

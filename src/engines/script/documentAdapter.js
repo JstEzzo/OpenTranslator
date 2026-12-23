@@ -22,6 +22,7 @@ function refusal(format, original, translated) {
   const issues = [];
   if (!/[\r\n]/.test(original) && /[\r\n]/.test(translated)) issues.push('LINE_BREAK_ADDED');
   if (translated.includes('\0')) issues.push('NUL_CHARACTER');
+  if (!Placeholders.validate(original, translated).valid) issues.push('GAME_CODES_CHANGED');
   return issues.concat(format.refuse ? format.refuse(original, translated) : []);
 }
 
@@ -58,7 +59,6 @@ function prepare(format, gameDir, texts, translations, options, protector, engin
     const unit = current.get(text.id);
     if (!unit || unit.value !== text.original) throw new Error('The source changed since extraction; extract again: ' + text.file);
     const issues = refusal(format, text.original, value);
-    if (!Placeholders.validate(text.original, value).valid) issues.push('GAME_CODES_CHANGED');
     if (issues.length) throw new Error('Unsafe text for ' + text.file + ' ' + text.key + ': ' + issues.join(', '));
     changes.set(unit, value);
   }

@@ -38,7 +38,9 @@
 /** Blocos Unicode de cada script. */
 const SCRIPT_PATTERNS = Object.freeze({
   HIRAGANA: /[\u3040-\u309f]/,
-  KATAKANA: /[\u30a0-\u30ff]/,
+  // Without the marks ゠ (double hyphen) and ・ (middle dot): "Bom dia・・・" is
+  // Portuguese. Counting them refused 2,600 translated lines of one game.
+  KATAKANA: /[\u30a1-\u30fa\u30fc-\u30ff]/,
   HANGUL: /[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/,
   // CJK ideogramas. Exclui o subrange de compatibilidade, não usado em texto.
   HAN: /[\u4e00-\u9fff\u3400-\u4dbf]/,
@@ -283,7 +285,7 @@ function classifyIdentity(text) {
 // was called Japanese or Chinese for those few characters, and its correct
 // translation, which keeps them, was refused as "still in the source script".
 // A line of three or more words that is mostly Latin letters is Latin text.
-const FOREIGN_LETTERS = /[\u0370-\u05ff\u0600-\u077f\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af\uff66-\uff9f]/g;
+const FOREIGN_LETTERS = /[\u0370-\u05ff\u0600-\u077f\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3040-\u309f\u30a1-\u30fa\u30fc-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af\uff66-\uff9f]/g;
 function mostlyLatin(text) {
   const latin = (text.match(/\p{Script=Latin}/gu) || []).length, foreign = (text.match(FOREIGN_LETTERS) || []).length;
   return latin > foreign * 2 && (text.match(/\p{Script=Latin}{2,}/gu) || []).length >= 3;

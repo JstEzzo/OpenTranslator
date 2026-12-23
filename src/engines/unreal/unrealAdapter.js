@@ -103,6 +103,10 @@ class UnrealAdapter extends BaseEngineAdapter {
     return { valid: true, errors: [], warnings: [] };
   }
 
+  refusedTranslation(text, translated) {
+    return text.format === this.pakFormat.id ? Documents.refusal(this.pakFormat, text.original, translated) : [];
+  }
+
   // An empty plan keeps the direct apply of loose .locres files.
   planApply(gameDir, texts, translations, options = {}) {
     if (texts[0]?.format !== this.pakFormat.id) return [];
