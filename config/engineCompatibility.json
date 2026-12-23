@@ -230,11 +230,11 @@
       ],
       "status": "PARTIAL",
       "proof": {
-        "detect": "TEST",
-        "extract": "TEST",
-        "apply": "TEST",
+        "detect": "REAL_COPY",
+        "extract": "REAL_COPY",
+        "apply": "REAL_COPY",
         "screen": "TEST",
-        "restore": "TEST",
+        "restore": "REAL_COPY",
         "tests": [
           "tests/unit/engines/compatibilityRepair.test.js",
           "tests/unit/engines/godotVersions.test.js"
@@ -310,11 +310,11 @@
       ],
       "status": "PARTIAL",
       "proof": {
-        "detect": "TEST",
-        "extract": "TEST",
-        "apply": "TEST",
+        "detect": "REAL_COPY",
+        "extract": "REAL_COPY",
+        "apply": "REAL_COPY",
         "screen": "NO",
-        "restore": "TEST",
+        "restore": "REAL_COPY",
         "tests": [
           "tests/unit/engines/executableCompatibility.test.js",
           "tests/unit/engines/renpyVerifyTargetLocale.test.js"
@@ -392,12 +392,14 @@
       ],
       "status": "PARTIAL",
       "proof": {
-        "detect": "NO",
-        "extract": "NO",
-        "apply": "NO",
+        "detect": "REAL_COPY",
+        "extract": "REAL_COPY",
+        "apply": "REAL_COPY",
         "screen": "NO",
-        "restore": "NO",
-        "tests": []
+        "restore": "REAL_COPY",
+        "tests": [
+          "tests/unit/engines/packedFormats.test.js"
+        ]
       }
     },
     {
@@ -493,11 +495,11 @@
       ],
       "status": "PARTIAL",
       "proof": {
-        "detect": "TEST",
-        "extract": "TEST",
-        "apply": "TEST",
+        "detect": "REAL_COPY",
+        "extract": "REAL_COPY",
+        "apply": "REAL_COPY",
         "screen": "NO",
-        "restore": "TEST",
+        "restore": "REAL_COPY",
         "tests": [
           "tests/unit/engines/engineDetectionEvidence.test.js",
           "tests/unit/engines/packedFormats.test.js"

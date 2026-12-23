@@ -2768,7 +2768,7 @@ Pai: `tests/index.js`.
 Filhos: `engineDetector.js`, `translationMemory.js`, `translationPipeline.js`, `gameMakerAdapter.js`, `godotAdapter.js`, `unityAdapter.js`, `cache.js`.
 
 **`packedFormats.test.js`** (pai e filho)  
-Serve para: `data.win`, IL2CPP e `.pak`: ida, volta e recusas.  
+Serve para: `data.win`, IL2CPP e `.pak`: ida, volta e recusas; uma linha ruim não derruba o jogo inteiro.  
 Pai: `engineCompatibility.json`, `tests/index.js`.  
 Filhos: `il2cppFormat.js`, `unityAdapter.js`, `pakFormat.js`, `unrealLocResProvider.js`, `formatFixture.js`.
 
@@ -2873,7 +2873,7 @@ Pai: `tests/index.js`.
 Filhos: `translationQuality.js`, `nativeTextData.js`, `pluginScriptText.js`, `pluginTextData.js`.
 
 **`rpgmakerPluginText.test.js`** (pai e filho)  
-Serve para: Nomes e comandos de plugin.  
+Serve para: Nomes e comandos de plugin, também ao reler o que foi gravado.  
 Pai: `tests/index.js`.  
 Filhos: `nativeTextData.js`, `pluginTextData.js`.
 
@@ -2948,7 +2948,7 @@ Pai: `tests/index.js`.
 Filhos: `cecil_bridge.ps1`.
 
 **`unityLocalizationEncoding.test.py`** (pai e filho)  
-Serve para: Campos de idioma codificados do Unity.  
+Serve para: Campos de idioma codificados do Unity, resposta sem mensagens de bibliotecas e arquivo com dois tipos de texto.  
 Pai: `tests/index.js`.  
 Filhos: `unity_asset_bridge.py`, `unity_i2.py`, `unity_text_asset.py`, `unity_utage.py`.
 
@@ -3370,7 +3370,7 @@ Pai: `tests/index.js`.
 Filhos: `qaEngine.js`.
 
 **`scriptDetectorPlaceholders.test.js`** (pai e filho)  
-Serve para: Nome protegido não atrapalha a detecção de idioma.  
+Serve para: Nome protegido e pontuação japonesa não atrapalham a detecção de idioma.  
 Pai: `tests/index.js`.  
 Filhos: `scriptDetector.js`.
 
