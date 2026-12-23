@@ -154,6 +154,12 @@ const SUITES = [
   },
   {
     group: 'unit',
+    name: 'translationSheet',
+    file: 'tests/unit/screen/translationSheet.test.js',
+    desc: 'Planilha de exportar e importar: textos iguais na volta, formatos do Excel e arquivos recusados',
+  },
+  {
+    group: 'unit',
     name: 'rpcHonesty',
     file: 'tests/unit/screen/rpcHonesty.test.js',
     desc: 'Handlers RPC não devolvem sucesso falso',

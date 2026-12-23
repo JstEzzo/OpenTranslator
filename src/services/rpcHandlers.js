@@ -1767,7 +1767,7 @@ const handlers = {
     }
   },
   async exportExcel({ gameKey }) {
-    const ExcelJS = require("exceljs");
+    const { writeSheet } = require("./translationSheet");
     const games = handlers.loadGames().games;
     const g = games[gameKey];
     if (!g) return { ok: false, error: "Jogo não encontrado" };
@@ -1837,35 +1837,16 @@ const handlers = {
     }
 
     try {
-      const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet("Traduções");
-
-      worksheet.columns = [
-        { header: "Chave de Referência (NÃO EDITAR)", key: "key", width: 50 },
-        { header: "Texto Original", key: "original", width: 60 },
-        { header: "Tradução", key: "translated", width: 60 },
-      ];
-
-      worksheet.getRow(1).font = { bold: true };
-      worksheet.getRow(1).fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FFE0E0E0" },
-      };
-
-      for (const item of translationsToExport) {
-        worksheet.addRow({
-          key: item.key,
-          original: item.original,
-          translated: item.translated,
-        });
-      }
-
       const desktop = path.join(require("os").homedir(), "Desktop");
       const safeTitle = (g.libConf?.title || gameKey || "game").replace(/[^a-zA-Z0-9_\-\. ]/g, "_");
       const exportFile = path.join(desktop, `${safeTitle}_traducoes.xlsx`);
 
-      await workbook.xlsx.writeFile(exportFile);
+      const { skipped } = writeSheet(exportFile, [
+        { header: "Chave de Referência (NÃO EDITAR)", width: 50 },
+        { header: "Texto Original", width: 60 },
+        { header: "Tradução", width: 60 },
+      ], translationsToExport.map(item => [item.key, item.original, item.translated]));
+      if (skipped) global.log("warn", `${skipped} textos ficaram fora da planilha: passam do tamanho que uma célula aceita.`);
       global.log("success", `Exportação Excel concluída. Salvo em: ${exportFile}`);
       spawn("explorer.exe", ["/select,", exportFile], { detached: true, stdio: "ignore", shell: false });
       return { ok: true, path: exportFile };
@@ -1875,7 +1856,7 @@ const handlers = {
     }
   },
   async importExcel({ gameKey, excelPath }) {
-    const ExcelJS = require("exceljs");
+    const { readSheet } = require("./translationSheet");
     const safeExcelPath = sanitizePath(excelPath);
     if (!safeExcelPath || !fs.existsSync(safeExcelPath))
       return { ok: false, error: "Arquivo Excel não encontrado" };
@@ -1890,31 +1871,15 @@ const handlers = {
 
     try {
       global.log("info", "Lendo traduções do arquivo Excel: " + excelPath);
-      const workbook = new ExcelJS.Workbook();
-      await workbook.xlsx.readFile(excelPath);
-      const worksheet = workbook.getWorksheet(1);
-
       const importedTranslations = {};
       let count = 0;
 
-      worksheet.eachRow((row, rowNumber) => {
-        if (rowNumber === 1) return;
-        const key = row.getCell(1).value;
-        const translated = row.getCell(3).value;
-
-        if (
-          key &&
-          typeof key === "string" &&
-          translated !== undefined &&
-          translated !== null
-        ) {
-          let val = String(translated).trim();
-          if (val) {
-            importedTranslations[key] = val;
-            count++;
-          }
-        }
-      });
+      for (const [key, , translated = ""] of readSheet(safeExcelPath).slice(1)) {
+        const val = translated.trim();
+        if (!key || !val) continue;
+        importedTranslations[key] = val;
+        count++;
+      }
 
       if (count === 0) {
         return {
