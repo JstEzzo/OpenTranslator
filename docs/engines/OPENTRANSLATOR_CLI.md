@@ -57,7 +57,7 @@ O resumo também lista os plugins do OpenTranslator que estão no jogo (quebra d
 
 `translate` e `rollback` comparam os arquivos de save antes e depois e mostram o resultado (`saves` no JSON).
 
-O `translate` desfaz sozinho todas as traduções anteriores do jogo (da mais nova para a mais antiga, pelos backups do OpenTranslator) e traduz a partir do original. Não é preciso rodar `rollback` antes. Para traduzir por cima do que está no jogo, use `--keep-current`. O resultado traz `restoredPreviousTranslations` com as sessões desfeitas.
+O `translate` desfaz sozinho todas as traduções anteriores do jogo (da mais nova para a mais antiga, pelos backups do OpenTranslator) e traduz a partir do original. Não é preciso rodar `rollback` antes. Para traduzir por cima do que está no jogo, use `--keep-current`. Se os arquivos do jogo mudaram depois da tradução, o comando para com `GAME_FILES_CHANGED` em vez de devolver os arquivos antigos: use `--game-updated` se você instalou uma versão nova por cima. No `rollback`, `--overwrite-changed` devolve os arquivos antigos mesmo assim. Para uma versão nova em outra pasta, `--carry-from "C:\jogos\Versao antiga"` aproveita as linhas já traduzidas. O resultado traz `restoredPreviousTranslations` com as sessões desfeitas.
 
 ## Sobras: o que ficou no idioma original
 
