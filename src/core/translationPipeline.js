@@ -422,8 +422,11 @@ class TranslationPipeline {
     // reuseReview (applying corrections) the other lines come from the last
     // translation and no translation service is asked.
     const LineReview = require('./quality/lineReview');
-    let corrections = new Map(), previousLines = null;
-    try { corrections = LineReview.loadCorrections(gameIdentity, tl); }
+    let corrections = new Map(), kept = new Set(), previousLines = null;
+    try {
+      corrections = LineReview.loadCorrections(gameIdentity, tl);
+      kept = LineReview.loadKept(gameIdentity, tl);
+    }
     catch (error) { global.log?.('warn', '[Pipeline] Correções do usuário não lidas: ' + error.message); }
     if (options.reuseReview === true) {
       previousLines = LineReview.previousLines(gameIdentity, tl);
@@ -436,6 +439,8 @@ class TranslationPipeline {
     // Consulta Cache Local e Translation Memory 2.0
     for (let i = 0; i < texts.length; i++) {
       const t = texts[i];
+      // The user chose the original line: nothing may translate it.
+      if (kept.has(t.clean || t.original)) { t.keepOriginal = true; pendingTexts.push(t); continue; }
       const corrected = corrections.get(t.clean || t.original);
       const earlier = previousLines?.get(t.id);
       const userLine = corrected || (earlier?.source === (t.clean || t.original) ? earlier.translated : null);
@@ -1309,7 +1314,9 @@ class TranslationPipeline {
         appliedEntries.push({ source: source.clean, translated: written, options: {
           engine: detection.engine, gameId: gameIdentity, langSource: sl, langTarget: tl, filePath: source.file } });
       }
-      persistMemory(appliedEntries);
+      // A user's correction stays in this game's own list: in the memory it
+      // would come back after being undone.
+      persistMemory(appliedEntries.filter(entry => corrections.get(entry.source) !== entry.translated));
       // For the screen: what a paid AI would have charged for these lines.
       const aiCost = previousLines ? null : require('./quality/aiCostEstimate').estimate(appliedEntries);
 
@@ -1330,6 +1337,7 @@ class TranslationPipeline {
         const waiting = new Set(reasons.keys());
         LineReview.saveReview(gameIdentity, { texts, translations, reasons, sl, tl,
           dismissed: new Set(texts.filter(text => !waiting.has(text.id)).map(text => text.id)) });
+        LineReview.settle(gameIdentity, tl);
       } catch (error) { global.log?.('warn', '[Pipeline] Lista de linhas para revisão não gravada: ' + error.message); }
       finishStage('verify');
       const resourceStats = new Map();

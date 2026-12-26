@@ -88,6 +88,55 @@ async function run(options) {
     await run({ provider: 'mock', mockTranslations: true });
     assert.equal(names()[0], FIXED);
   });
+  const review = params => gameService.lineReview(game, params);
+  const target = { id: null, source: LANTERN };
+  await check('undoing one change brings back the text the line had before it, and only that line', async () => {
+    target.id = lantern.id;
+    const before = names();
+    assert.equal((await review({ action: 'undo', ...target })).ok, true);
+    assert.deepEqual(names(), before, 'nothing is written before Apply');
+    assert.equal((await review({ action: 'list' })).waiting, 2);
+    await run({ reuseReview: true, provider: 'multi' });
+    assert.deepEqual(names(), [lantern.translated, lantern.translated, before[2]]);
+    assert.equal((await review({ action: 'list', filter: 'corrected' })).total, 0, 'the change is forgotten');
+    assert.equal((await review({ action: 'undo', ...target })).code, 'NOTHING_TO_UNDO');
+  });
+  await check('an undone correction does not return in a new full translation', async () => {
+    await run({ provider: 'mock', mockTranslations: true });
+    assert.equal(names()[0], lantern.translated);
+  });
+  await check('a second correction still undoes to the text before the first', async () => {
+    await review({ action: 'correct', ...target, translated: FIXED });
+    await run({ reuseReview: true, provider: 'multi' });
+    await review({ action: 'correct', ...target, translated: FIXED + ' antigos' });
+    await run({ reuseReview: true, provider: 'multi' });
+    assert.equal(names()[0], FIXED + ' antigos');
+    await review({ action: 'undo', ...target });
+    await run({ reuseReview: true, provider: 'multi' });
+    assert.equal(names()[0], lantern.translated);
+  });
+  await check('a change undone before it was written leaves nothing waiting', async () => {
+    await review({ action: 'correct', ...target, translated: FIXED });
+    await review({ action: 'undo', ...target });
+    assert.equal((await review({ action: 'list' })).waiting, 0);
+  });
+  await check('one line goes back to the original, is not pending and stays so in a new translation', async () => {
+    const before = names();
+    const pending = (await review({ action: 'list' })).pending;
+    await review({ action: 'keepOriginal', ...target });
+    for (const options of [{ reuseReview: true, provider: 'multi' }, { provider: 'mock', mockTranslations: true }]) {
+      const job = await run(options);
+      assert.deepEqual(names(), [LANTERN, LANTERN, before[2]]);
+      assert.ok((job.pendingCount || 0) <= pending, 'the kept line is not pending');
+      const list = await review({ action: 'list' });
+      assert.ok(list.pending <= pending);
+      assert.equal(list.waiting, 0);
+    }
+    assert.equal((await review({ action: 'list', filter: 'corrected' })).total, 2, 'it stays in the list, so it can be undone');
+    await review({ action: 'undo', ...target });
+    await run({ reuseReview: true, provider: 'multi' });
+    assert.deepEqual(names(), before);
+  });
   await check('the original game can still be restored', async () => {
     const back = await gameService.restorePreviousTranslations(game, new (require('../../../src/engines/rpgmaker/rpgMakerAdapter'))());
     assert.equal(back.ok, true, back.error);

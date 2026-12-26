@@ -175,7 +175,9 @@ export function openLineReview(gameKey, { apply }) {
     const note = make("p", { className: "line-review-note" });
     note.setAttribute("role", "status");
     const pt = finishLanguage() === "pt";
-    if (row.waiting) note.textContent = "Correction saved. Apply it to write it to the game.";
+    if (row.waiting) note.textContent = row.undone ? "Change undone. Apply it to write it to the game."
+      : row.keepOriginal ? "Back to the original. Apply it to write it to the game." : "Correction saved. Apply it to write it to the game.";
+    else if (row.keepOriginal) note.textContent = "You kept this line in the original language.";
     else if (row.reason) note.textContent = (pt ? "Pendente: " : "Pending: ") + pendingReasonLabel(row.reason, pt);
     const save = make("button", { className: "btn sm", textContent: "Save correction" });
     save.addEventListener("click", async () => {
@@ -195,11 +197,24 @@ export function openLineReview(gameKey, { apply }) {
           : error.message;
       } finally { save.disabled = false; }
     });
+    // One line only; the rest of the translation stays as it is.
+    const change = (label, action, title) => {
+      const button = make("button", { className: "btn sm", textContent: label, title });
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try { await rpc("lineReview", { gameKey, action, id: row.id, source: row.source }); await load(true); }
+        catch (error) { note.textContent = error.message; button.disabled = false; }
+      });
+      return button;
+    };
+    const changes = [];
+    if (row.correction || row.keepOriginal) changes.push(change("Undo my change", "undo", "Put back the text this line had before your change"));
+    if (row.translated && !row.keepOriginal) changes.push(change("Back to the original", "keepOriginal", "Leave only this line in the original language"));
     const place = make("p", { className: "line-review-place", textContent: row.file });
     place.setAttribute("data-no-i18n", "");
-    return make("article", { className: "line-review-row" }, place, source, text, make("div", { className: "line-review-bar" }, save, note));
+    return make("article", { className: "line-review-row" }, place, source, text, make("div", { className: "line-review-bar" }, save, ...changes, note));
   }
-  async function load() {
+  async function load(stay) {
     const mine = ++request;
     status.textContent = "Loading lines…";
     try {
@@ -207,7 +222,7 @@ export function openLineReview(gameKey, { apply }) {
       if (mine !== request || !dialog.isConnected) return;
       if (!res?.ok) throw new Error(res?.error || "Could not read the lines.");
       rows.replaceChildren(...res.rows.map(lineRow));
-      rows.scrollTop = 0;
+      if (stay !== true) rows.scrollTop = 0;
       target = res.tl || "";
       const pt = finishLanguage() === "pt";
       status.textContent = !res.available ? "Translate this game once to create the list of lines."

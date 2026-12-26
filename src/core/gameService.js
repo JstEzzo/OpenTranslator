@@ -147,6 +147,8 @@ class GameService {
     const gameId = LineReview.gameIdentity(detection.detectedSubdir ||
       (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath)));
     if (params.action === 'correct') return LineReview.correct(gameId, params);
+    if (params.action === 'undo') return LineReview.undo(gameId, params);
+    if (params.action === 'keepOriginal') return LineReview.keepOriginal(gameId, params);
     if (params.action === 'list') return LineReview.list(gameId, params);
     return { ok: false, error: 'Unknown review action.' };
   }
