@@ -378,6 +378,91 @@ function translateJson(value, map) {
 }
 
 /**
+ * Writes plain edits first; a template is rebuilt from its expressions with the
+ * edits inside them already applied (innermost template first). Null when the
+ * result no longer parses.
+ */
+function writeEdits(source, plain, templates) {
+  let edits = plain.slice();
+  const sliceWithEdits = (start, end) => {
+    const inner = edits.filter(e => e.start >= start && e.end <= end).sort((x, y) => y.start - x.start);
+    let text = source.slice(start, end);
+    for (const e of inner) text = text.slice(0, e.start - start) + e.text + text.slice(e.end - start);
+    return text;
+  };
+  for (const { node, text } of templates.slice().sort((x, y) => (x.node.end - x.node.start) - (y.node.end - y.node.start))) {
+    const exprSource = node.expressions.map(e => sliceWithEdits(e.start, e.end));
+    let out = '`';
+    let last = 0;
+    text.replace(EXPR_SENTINEL, (match, n, offset) => {
+      out += templateRaw(text.slice(last, offset)) + '${' + exprSource[Number(n)] + '}';
+      last = offset + match.length;
+      return match;
+    });
+    out += templateRaw(text.slice(last)) + '`';
+    edits = edits.filter(e => !(e.start >= node.start && e.end <= node.end));
+    edits.push({ start: node.start, end: node.end, text: out });
+  }
+  const parts = [];
+  let from = 0;
+  for (const e of edits.sort((x, y) => x.start - y.start)) { parts.push(source.slice(from, e.start), e.text); from = e.end; }
+  const output = parts.join('') + source.slice(from);
+  return scan(output) ? output : null;
+}
+
+/**
+ * Rewrites chosen occurrences only: `changes` = [{ id, at: [occurrence], text }].
+ * For strings that code may also use elsewhere ("Save"), where replacing by
+ * value would break the game. A change is all or nothing.
+ */
+function rewriteAt(source, changes) {
+  const skipped = [];
+  let active = [];
+  for (const change of changes) {
+    const wanted = value => (value.match(EXPR_SENTINEL) || []).sort().join();
+    if (!change.at.length || change.at.some(o => wanted(o.value) !== wanted(change.text))) skipped.push({ id: change.id, reason: 'TEMPLATE_EXPRESSION_LOST' });
+    else active.push(change);
+  }
+  // A translation may not merge two keys of the same object.
+  for (let round = 0; round < 20; round++) {
+    const keyText = new Map();
+    for (const change of active) for (const o of change.at) if (o.objectKey) keyText.set(o.objectKey, change);
+    if (!keyText.size) break;
+    const bad = new Set();
+    const visit = node => {
+      if (!node || typeof node.type !== 'string') return;
+      if (node.type === 'ObjectExpression') {
+        const seen = new Map();
+        for (const property of node.properties) {
+          const change = property.type === 'Property' ? byStart.get(property.start) : undefined;
+          const name = change ? change.text : propName(property);
+          if (!name) continue;
+          if (seen.has(name)) { if (change) bad.add(change); if (seen.get(name)) bad.add(seen.get(name)); }
+          else seen.set(name, change);
+        }
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'start' || k === 'end') continue;
+        if (Array.isArray(v)) v.forEach(visit); else if (v && typeof v.type === 'string') visit(v);
+      }
+    };
+    const byStart = new Map([...keyText].map(([property, change]) => [property.start, change]));
+    visit(scan(source)?.ast);
+    if (!bad.size) break;
+    for (const change of bad) skipped.push({ id: change.id, reason: 'OBJECT_KEY_COLLISION' });
+    active = active.filter(change => !bad.has(change));
+  }
+  const edits = [], templates = [];
+  for (const { at, text } of active) for (const { kind, node } of at) {
+    if (kind === 'template') templates.push({ node, text });
+    else edits.push({ start: node.start, end: node.end, text: JSON.stringify(text) });
+  }
+  const output = writeEdits(source, edits, templates);
+  if (output === null) return { success: false, error: 'rewritten bundle no longer parses' };
+  return { success: true, source: output, count: active.length, skipped };
+}
+
+/**
  * Rewrites a bundle with translations (Map original string → translated string).
  * Only strings that extractStrings would list are replaced, at every occurrence.
  * Translations that would make two keys of one object equal, or that lose a
@@ -430,46 +515,21 @@ function rewrite(source, translations, assetTokens) {
     for (const k of bad) { map.delete(k); skipped.push({ original: k, reason: 'OBJECT_KEY_COLLISION' }); }
   }
 
-  // Plain edits first; a template is rebuilt from its expressions with the
-  // edits inside them already applied (innermost template first).
-  let edits = [];
+  const edits = [];
+  const templates = [];
   for (const o of scanned.occurrences) {
     if (o.kind === 'json') {
       if (!o.inner.some(item => map.has(item.value))) continue;
       edits.push({ start: o.node.start, end: o.node.end, text: JSON.stringify(JSON.stringify(translateJson(o.payload, map))) });
     } else if ((o.kind === 'literal' || o.kind === 'ident-key') && map.has(o.value)) {
       edits.push({ start: o.node.start, end: o.node.end, text: JSON.stringify(map.get(o.value)) });
-    }
+    } else if (o.kind === 'template' && map.has(o.value)) templates.push({ node: o.node, text: map.get(o.value) });
   }
-  const sliceWithEdits = (start, end) => {
-    const inner = edits.filter(e => e.start >= start && e.end <= end).sort((x, y) => y.start - x.start);
-    let text = source.slice(start, end);
-    for (const e of inner) text = text.slice(0, e.start - start) + e.text + text.slice(e.end - start);
-    return text;
-  };
-  const templates = scanned.occurrences.filter(o => o.kind === 'template' && map.has(o.value))
-    .sort((x, y) => (x.node.end - x.node.start) - (y.node.end - y.node.start));
-  for (const o of templates) {
-    const translated = map.get(o.value);
-    const exprSource = o.node.expressions.map(e => sliceWithEdits(e.start, e.end));
-    let out = '`';
-    let last = 0;
-    translated.replace(EXPR_SENTINEL, (match, n, offset) => {
-      out += templateRaw(translated.slice(last, offset)) + '${' + exprSource[Number(n)] + '}';
-      last = offset + match.length;
-      return match;
-    });
-    out += templateRaw(translated.slice(last)) + '`';
-    edits = edits.filter(e => !(e.start >= o.node.start && e.end <= o.node.end));
-    edits.push({ start: o.node.start, end: o.node.end, text: out });
-  }
-  edits.sort((x, y) => y.start - x.start);
-  let output = source;
-  for (const e of edits) output = output.slice(0, e.start) + e.text + output.slice(e.end);  const check = scan(output);
-  if (!check) return { success: false, error: 'rewritten bundle no longer parses', source, applied: new Set(), skipped };
+  const output = writeEdits(source, edits, templates);
+  if (output === null) return { success: false, error: 'rewritten bundle no longer parses', source, applied: new Set(), skipped };
   return { success: true, source: output, applied: new Set(map.keys()), skipped };
 }
 
-module.exports = { scan, decide, decideDisplayOnly, extractStrings, domLayerScript, readDomLayer, injectDomLayer,
+module.exports = { scan, rewriteAt, decide, decideDisplayOnly, extractStrings, domLayerScript, readDomLayer, injectDomLayer,
   DOM_LAYER_FILE, looksLikePath, namesAsset, rewrite, assetTokensFrom, isCandidate, splitWhitespace, sha256,
   EXPR_OPEN, EXPR_CLOSE, EXPR_SENTINEL };
