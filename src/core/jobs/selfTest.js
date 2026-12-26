@@ -4,20 +4,20 @@
  * Verifica:
  * - Runtimes (Node.js, Python, SQLite)
  * - 14 Engine Adapters (Ren'Py, RPG Maker, Unity, Unreal, Godot, GameMaker, Construct, Defold, Cocos, Wolf, GDevelop, etc.)
- * - Translation Queue & Adaptive Rate Limiter
- * - Universal Token Engine & Placeholder Integrity
+ * - Protection of game codes (the same CodeProtector the translation uses)
+ * - Pause after a provider refuses requests (the same circuit breaker)
  * - QA Engine & Translation Memory
  */
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const defaultRegistry = require("../detection/engineRegistry");
 const QAEngine = require("../quality/qaEngine");
-const UniversalTokenEngine = require("../quality/universalTokenEngine");
+const CodeProtector = require("../quality/codeProtector");
 const translationMemory = require("../quality/translationMemory");
-const ProviderRateLimiter = require("../providers/providerRateLimiter");
-const AdaptiveConcurrencyController = require("../providers/adaptiveConcurrency");
+const GlobalCircuitBreaker = require("../providers/globalCircuitBreaker");
 
 class SelfTest {
   static runAll() {
@@ -179,36 +179,46 @@ print("; ".join(results))
       });
     }
 
-    // 6. Universal Token Engine & Placeholder Integrity
+    // 6. Game codes: the protector the translation really uses
     try {
-      const ute = new UniversalTokenEngine();
-      const sample = "Hello [player_name], cash: $[cash], tags: {i}magic{/i}";
-      const { protectedText, tokens } = ute.protect(sample, "renpy");
-      const { restoredText, valid } = ute.restore(protectedText, tokens);
-      const tokenPass = valid && restoredText === sample && tokens.length === 4;
+      const samples = [
+        ["renpy", "Hello [player_name], tags: {i}magic{/i}", 3],
+        ["rpgmaker", "Hero \\N[1] got \\V[10] gold", 2],
+        ["unity", "<b>Danger</b> {0} took {1}", 4]
+      ];
+      const broken = samples.filter(([engine, sample, codes]) => {
+        const protector = new CodeProtector(engine);
+        const { protectedText, tokens } = protector.protect(sample, engine);
+        const back = protector.restore(protectedText, tokens);
+        const lost = protector.restore(protectedText.replace(tokens[0]?.token, ""), tokens);
+        return tokens.length !== codes || tokens.some(item => protectedText.includes(item.raw))
+          || !back.valid || back.restoredText !== sample || lost.valid;
+      }).map(([engine]) => engine);
       checks.push({
-        component: "Universal Token & Placeholder Engine",
-        status: tokenPass ? "PASS" : "FAIL",
-        details: tokenPass ? "Proteção e restauração bidirecional 100% íntegra" : "Falha na validação de tokens"
+        component: "Game code protection",
+        status: broken.length ? "FAIL" : "PASS",
+        details: broken.length ? "Códigos do jogo não voltaram iguais: " + broken.join(", ") : "Códigos do jogo voltam iguais e a perda de um código é percebida"
       });
     } catch (e) {
-      checks.push({ component: "Universal Token Engine", status: "FAIL", details: e.message });
+      checks.push({ component: "Game code protection", status: "FAIL", details: e.message });
     }
 
-    // 7. Adaptive Rate Limiter & Concurrency Controller
+    // 7. Pause after HTTP 429, on a separate breaker so that real pauses stay untouched
+    const breakerFile = path.join(os.tmpdir(), "opent-selftest-" + process.pid + "-" + Date.now() + ".json");
     try {
-      const rl = new ProviderRateLimiter({ capacity: 10, refillRate: 10 });
-      const acc = new AdaptiveConcurrencyController({ startConcurrency: 4 });
-      acc.recordSuccess(100);
-      acc.recordError(429);
-      const accOk = acc.getConcurrency() <= 4 && acc.circuitOpen === true;
+      const breaker = new GlobalCircuitBreaker({ statePath: breakerFile });
+      const before = breaker.canExecute("selftest").allowed;
+      breaker.recordError("selftest", { type: "RATE_LIMITED", statusCode: 429 });
+      const paused = !breaker.canExecute("selftest").allowed;
       checks.push({
-        component: "Adaptive Rate Limiter & Concurrency",
-        status: accOk ? "PASS" : "FAIL",
-        details: accOk ? "Recuo multiplicativo em 429 e token bucket operacional" : "Comportamento de recuo incorreto"
+        component: "Pause after rate limit",
+        status: before && paused ? "PASS" : "FAIL",
+        details: before && paused ? "O serviço é pausado depois de um HTTP 429" : "O serviço não foi pausado depois de um HTTP 429"
       });
     } catch (e) {
-      checks.push({ component: "Adaptive Rate Limiter", status: "FAIL", details: e.message });
+      checks.push({ component: "Pause after rate limit", status: "FAIL", details: e.message });
+    } finally {
+      fs.rmSync(breakerFile, { force: true });
     }
 
     // 8. QA Engine

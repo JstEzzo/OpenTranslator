@@ -1,43 +1,39 @@
+// Game codes survive protect and restore, with the same CodeProtector the translation uses.
 const assert = require('assert');
-const UniversalTokenEngine = require('../../src/core/quality/universalTokenEngine');
+const CodeProtector = require('../../src/core/quality/codeProtector');
 
-console.log('=== TEST SUITE 7: Universal Placeholder & Token Preservation ===');
+const samples = [
+  ['renpy', 'Hello [player_name], cash [cash], {i}italic{/i}', ['[player_name]', '[cash]', '{i}', '{/i}']],
+  ['unity', '<color=#ff0000>Critical!</color> {0} took {1} damage', ['<color=#ff0000>', '</color>', '{0}', '{1}']],
+  ['unreal', 'Player {0} acquired {ItemName}', ['{0}', '{ItemName}']],
+  ['godot', 'Score: %d, Player: %s', ['%d', '%s']],
+  ['rpgmaker', 'Hero \\N[1] received \\V[10] Gold \\C[2]', ['\\N[1]', '\\V[10]', '\\C[2]']]
+];
 
-(() => {
-  const ute = new UniversalTokenEngine();
+for (const [engine, input, codes] of samples) {
+  const protector = new CodeProtector(engine);
+  const { protectedText, tokens } = protector.protect(input, engine);
+  for (const code of codes) assert(!protectedText.includes(code), `${engine} sends the code ${code} to the translator`);
+  const back = protector.restore(protectedText, tokens);
+  assert.strictEqual(back.valid, true, engine);
+  assert.strictEqual(back.restoredText, input, engine);
+  assert.strictEqual(protector.restore(protectedText.replace(tokens[0].token, ''), tokens).valid, false, `${engine}: a lost code must be noticed`);
+  console.log(`  ✓ ${engine}: ${codes.length} codes`);
+}
 
-  const tests = [
-    { engine: 'renpy', input: 'Hello [player_name], cash $[cash], {i}italic{/i}' },
-    { engine: 'unity', input: '<color=#ff0000>Critical!</color> {0} took {1} damage' },
-    { engine: 'unreal', input: 'Player {0} acquired {ItemName}' },
-    { engine: 'godot', input: 'Score: %d, Player: %s' },
-    { engine: 'rpgmaker', input: 'Hero \\N[1] received \\V[10] Gold \\C[2]' },
-    { engine: 'gamemaker', input: 'Level %1 completed in %2 seconds\nNext!' },
-    { engine: 'construct', input: 'You have {{count}} coins' }
-  ];
+// The self-test must look at that same protector: break it, and the self-test must fail.
+const SelfTest = require('../../src/core/jobs/selfTest');
+const check = name => SelfTest.runAll().checks.find(item => item.component === name);
+assert.strictEqual(check('Game code protection').status, 'PASS');
+const restore = CodeProtector.prototype.restore;
+CodeProtector.prototype.restore = text => ({ restoredText: text, valid: true, missingTokens: [] });
+try { assert.strictEqual(check('Game code protection').status, 'FAIL'); } finally { CodeProtector.prototype.restore = restore; }
+console.log('  ✓ the self-test notices a broken protector');
 
-  for (const t of tests) {
-    const { protectedText, tokens } = ute.protect(t.input, t.engine);
-    assert.ok(tokens.length > 0, `Engine ${t.engine} should find tokens`);
-
-    const simulated = protectedText;
-    const { restoredText, valid, missingTokens } = ute.restore(simulated, tokens);
-    assert.strictEqual(valid, true, `Tokens for ${t.engine} must be valid`);
-    assert.strictEqual(restoredText, t.input, `Restored text must match original for ${t.engine}`);
-    assert.strictEqual(missingTokens.length, 0);
-    console.log(`  ✓ Tokens preserved and verified for engine: ${t.engine} (${tokens.length} tokens)`);
-  }
-
-  // Auto-healing test for translated Ren'Py variables
-  const translatedRenpy = 'Olá [nome_do_jogador], você tem $[dinheiro]!';
-  const renpyTokens = [
-    { type: 'RENPY_VAR', token: '⟦OT_RENPY_VAR_0⟧', raw: '[player_name]' },
-    { type: 'RENPY_VAR', token: '⟦OT_RENPY_VAR_1⟧', raw: '$[cash]' }
-  ];
-  const healed = ute.restore(translatedRenpy, renpyTokens);
-  assert.strictEqual(healed.valid, true);
-  assert.strictEqual(healed.restoredText, 'Olá [player_name], você tem $[cash]!');
-  console.log('  ✓ Auto-healing of translated bracket variables verified');
-
-  console.log('✓ PASS: Placeholder Preservation Test Suite Complete.\n');
-})();
+const Breaker = require('../../src/core/providers/globalCircuitBreaker');
+assert.strictEqual(check('Pause after rate limit').status, 'PASS');
+const recordError = Breaker.prototype.recordError;
+Breaker.prototype.recordError = () => {};
+try { assert.strictEqual(check('Pause after rate limit').status, 'FAIL'); } finally { Breaker.prototype.recordError = recordError; }
+assert(!Breaker.getInstance().providers.has('selftest'), 'the self-test must not touch the real pauses');
+console.log('  ✓ the self-test notices a breaker that does not pause');

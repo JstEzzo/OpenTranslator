@@ -40,6 +40,14 @@ try {
     for (const rel of ['node_modules/better-sqlite3/build/Release/better_sqlite3.node', 'node_modules/better-sqlite3/LICENSE', 'resources/game.map']) assert(fs.existsSync(path.join(outputDir, rel)), rel);
     assert.strictEqual(manifest.profile, 'standard'); assert(manifest.excluded.some(row => row.reason === 'optional-native-injector'));
   });
+  test('pieces of other authors without a licence stay out of the package', () => {
+    const root = fixture();
+    const pieces = ['loaders/RGSSHook.dll', 'loaders/loaderDLL/wm', 'loaders/inject.bin', 'resources/unreal/oo2core_9_win64.dll'];
+    for (const rel of [...pieces, 'loaders/opent_PGMMV_font.ttf', 'resources/unreal/retoc.exe']) write(root, rel);
+    const { outputDir } = build(root, path.join(temp, 'licences'));
+    for (const rel of pieces) assert(!fs.existsSync(path.join(outputDir, rel)), rel);
+    for (const rel of ['loaders/opent_PGMMV_font.ttf', 'resources/unreal/retoc.exe']) assert(fs.existsSync(path.join(outputDir, rel)), rel);
+  });
   test('complete profile retains optional injector and rejects unknown profiles', () => {
     const root = fixture(); write(root, 'loaders/inject.exe');
     const result = buildRelease({ root, outputDir: path.join(temp, 'complete'), profile: 'complete', nodeBinary: path.join(root, 'node.exe'), launcherBinary: path.join(root, 'launcher.exe'), probeRuntime: () => ({ sqlite: true }) });

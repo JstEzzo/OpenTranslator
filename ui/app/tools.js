@@ -352,10 +352,10 @@ export function setupTools() {
     btn.textContent = "Checking...";
     try {
       const res = await rpc("runSelfTest");
-      if (res && res.success) {
+      if (res && Array.isArray(res.checks)) {
         const checkDetails = (res.checks || []).map(c => `[${c.status}] ${c.component}: ${c.details || c.version || 'OK'}`).join("\n");
         alert(`OpenTranslator self-test:\n\nResult: ${res.summary}\n\n${checkDetails}`);
-        log("success", "Self-Test: " + res.summary);
+        log(res.success ? "success" : "error", "Self-Test: " + res.summary);
       } else {
         alert("Self-test failed: " + (res?.error || "Unknown error"));
       }
@@ -387,18 +387,6 @@ export function setupTools() {
       log("success", "Diagnostic bundle exported.");
     } catch (e) {
       alert("Could not export diagnostics: " + e.message);
-    }
-  });
-  $("btnEvidenceMatrix")?.addEventListener("click", async () => {
-    try {
-      const res = await rpc("evidenceList");
-      if (res && res.matrix) {
-        const keys = Object.keys(res.matrix);
-        alert(`Evidence matrix:\n\nEngines reviewed: ${keys.length}\n\n${keys.slice(0, 8).map(k => k + ': ' + (res.matrix[k].verified ? '✓ PROVEN' : 'REVIEWED')).join('\n')}`);
-        log("info", "Evidence matrix displayed.");
-      }
-    } catch (e) {
-      alert("Could not read evidence matrix: " + e.message);
     }
   });
   $("clearGlobalCache")?.addEventListener("click", async () => {

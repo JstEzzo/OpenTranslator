@@ -73,7 +73,6 @@ global.hasHadClient = false;
 global.lastClientHeartbeat = 0;
 global.GL_DIR = path.join(os.tmpdir(), 'ot_gl_test');
 global.DATA_DIR = path.join(os.tmpdir(), 'ot_data_test');
-global.activeTranslationQueue = undefined;
 
 const handlers = require(path.join(ROOT, 'src', 'services', 'rpcHandlers.js')).handlers;
 const R = require(path.join(ROOT, 'src', 'services', 'rpcResponse.js'));
@@ -382,11 +381,11 @@ test('BUG-7 o registro de plugins do RPG Maker é js/plugins.js, NÃO plugins.js
 // ---------------------------------------------------------------------------
 // BUG-8: handlers removidos não podem voltar
 // ---------------------------------------------------------------------------
-test('BUG-8 os 9 handlers falsos foram removidos', () => {
+test('BUG-8 os 12 handlers falsos foram removidos', () => {
   const removed = [
     'selfTest', 'selectFolder', 'batchTranslate', 'batchTranslateWithEngine',
     'getHealthStatus', 'getGlossaryRules', 'saveGlossaryRule',
-    'saveManualOverride', 'getLiveMonitorEntries',
+    'saveManualOverride', 'getLiveMonitorEntries', 'runSpeedBenchmark', 'getJobTelemetry', 'evidenceList',
   ];
   const still = removed.filter((n) => typeof handlers[n] === 'function');
   assert.strictEqual(still.length, 0,

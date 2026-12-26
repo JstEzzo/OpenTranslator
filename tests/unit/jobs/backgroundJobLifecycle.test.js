@@ -18,7 +18,7 @@ function service(result, shuttingDown = false) {
     './detection/engineRegistry': { resolveAdapter: () => ({ backupManager: new BackupManager({ backupDirName: '.opent_fixture_backup' }) }) },
     './translationPipeline': class { constructor() { return pipeline; } }, './jobs/jobSystem': jobs,
     './backup/gameMutationLock': require('../../../src/core/backup/gameMutationLock'), './backup/applyTransaction': { recoverInterrupted: () => [] },
-    './running/ownedProcess': {}, './jobs/jobCancellation': require('../../../src/core/jobs/jobCancellation'), './backup/backupManager': BackupManager, './jobs/selfTest': {}, './jobs/diagnosticBundle': {}, './quality/translationMemory': {},
+    './running/ownedProcessRegistry': {}, './jobs/jobCancellation': require('../../../src/core/jobs/jobCancellation'), './backup/backupManager': BackupManager, './jobs/selfTest': {}, './jobs/diagnosticBundle': {}, './quality/translationMemory': {},
     './jobs/shutdownCoordinator': { isShuttingDown: () => shuttingDown, trackOperation: p => { tracked.push(p); return p; } },
   };
   const context = { module: { exports: {} }, require: name => name === 'fs' ? fs : name === 'path' ? path : name === 'child_process' ? {} : mocks[name] };

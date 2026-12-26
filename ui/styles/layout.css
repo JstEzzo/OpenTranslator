@@ -95,7 +95,6 @@
 .compat-card details{margin-top:14px}.compat-card summary{cursor:pointer;color:var(--txt2)}
 .compat-card ul{margin:10px 0;padding-left:20px}
 .compat-sources{display:flex;flex-wrap:wrap;gap:14px}.compat-sources a{color:var(--txt)}
-.bench-summary{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0}.bench-summary dt{color:var(--txt2)}.bench-summary dd{font-weight:600}
 
 /* The game window sits outside #app, so it needs its own text colour. */
 #modal{display:none;position:fixed;inset:0;z-index:999;padding:20px;overflow-y:auto;background:rgba(0,0,0,.6);color:var(--txt)}

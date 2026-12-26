@@ -70,6 +70,10 @@ function packageDecision(relative, profile = 'standard') {
   if (/^resources\/gmic(?:\/|$)/.test(rel)) return { include: false, reason: 'optional-image-tool' };
   if (rel === 'loaders/MToolWolfCache') return { include: false, reason: 'local-tool-cache' };
   if (profile !== 'complete' && rel === 'loaders/inject.exe') return { include: false, reason: 'optional-native-injector' };
+  // Pieces of other authors with no licence to publish them.
+  if (profile !== 'complete' && ((rel.startsWith('loaders/') && rel !== 'loaders/opent_PGMMV_font.ttf') || /(?:^|\/)oo2core_[^/]*\.dll$/i.test(rel))) {
+    return { include: false, reason: 'third-party-without-licence' };
+  }
   if (profile === 'cli' && (rel === 'third-party/python' || rel.startsWith('third-party/python/'))) {
     return { include: false, reason: 'optional-cli-python-assets' };
   }

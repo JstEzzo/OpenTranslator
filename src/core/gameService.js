@@ -14,7 +14,7 @@ const EngineDetector = require("./detection/engineDetector");
 const defaultRegistry = require("./detection/engineRegistry");
 const TranslationPipeline = require("./translationPipeline");
 const jobSystem = require("./jobs/jobSystem");
-const ownedProcessManager = require("./running/ownedProcess");
+const ownedProcessRegistry = require("./running/ownedProcessRegistry");
 const BackupManager = require("./backup/backupManager");
 const SelfTest = require("./jobs/selfTest");
 const DiagnosticBundle = require("./jobs/diagnosticBundle");
@@ -580,7 +580,7 @@ class GameService {
         stdio: "ignore"
       });
 
-      ownedProcessManager.register(child, {
+      ownedProcessRegistry.register(child, {
         exePath,
         gameKey: path.basename(gameDir)
       });
