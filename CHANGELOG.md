@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 Preview 4 — December 2026
 
 - When a translation ends, the screen estimates what a paid AI would have charged for the same text. No AI is used.
 - RPG Maker MV/MZ: descriptions, help and character profiles break their lines and, if still too tall, use smaller letters. Text that already fits is drawn as before.
