@@ -155,7 +155,8 @@
         "screen": "NO",
         "restore": "TEST",
         "tests": [
-          "tests/unit/engines/electronWebBundle.test.js"
+          "tests/unit/engines/electronWebBundle.test.js",
+          "tests/unit/engines/electronOverrideFolder.test.js"
         ]
       }
     },

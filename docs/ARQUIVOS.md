@@ -894,13 +894,20 @@ Testes que o conferem: `adapterReview.test.js`, `electronExtractNoWrite.test.js`
 Serve para: Lê e grava jogos Electron e web.  
 Como funciona: Trabalha com a pasta aberta ou o `.asar`, com backup.  
 Pai: `engineRegistry.js`.  
-Filhos: `backupManager.js`, `partialApply.js`, `baseEngineAdapter.js`, `codeProtector.js`, `asarRepacker.js`, `asarUtil.js`, `webBundleStrings.js`, `rollbackResult.js`.  
-Testes que o conferem: `adapterBackupGate.test.js`, `adapterReview.test.js`, `electronExtractNoWrite.test.js`, `electronWebBundle.test.js`.
+Filhos: `backupManager.js`, `partialApply.js`, `baseEngineAdapter.js`, `codeProtector.js`, `asarRepacker.js`, `asarUtil.js`, `webBundleStrings.js`, `overrideFolder.js`, `rollbackResult.js`.  
+Testes que o conferem: `adapterBackupGate.test.js`, `adapterReview.test.js`, `electronExtractNoWrite.test.js`, `electronOverrideFolder.test.js`, `electronWebBundle.test.js`.
+
+**`overrideFolder.js`** (pai e filho)  
+Serve para: Jogos Electron que já trazem uma tradução em uma pasta solta.  
+Como funciona: Acha a pasta que o jogo lê antes do `.asar`, compara com o pacote para saber o que é texto e grava só nela.  
+Pai: `electronAdapter.js`.  
+Filhos: `asarUtil.js`, `webBundleStrings.js`, `scriptDetector.js`.  
+Testes que o conferem: `electronOverrideFolder.test.js`.
 
 **`webBundleStrings.js`** (pai e filho)  
 Serve para: Textos dentro do JavaScript empacotado.  
-Como funciona: Lê o código com o `acorn`, escolhe só o que é exibido e regrava.  
-Pai: `electronAdapter.js`.  
+Como funciona: Lê o código com o `acorn`, escolhe só o que é exibido e regrava, por texto ou por lugar.  
+Pai: `electronAdapter.js`, `overrideFolder.js`.  
 Filhos: `acorn.cjs`.  
 Testes que o conferem: `electronWebBundle.test.js`.
 
@@ -2696,6 +2703,11 @@ Filhos: `applyTransaction.js`, `transactionJournal.js`, `translationMemory.js`, 
 Serve para: Extrair de Electron não escreve no jogo.  
 Pai: `tests/index.js`.  
 Filhos: `translationPipeline.js`, `asarRepacker.js`, `asarUtil.js`, `electronAdapter.js`.
+
+**`electronOverrideFolder.test.js`** (pai e filho)  
+Serve para: Tradução que vem em uma pasta lida antes do `.asar`.  
+Pai: `index.js`.  
+Filhos: `applyVerifier.js`, `asarRepacker.js`, `electronAdapter.js`.
 
 **`electronWebBundle.test.js`** (pai e filho)  
 Serve para: Textos em JavaScript empacotado.  

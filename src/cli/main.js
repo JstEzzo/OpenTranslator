@@ -267,6 +267,12 @@ function dryRunSummary(result, game) {
     lines.push(`Idiomas que o jogo já traz: ${Object.entries(result.stringTables.languages).map(([code, n]) => `${code} (${number(n)})`).join(', ')}. ` +
       `A tradução parte de ${result.stringTables.chosen} e fica no lugar dele.`);
   }
+  const override = result.extractionDiagnostics?.overrideFolder;
+  if (override) {
+    lines.push(`O jogo já vem com uma tradução em ${override.folder}` + (override.language ? ` (${override.language})` : '') +
+      ', que ele lê antes do pacote. A tradução parte dela e fica no lugar dela.' +
+      (override.kept ? ` ${number(override.kept)} textos que o código do jogo também usa ficam como estão.` : ''));
+  }
   const plugins = result.pluginInventory?.active || [];
   if (plugins.length) {
     const missing = plugins.filter(plugin => !plugin.scriptPresent).map(plugin => plugin.name);

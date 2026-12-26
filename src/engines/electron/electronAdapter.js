@@ -16,6 +16,7 @@ const CodeProtector = require("../../core/quality/codeProtector");
 const BackupManager = require("../../core/backup/backupManager");
 const AsarUtil = require("./asarUtil");
 const WebBundle = require("./webBundleStrings");
+const OverrideFolder = require("./overrideFolder");
 
 // Manifests and tool configs are not game text: translating package.json
 // "name"/"productName" would even move Electron's userData (saves) folder.
@@ -108,6 +109,16 @@ class ElectronAdapter extends BaseEngineAdapter {
       assetTokens = WebBundle.assetTokensFrom(asarPath ? AsarUtil.listFiles(asarPath) : this.listFilesUnder(sourceDir));
     } catch (error) { report.fail(asarPath || sourceDir, error); }
     const verifying = options.verifyTargetLocale === true;
+    if (temporary) {
+      try {
+        const override = OverrideFolder.find(asarPath, sourceDir);
+        const found = override && OverrideFolder.read(override, sourceDir, { verifying });
+        if (found) {
+          fs.rmSync(temporary, { recursive: true, force: true });
+          return this.overrideReport(override, found);
+        }
+      } catch (error) { report.fail(asarPath, error); }
+    }
     const pages = filesToScan.filter(file => /\.html?$/i.test(file));
     try {
     for (const file of filesToScan.sort()) {
@@ -158,6 +169,54 @@ class ElectronAdapter extends BaseEngineAdapter {
       if (temporary) fs.rmSync(temporary, { recursive: true, force: true });
     }
     return report.report({ texts, count: texts.length, extractedFilesCount: filesToScan.length });
+  }
+
+  /** Texts of a translation shipped in a loose folder that hides app.asar (see overrideFolder). */
+  overrideReport(override, found) {
+    const report = new PartialReport();
+    for (const failure of found.failures) report.fail(failure.file, failure.error);
+    const texts = found.rows.map((row, id) => {
+      const text = this.bundleText(id, "resources/" + override.folder + "/" + row.file, row.value, row.sha);
+      return { ...text, jsValue: undefined, format: "override", ...(row.keys ? { keys: row.keys } : { key: "#" + row.index }),
+        ...(found.language ? { sourceLanguage: found.language } : {}), overrideRow: row };
+    });
+    report.ok();
+    return report.report({ texts, count: texts.length, extractedFilesCount: new Set(found.rows.map(row => row.file)).size,
+      diagnostics: { overrideFolder: { folder: "resources/" + override.folder, language: found.language || null, kept: found.kept } } });
+  }
+
+  /** Writes the translation into the loose folder the game reads first; app.asar stays as it is. */
+  applyOverride(gameDir, asarPath, texts, translations, options) {
+    const sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), "opent-asar-"));
+    try {
+      AsarUtil.extractTextFiles(asarPath, sourceDir, [".json", ".js", ".mjs", ".cjs"]);
+      const override = OverrideFolder.find(asarPath, sourceDir);
+      if (!override) return { success: false, count: 0, modifiedFiles: [], error: "The override folder read before is gone; no files were modified." };
+      const changes = [], failures = [];
+      for (const t of texts) {
+        const translated = translations.get ? translations.get(t.id) : translations[t.id];
+        if (!translated || translated === t.clean || !t.overrideRow) continue;
+        const restored = this.codeProtector.restore(translated, t.tokens || []);
+        if (restored.valid === false) { failures.push({ file: t.file, id: t.id, error: "TOKENS_MISSING" }); continue; }
+        changes.push({ row: t.overrideRow, text: (t.lead || "") + restored.restoredText + (t.trail || "") });
+      }
+      const plan = OverrideFolder.plan(override, sourceDir, changes);
+      failures.push(...plan.failures);
+      if (failures.length) return { success: false, count: 0, modifiedFiles: [], applyErrors: failures, error: "No files were modified: " + failures[0].file + ": " + failures[0].error };
+      const target = file => path.join(override.dir, file);
+      const backup = this.backupManager.createBackup(gameDir, plan.files.filter(f => f.exists).map(f => target(f.file)), { engine: "electron", sessionId: options.sessionId,
+        createdFiles: plan.files.filter(f => !f.exists).map(f => path.relative(gameDir, target(f.file)).replace(/\\/g, "/")) });
+      if (!backup?.success) return { success: false, count: 0, modifiedFiles: [], error: "Backup failed; no files were modified: " + (backup?.error || "unknown error") };
+      const modifiedFiles = [];
+      for (const { file, content } of plan.files) {
+        fs.mkdirSync(path.dirname(target(file)), { recursive: true });
+        fs.writeFileSync(target(file), content, "utf8");
+        modifiedFiles.push(target(file));
+      }
+      return { success: true, status: "COMPLETE", modifiedFiles, count: plan.count, skipped: plan.skipped };
+    } catch (error) {
+      return { success: false, count: 0, modifiedFiles: [], error: error.message };
+    } finally { fs.rmSync(sourceDir, { recursive: true, force: true }); }
   }
 
   listFilesUnder(dir) {
@@ -288,6 +347,8 @@ class ElectronAdapter extends BaseEngineAdapter {
     if (!asarPath && !unpackedDir) {
       return { success: false, error: "Nenhum arquivo app.asar ou diretório app encontrado.", modifiedFiles: [], count: 0 };
     }
+
+    if (asarPath && texts.some(t => t.overrideRow)) return this.applyOverride(gameDir, asarPath, texts, translations, options);
 
     // Caso 1: Aplicação direta em pasta unpacked
     if (unpackedDir && !asarPath) {
