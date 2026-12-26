@@ -10,6 +10,8 @@
  * OpenTranslator run translates it into opentranslator/runtime.json, which this
  * plugin shows in place of the original. The table is re-read while the game
  * runs. No game file is changed by this plugin.
+ * Text that is squeezed or cut on the screen is listed in
+ * opentranslator/screen.json, for the visual check of OpenTranslator.
  */
 (function () {
   'use strict';
@@ -99,7 +101,37 @@
     dirty = true;
   }
 
+  // What the visual check of OpenTranslator reads: how many texts were measured
+  // on the screen, and the ones that did not fit.
+  var screen = { checked: 0, issues: [] }, measured = {}, screenDirty = false;
+  function checked(text, kind, percent) {
+    if (!fs || screen.checked >= LIMIT) return;
+    if (!measured[text]) { measured[text] = 'ok'; screen.checked++; screenDirty = true; }
+    if (!kind || measured[text] !== 'ok') return;
+    measured[text] = kind;
+    screen.issues.push({ kind: kind, text: text, percent: percent });
+    screenDirty = true;
+  }
+  if (typeof window === 'object') window.OpenTranslatorScreen = { checked: checked };
+  function loadScreen() {
+    var data = readJson('screen.json');
+    if (!data || !Array.isArray(data.issues)) return;
+    screen = { checked: Number(data.checked) || 0, issues: data.issues };
+    data.issues.forEach(function (issue) { measured[issue.text] = issue.kind; });
+  }
+  function saveScreen() {
+    if (!fs || !screenDirty) return;
+    screenDirty = false;
+    try {
+      if (!fs.existsSync(base)) fs.mkdirSync(base);
+      fs.writeFileSync(path.join(base, 'screen.json'), JSON.stringify(screen), 'utf8');
+    } catch (e) { screenDirty = true; }
+  }
+  // Below this the letters are too narrow to read with comfort.
+  var NARROW = 0.7;
+
   function save() {
+    saveScreen();
     if (!fs || !dirty) return;
     dirty = false;
     try {
@@ -151,6 +183,7 @@
 
   loadTable();
   loadCaptured();
+  loadScreen();
   setInterval(function () { loadTable(); save(); }, 5000);
   if (typeof window === 'object') window.addEventListener('beforeunload', save);
 
@@ -164,7 +197,14 @@
   // characters come from the message window drawing letter by letter.
   var drawText = Bitmap.prototype.drawText;
   Bitmap.prototype.drawText = function (text, x, y, maxWidth, lineHeight, align) {
-    if (typeof text === 'string' && text.length > 1) text = translate(text);
+    if (typeof text === 'string' && text.length > 1) {
+      text = translate(text);
+      // The engine squeezes a text that is wider than its place.
+      if (fs && maxWidth > 0 && maxWidth < Infinity && LETTER.test(text) && !DIGIT.test(text) && !measured[text] && typeof this.measureTextWidth === 'function') {
+        var ratio = maxWidth / (this.measureTextWidth(text) || 1);
+        checked(text, ratio < NARROW ? 'squeezed' : null, Math.round(ratio * 100));
+      }
+    }
     return drawText.call(this, text, x, y, maxWidth, lineHeight, align);
   };
 })();

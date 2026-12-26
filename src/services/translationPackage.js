@@ -13,7 +13,7 @@ const { zipHeaders, zipEnd } = require('./translationSheet');
 const deflate = promisify(zlib.deflateRaw);
 const MAX_BYTES = 0xFFFFFFFF - 64 * 1024 * 1024, MAX_FILES = 65000; // the plain ZIP format ends at 4 GB
 const STORED_FROM = 64 * 1024 * 1024; // bigger files are copied without compression, a piece at a time
-const PRIVATE = /(^|\/)(saves?|captured\.json|\.opent_backup)(\/|$)/i; // progress and text recorded while playing
+const PRIVATE = /(^|\/)(saves?|(captured|screen)\.json|\.opent_backup)(\/|$)/i; // progress and text recorded while playing
 const slash = value => String(value).replace(/\\/g, '/');
 const refuse = (code, error, extra = {}) => ({ ok: false, code, error, ...extra });
 

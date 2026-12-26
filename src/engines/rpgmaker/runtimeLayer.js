@@ -58,6 +58,8 @@ function plan(game) {
 function install(game, prepared) {
   const update = prepared || plan(game);
   if (!update) return { installed: false, reason: 'No supported plugin index found' };
+  // What was measured on the screen belongs to the texts written before.
+  fs.rmSync(path.join(folder(game), 'screen.json'), { force: true });
   if (update.page) {
     fs.writeFileSync(update.file, fs.readFileSync(TEMPLATE, 'utf8'), 'utf8');
     const html = fs.readFileSync(update.page, 'utf8');
@@ -72,6 +74,12 @@ function install(game, prepared) {
   const start = current.indexOf('['), end = current.lastIndexOf(']');
   fs.writeFileSync(update.index, current.slice(0, start) + JSON.stringify(plugins, null, 2) + current.slice(end + 1), 'utf8');
   return { installed: true, files: [update.file, update.index] };
+}
+
+// What the game measured on its own screen, or null when nobody opened it yet.
+function screenReport(game) {
+  const report = readJson(path.join(folder(game), 'screen.json'), null);
+  return report && Array.isArray(report.issues) && report.checked > 0 ? report : null;
 }
 
 const idFor = text => 'rpgm-runtime:' + crypto.createHash('sha1').update(text).digest('hex').slice(0, 16);
@@ -157,4 +165,4 @@ function cleanup(game) {
   return true;
 }
 
-module.exports = { NAME, FOLDER, plan, install, texts, forgetOwnText, writeTable, cleanup, findRoot, webRoot, idFor };
+module.exports = { NAME, FOLDER, screenReport, plan, install, texts, forgetOwnText, writeTable, cleanup, findRoot, webRoot, idFor };
