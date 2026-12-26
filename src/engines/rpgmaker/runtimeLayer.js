@@ -105,15 +105,18 @@ function forgetOwnText(game, ownTexts, target = '') {
 // rows. `known` is every text extracted from the files (original or
 // translated), so text the files cover is not translated twice. With
 // `applied`, a row shows its translation, which the post-apply check reads.
-function texts(game, { known = new Set(), applied = false, target = '' } = {}) {
+// `candidates` are texts of plugin code, translated before they are first drawn.
+function texts(game, { known = new Set(), applied = false, target = '', candidates = [] } = {}) {
   const captured = readJson(path.join(folder(game), 'captured.json'), []);
   const table = readJson(path.join(folder(game), 'runtime.json'), {}) || {};
   const shown = new Set(Object.values(table));
-  const sources = new Set([...(Array.isArray(captured) ? captured : []), ...Object.keys(table)]);
+  const sources = new Set([...(Array.isArray(captured) ? captured : []), ...Object.keys(table), ...candidates]);
+  // Read back: one whose translation is the same text is not in the table, and still counts.
+  const always = new Set(applied ? candidates : []);
   const rows = [];
   for (const original of sources) {
     if (typeof original !== 'string' || !original.trim()) continue;
-    if (!Object.prototype.hasOwnProperty.call(table, original) && (known.has(original) || shown.has(original) || isTarget(original, target))) continue;
+    if (!always.has(original) && !Object.prototype.hasOwnProperty.call(table, original) && (known.has(original) || shown.has(original) || isTarget(original, target))) continue;
     const value = applied && typeof table[original] === 'string' && table[original] ? table[original] : original;
     rows.push({ id: idFor(original), file: FOLDER + '/captured.json', key: original, format: 'rpgm_runtime',
       nativeKind: 'runtime', original: value, clean: value, sourceText: original,

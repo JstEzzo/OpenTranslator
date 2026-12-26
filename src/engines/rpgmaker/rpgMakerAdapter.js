@@ -145,7 +145,10 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       // in its original form was not covered by the files, even when they hold it too.
       if (!language?.keepsData || verify) for (const t of rawTexts) for (const value of [t.clean, t.original, t.currentOriginal]) if (typeof value === 'string') known.add(value);
       if (language) for (const t of nativeData.texts) for (const value of [t.clean, t.original, ...(t.sourceLines || [])]) known.add(value);
-      rawTexts.push(...RuntimeLayer.texts(gameDir, { known, applied: options.verifyTargetLocale === true,
+      // In a game written in Latin letters the labels of its plugins are only known when drawn.
+      const { hasNonLatinScript } = require('../../core/quality/scriptDetector');
+      const latinGame = !language && nativeData.texts.filter(t => hasNonLatinScript(t.clean)).length * 2 < nativeData.texts.length;
+      rawTexts.push(...RuntimeLayer.texts(gameDir, { known, candidates: latinGame ? PluginScriptText.drawnCandidates(gameDir) : [], applied: options.verifyTargetLocale === true,
         target: options.verifyTargetLocale === true ? '' : options.tl })
         // Drawn while the game runs in the registry's language.
         .map(text => language?.keepsData ? { ...text, sourceLanguage: language.stringTables.chosen } : text));

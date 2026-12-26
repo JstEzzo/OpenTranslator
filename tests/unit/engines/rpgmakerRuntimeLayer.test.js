@@ -28,7 +28,7 @@ function game() {
   return root;
 }
 
-const fake = text => text.replace('Hello there', 'Olá').replace('Quest board', 'Quadro de missões');
+const fake = text => text.replace('Hello there', 'Olá').replace('Quest board', 'Quadro de missões').replace(/^Breed$/, 'Criar').replace('Choose a partner', 'Escolha um par');
 
 async function translateAll(adapter, root) {
   const extracted = await adapter.extract(root, {});
@@ -49,6 +49,28 @@ async function translateAll(adapter, root) {
       assert.strictEqual(list.at(-1).name, Runtime.NAME);
       assert.ok(list.some(p => p.name === 'Other'), 'the game plugins stay');
       assert.ok(fs.readFileSync(path.join(root, 'js', 'plugins', Runtime.NAME + '.js'), 'utf8').startsWith('/* OpenTranslator:'));
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  // Audit 2026-12-26: an English game keeps its own menus in plugin code, and
+  // they stayed in English until the player opened each screen once.
+  await check('labels in the code of an English game go to the table on the first run; the code stays', async () => {
+    const root = game();
+    try {
+      const file = path.join(root, 'js', 'plugins', 'Other.js');
+      const code = "const w={Mode:1};if(kind==='Night Shift')go();warn('Bad save file');this.addCommand('Breed','breed');"
+        + "this.drawText('Choose a partner',0,0);this.drawText('Vita Nova',0,0);ImageManager.loadPicture('Big House');ctx.font='bold 12px sans';this.drawText(`Day ${n} of the week`,0,0);";
+      fs.writeFileSync(file, code.replace("warn(", "console.warn("));
+      const before = fs.readFileSync(file, 'utf8');
+      const adapter = new Adapter(), { extracted } = await translateAll(adapter, root);
+      assert.deepStrictEqual(extracted.texts.filter(t => t.nativeKind === 'runtime').map(t => t.clean), ['Breed', 'Choose a partner', 'Vita Nova']);
+      const table = JSON.parse(fs.readFileSync(path.join(root, 'opentranslator', 'runtime.json'), 'utf8'));
+      assert.ok(table.Breed === 'Criar' && table['Choose a partner'] === 'Escolha um par');
+      assert.strictEqual(fs.readFileSync(file, 'utf8'), before, 'plugin code untouched');
+      const read = (await adapter.extract(root, { verifyTargetLocale: true })).texts.filter(t => t.nativeKind === 'runtime').map(t => t.key);
+      assert.ok(['Breed', 'Choose a partner', 'Vita Nova'].every(text => read.includes(text)), 'the check after writing finds them, also one that kept its words');
+      assert.strictEqual((await adapter.rollback(root, {})).success, true);
+      assert.ok(!fs.existsSync(path.join(root, 'opentranslator')));
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 
