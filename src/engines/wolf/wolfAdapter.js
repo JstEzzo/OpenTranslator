@@ -182,6 +182,8 @@ class WolfAdapter extends BaseEngineAdapter {
         success: true,
         modifiedFiles: res.modifiedFiles || filesToBackup,
         count: res.count,
+        // Texts the file could not hold as sent (Shift-JIS has no accents); the check compares with these.
+        writtenTranslations: new Map(Object.entries(res.written || {})),
         message: `Tradução Wolf RPG aplicada com sucesso (${res.count || itemsToInject.length} textos em ${(res.modifiedFiles || filesToBackup).length} arquivos).`
       };
     } catch (err) {

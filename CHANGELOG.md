@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Godot: a loose `.po` file keeps every entry, comment and plural; only the translated lines change. A failed undo no longer erases the copies.
+- Wolf RPG: loose text files keep their encoding, so Japanese lines are no longer lost. A text that changed since it was read is not overwritten. In Shift-JIS files, which have no accented letters, Portuguese loses its accents. Loose `.csv` and `.json` files, which could never be written, are no longer offered.
+- Ren'Py: undoing an old translation removes only our files from `game/tl/pt_BR`, and opening the packages never replaces a file the game already had.
+- Old-style backups: a copy that was cut short is not used, and the restore button checks the copy before touching the game.
+
 ## 1.0.0 Preview 3 — December 2026
 
 - Adobe Flash games written in ActionScript 3 are read and written, as a `.swf` or inside their player. Accented letters missing from an embedded font are added.

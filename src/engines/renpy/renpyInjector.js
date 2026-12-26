@@ -10,7 +10,7 @@
  * Regra Absoluta:
  * NUNCA editar arquivos originais (script.rpy, screens.rpy, options.rpy, gui.rpy).
  * Somente arquivos novos são criados.
- * Rollback remove 100% dos arquivos injetados garantindo BEFORE == RESTORED.
+ * Rollback remove só os arquivos injetados garantindo BEFORE == RESTORED.
  */
 
 const fs = require('fs');
@@ -61,10 +61,14 @@ class RenpyInjector {
     }
   }
 
+  isOurs(file) {
+    return fs.existsSync(file) && fs.readFileSync(file, 'utf8').startsWith('# OpenTranslator — ');
+  }
+
   /** Removes scripts that carry our header, with their compiled copy. */
   removeOwnScripts(gameDir) {
     for (const file of this.layerFiles(gameDir).filter(name => name.endsWith('.rpy'))) {
-      if (!fs.existsSync(file) || !fs.readFileSync(file, 'utf8').startsWith('# OpenTranslator — ')) continue;
+      if (!this.isOurs(file)) continue;
       fs.rmSync(file);
       fs.rmSync(file + 'c', { force: true });
     }
@@ -303,7 +307,8 @@ class RenpyInjector {
   }
 
   /**
-   * Executa rollback atômico removendo 100% dos arquivos injetados em tl/pt_BR/
+   * Undo of a translation without a session: removes only the files we wrote. A game may
+   * bring its own tl/pt_BR, so a file without our header stays.
    */
   async rollback(gameDir) {
     const gameSubDir = this.resolveGameSubDir(gameDir);
@@ -313,22 +318,17 @@ class RenpyInjector {
     const accApply = new PartialReport();
 
     let removedCount = 0;
-    if (fs.existsSync(tlDir)) {
-      const items = fs.readdirSync(tlDir);
-      for (const item of items) {
-        const full = path.join(tlDir, item);
-        try {
-          fs.unlinkSync(full);
-          removedCount++;
-        } catch (e) {
-          // FASE 9 / PASSO 59 — a falha deixou de ser silenciosa.
-          accApply.fail(full, e);
-        }
+    for (const file of this.layerFiles(gameDir).filter(name => name.endsWith('.rpy'))) {
+      const named = path.basename(file).startsWith('000_opentranslator');
+      if (!named && !this.isOurs(file)) continue;
+      // The .rpyc goes first: if it cannot be removed, the .rpy still shows that it is ours.
+      for (const full of [file + 'c', file]) {
+        if (!fs.existsSync(full)) continue;
+        try { fs.unlinkSync(full); removedCount++; }
+        catch (e) { accApply.fail(full, e); break; }
       }
-      try {
-        fs.rmdirSync(tlDir);
-      } catch (e) {}
     }
+    this.removeEmptyLayer(gameDir);
 
     // Limpa eventuais controladores ou .rpyc de teste temporários na raiz de game/
     const tempFiles = [

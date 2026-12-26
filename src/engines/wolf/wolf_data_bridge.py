@@ -3,6 +3,7 @@ import sys
 import json
 import argparse
 import io
+import unicodedata
 
 # Force UTF-8 on Windows stdout/stderr
 if sys.platform == "win32":
@@ -78,6 +79,37 @@ def extract_strings_from_dat(file_path, rel_file):
 
     return texts
 
+def read_lines(file_path):
+    """(encoding, lines as bytes) of a loose text file, or (None, []) when its encoding is unknown.
+
+    Only whole-file, strict decoding counts: guessing or skipping bytes would lose Japanese text."""
+    with open(file_path, "rb") as fp:
+        raw = fp.read()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return None, []
+    for encoding in ("utf-8", "cp932"):
+        try:
+            raw.decode(encoding)
+            return encoding, raw.split(b"\n")
+        except UnicodeDecodeError:
+            continue
+    return None, []
+
+PLAIN = {"\u2014": "-", "\u2013": "-", "\u00ab": '"', "\u00bb": '"', "\u00a1": "", "\u00bf": ""}
+
+def fit(text, encoding):
+    """The text as the file can hold it: Shift-JIS has no accented letters, so they lose the accent."""
+    out = []
+    for char in text:
+        try:
+            char.encode(encoding)
+        except UnicodeEncodeError:
+            char = PLAIN[char] if char in PLAIN else "".join(
+                c for c in unicodedata.normalize("NFKD", char) if not unicodedata.combining(c))
+            char.encode(encoding)  # still impossible: the caller leaves this line alone
+        out.append(char)
+    return "".join(out)
+
 def extract_from_game(game_dir):
     all_texts = []
     visited_ids = set()
@@ -112,14 +144,14 @@ def extract_from_game(game_dir):
         if ".opent" in root_p or "Save" in root_p:
             continue
         for f in files:
-            if f.lower().endswith((".txt", ".csv", ".json")) and not f.startswith("."):
+            # Only what inject_into_game can write back; .csv and .json need a writer that knows their structure.
+            if f.lower().endswith(".txt") and not f.startswith("."):
                 full_p = os.path.join(root_p, f)
                 rel_p = os.path.relpath(full_p, game_dir).replace("\\", "/")
                 try:
-                    with open(full_p, "r", encoding="utf-8", errors="ignore") as fp:
-                        lines = fp.readlines()
+                    encoding, lines = read_lines(full_p)
                     for l_idx, line in enumerate(lines):
-                        l_strip = line.strip()
+                        l_strip = line.decode(encoding).strip().lstrip("\ufeff")
                         if is_translatable_text(l_strip):
                             entry_id = f"wolf_txt_{os.path.basename(rel_p)}_{l_idx+1}"
                             if entry_id not in visited_ids:
@@ -157,6 +189,7 @@ def inject_into_game(game_dir, payload_file):
 
     modified_files = set()
     injected_count = 0
+    written = {}
 
     for rel_file, file_items in items_by_file.items():
         full_path = os.path.join(game_dir, rel_file)
@@ -184,12 +217,20 @@ def inject_into_game(game_dir, payload_file):
                         continue
 
                     # Verify offset still matches in buffer
-                    if offset + 4 + orig_len <= len(buf):
+                    chunk = bytes(buf[offset+4:offset+4+orig_len])
+                    if chunk.endswith(b"\x00"):
+                        chunk = chunk[:-1]
+                    if (int.from_bytes(buf[offset:offset+4], "little") == orig_len
+                            and offset + 4 + orig_len <= len(buf)
+                            and chunk.decode(enc, errors="replace") == it.get("original")):
                         # Encode translation
                         try:
-                            encoded_trans = trans.encode("cp932")
-                        except Exception:
-                            encoded_trans = trans.encode("utf-8")
+                            value = fit(trans, enc)
+                        except UnicodeEncodeError:
+                            continue
+                        encoded_trans = value.encode(enc)
+                        if value != trans:
+                            written[it["id"]] = value
 
                         if has_null:
                             encoded_trans += b"\x00"
@@ -212,32 +253,40 @@ def inject_into_game(game_dir, payload_file):
             except Exception:
                 pass
 
-        elif rel_file.endswith(".txt"):
+        elif rel_file.lower().endswith(".txt"):
             try:
-                with open(full_path, "r", encoding="utf-8", errors="ignore") as fp:
-                    lines = fp.readlines()
-                file_modified = False
+                encoding, lines = read_lines(full_path)
+                changed = 0
                 for it in file_items:
                     l_idx = it.get("line")
                     orig = it.get("original")
                     trans = it.get("translation")
-                    if l_idx and trans and 1 <= l_idx <= len(lines):
-                        if orig and orig in lines[l_idx-1]:
-                            lines[l_idx-1] = lines[l_idx-1].replace(orig, trans)
-                        else:
-                            lines[l_idx-1] = trans + "\n"
-                        file_modified = True
-                        injected_count += 1
-                if file_modified:
-                    with open(full_path, "w", encoding="utf-8") as out_fp:
-                        out_fp.writelines(lines)
+                    if not (encoding and orig and trans and l_idx and 1 <= l_idx <= len(lines)):
+                        continue
+                    line = lines[l_idx-1].decode(encoding)
+                    # The line must still be the one that was read.
+                    if line.strip().lstrip("\ufeff") != orig:
+                        continue
+                    try:
+                        value = fit(trans, encoding)
+                    except UnicodeEncodeError:
+                        continue
+                    lines[l_idx-1] = line.replace(orig, value, 1).encode(encoding)
+                    if value != trans:
+                        written[it["id"]] = value
+                    changed += 1
+                if changed:
+                    with open(full_path, "wb") as out_fp:
+                        out_fp.write(b"\n".join(lines))
                     modified_files.add(full_path)
+                    injected_count += changed
             except Exception:
                 pass
 
     return {
         "success": True,
         "count": injected_count,
+        "written": written,
         "modifiedFiles": list(modified_files)
     }
 

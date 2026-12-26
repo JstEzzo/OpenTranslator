@@ -91,6 +91,18 @@ async function run() {
     }
     console.log('  ✔ Rollback atômico aprovado com paridade SHA-256 BEFORE == RESTORED');
 
+    // Test 5: a pt_BR translation that came with the game is not ours to delete
+    await injector.inject(tempDir, sampleTranslations, { includeCommonStrings: false });
+    const theirs = { 'chapter1.rpy': '# by the author', 'chapter1.rpyc': 'compiled', 'fonts/a.ttf': 'font' };
+    fs.mkdirSync(path.join(tlDir, 'fonts'));
+    for (const [name, text] of Object.entries(theirs)) fs.writeFileSync(path.join(tlDir, name), text);
+    fs.writeFileSync(path.join(tlDir, 'strings.rpyc'), 'compiled from ours');
+    const kept = await injector.rollback(tempDir);
+    assert.strictEqual(kept.success, true);
+    assert.deepStrictEqual(fs.readdirSync(tlDir).sort(), ['chapter1.rpy', 'chapter1.rpyc', 'fonts']);
+    for (const [name, text] of Object.entries(theirs)) assert.strictEqual(fs.readFileSync(path.join(tlDir, name), 'utf8'), text);
+    console.log('  ✔ A tradução pt_BR do próprio jogo fica');
+
   } finally {
     // Cleanup final
     try {

@@ -1039,116 +1039,19 @@ const handlers = {
       backups.sort((a, b) => a.timestamp - b.timestamp);
       const oldestBak = backups[0].path;
 
-      // FASE 9 / PASSO 41 — RESTAURAÇÃO PARCIAL NÃO É RESTAURAÇÃO
-      //
-      // O original fazia o restore dos plugins dentro de `try { ... } catch (e) {}`
-      // — engolindo falha por arquivo — e logo depois APAGAVA TODOS OS BACKUPS
-      // e devolvia `{ ok: true }` com o log "Restaurado dados originais com
-      // sucesso".
-      //
-      // A consequência era a pior possível: se a cópia de um plugin falhasse
-      // (arquivo aberto, sem permissão, disco cheio), o jogo ficava num estado
-      // híbrido — `data/` restaurado, `plugins/` não —, os backups eram
-      // destruídos, e o usuário recebia confirmação de sucesso. Não havia
-      // caminho de volta: o original estava no backup, e o backup estava no
-      // lixo.
-      //
-      // Agora as falhas são coletadas, a restauração é conferida, e os backups
-      // só são removidos quando não há nada a recuperar.
-      const falhas = [];
-      const restaurados = [];
-
-      if (fs.existsSync(dataDir)) {
-        fs.rmSync(dataDir, { recursive: true, force: true });
+      // Copied beside the game, checked, and only then put in place of the current data.
+      const res = require('../core/backup/legacyGameRestore').restoreGameData(oldestBak);
+      if (!res.ok) {
+        global.log('error', `Restauração não concluída: ${res.error}. Cópia preservada em ${oldestBak}`);
+        return { ...res, error: 'A restauração não foi concluída e as cópias foram preservadas. Motivo: ' + res.error };
       }
-      fs.cpSync(oldestBak, dataDir, { recursive: true, force: true });
-      restaurados.push('data/');
-
-      const wwwDir = path.dirname(dataDir);
-      const bakPlugins = path.join(oldestBak, "plugins.js_bak");
-      const pluginsJsPath = path.join(wwwDir, "js", "plugins.js");
-      if (fs.existsSync(bakPlugins)) {
-        try {
-          if (fs.existsSync(pluginsJsPath)) fs.unlinkSync(pluginsJsPath);
-          fs.copyFileSync(bakPlugins, pluginsJsPath);
-          restaurados.push('js/plugins.js');
-        } catch (e) {
-          falhas.push(`js/plugins.js: ${e.message}`);
-        }
+      // The game is original again. The newer copies hold translated data: they are kept,
+      // under the name that the next restore does not look for.
+      for (const { path: copy } of backups.slice(1)) {
+        try { fs.renameSync(copy, copy + '.restored'); } catch (e) { global.log('warn', 'Cópia antiga não renomeada: ' + e.message); }
       }
-
-      const bakPluginsDir = path.join(oldestBak, "js_plugins_bak");
-      const pluginsDir = path.join(wwwDir, "js", "plugins");
-      if (fs.existsSync(bakPluginsDir) && fs.existsSync(pluginsDir)) {
-        // FASE 9: falha por arquivo é registrada e CONTINUA — o resto ainda
-        // deve ser restaurado. O que não pode é ser silenciosa.
-        let pluginsOk = 0;
-        let pluginsFalha = 0;
-        let arquivos = [];
-        try {
-          arquivos = fs.readdirSync(bakPluginsDir);
-        } catch (e) {
-          falhas.push(`leitura de js_plugins_bak: ${e.message}`);
-        }
-        for (const f of arquivos) {
-          try {
-            fs.copyFileSync(path.join(bakPluginsDir, f), path.join(pluginsDir, f));
-            pluginsOk++;
-          } catch (e) {
-            pluginsFalha++;
-            falhas.push(`js/plugins/${f}: ${e.message}`);
-          }
-        }
-        if (pluginsOk) restaurados.push(`js/plugins/ (${pluginsOk} arquivo(s))`);
-        if (pluginsFalha) {
-          falhas.push(`js/plugins: ${pluginsFalha} de ${arquivos.length} arquivo(s) não restaurado(s)`);
-        }
-      }
-
-      // ---- VERIFICAÇÃO: o que dissemos ter restaurado está no disco? ----
-      if (!fs.existsSync(dataDir)) {
-        falhas.push(`data/ não existe após a restauração (esperado: ${dataDir})`);
-      }
-      if (fs.existsSync(bakPlugins) && !fs.existsSync(pluginsJsPath)) {
-        falhas.push('js/plugins.js não existe após a restauração');
-      }
-
-      if (falhas.length) {
-        // FASE 9: com restauração parcial, os backups SÃO PRESERVADOS. São a
-        // única cópia do original que ainda existe.
-        global.log('error',
-          `Restauração INCOMPLETA (${falhas.length} falha(s)). Backups PRESERVADOS `
-          + `em ${oldestBak}. Falhas: ${falhas.join('; ')}`);
-        return {
-          ok: false,
-          status: 'PARTIALLY_RESTORED',
-          error: 'A restauração não foi completa. Os backups foram PRESERVADOS '
-            + 'porque contêm o único restante dos arquivos originais.',
-          restaurados,
-          falhas,
-          backupPreservedAt: oldestBak,
-          warning: 'O jogo está em estado parcial: data/ restaurado, mas '
-            + 'alguns plugins não voltaram. NÃO reaplique tradução agora — isso '
-            + 'sobrescreveria o que ainda está original.',
-        };
-      }
-
-      // Só agora, com a restauração conferida, os backups podem ir embora.
-      for (const bak of backups) {
-        if (fs.existsSync(bak.path)) {
-          fs.rmSync(bak.path, { recursive: true, force: true });
-        }
-      }
-
       global.log("success", "Restaurado dados originais com sucesso.");
-      return {
-        ok: true,
-        status: 'RESTORED',
-        source: 'legacy',
-        restaurados,
-        verified: true,
-        backupsRemoved: backups.length,
-      };
+      return { ...res, source: 'legacy' };
     } catch (e) {
       global.log("error", "Falha ao restaurar dados originais: " + e.message);
       return { ok: false, error: e.message };
