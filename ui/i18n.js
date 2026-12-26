@@ -770,6 +770,8 @@
     "cut": "cortado",
     "squeezed to": "espremido a",
     "Pictures, crashes and screens you did not open are not part of this check.": "Imagens, travamentos e telas que você não abriu não entram nesta checagem.",
+    "not checked: in this kind of game only Asian letters are found": "não conferido: neste tipo de jogo só dá para achar letras asiáticas",
+    "Part of the translation of this Godot game only works in this folder, so a package would be incomplete.": "Parte da tradução deste jogo de Godot só funciona nesta pasta, então o pacote ficaria incompleto.",
     "Undo my change": "Desfazer minha mudança",
     "Back to the original": "Voltar ao original",
     "Change undone. Apply it to write it to the game.": "Mudança desfeita. Aplique para gravar no jogo.",

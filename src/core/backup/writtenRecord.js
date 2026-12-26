@@ -12,7 +12,7 @@ const slash = value => String(value).replace(/\\/g, '/');
 const identity = value => process.platform === 'win32' ? slash(value).toLowerCase() : slash(value);
 // Plugins of ours are installed and updated outside a translation too.
 const isOurs = rel => /(^|\/)opentranslator[^/]*(\/|\.js$)/i.test(slash(rel));
-const listsPlugins = rel => /(^|\/)(plugins\.js|index\.html)$/i.test(slash(rel));
+const listsPlugins = rel => /(^|\/)(plugins\.js|index\.html|override\.cfg)$/i.test(slash(rel));
 
 function hash(file) {
   const digest = crypto.createHash('sha256'), buffer = Buffer.allocUnsafe(1024 * 1024), handle = fs.openSync(file, 'r');
@@ -22,6 +22,7 @@ function hash(file) {
   return digest.digest('hex');
 }
 // The lists of plugins are compared without the entries of our own plugins.
+// In Godot the list is override.cfg.
 function fingerprint(file, rel) {
   if (!listsPlugins(rel)) return hash(file);
   let text = fs.readFileSync(file, 'utf8');
@@ -30,6 +31,8 @@ function fingerprint(file, rel) {
       text = JSON.stringify(JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1))
         .filter(item => !/^OpenTranslator/.test(item?.name || '')));
     } catch { /* not a list we know: compared as it is */ }
+  } else if (/\.cfg$/i.test(rel)) {
+    text = text.split(/\r?\n/).filter(line => line.trim() && line.trim() !== '[autoload]' && !/^OpenTranslator\w*=/.test(line)).join('\n');
   } else text = text.replace(/<script\b[^>]*OpenTranslator[^>]*><\/script>\s*/gi, '');
   return crypto.createHash('sha256').update(text).digest('hex');
 }
@@ -79,7 +82,7 @@ function changedSince(gameDir, managers) {
       const expected = written?.[slash(rel)], file = path.join(gameDir, rel);
       if (!expected || isOurs(rel) || !fs.existsSync(file)) continue;
       const now = fingerprint(file, rel);
-      if (now === expected) continue;
+      if (now === expected || require('../../engines/unity/installSpeed').explains(file, expected)) continue;
       const original = path.join(dir, 'original', rel);
       if (!created.has(rel) && fs.existsSync(original) && now === fingerprint(original, rel)) continue;
       changed.push(slash(rel));

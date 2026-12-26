@@ -261,6 +261,12 @@ const SUITES = [
   },
   {
     group: 'unit',
+    name: 'ownToolsAndPackage',
+    file: 'tests/unit/backup/ownToolsAndPackage.test.js',
+    desc: 'Our own tools are not taken for a new version of the game, and a package works on another computer'
+  },
+  {
+    group: 'unit',
     name: 'translationPackage',
     file: 'tests/unit/backup/translationPackage.test.js',
     desc: 'The ZIP holds only the files the translation changed, opens in another program and gives the translated game'

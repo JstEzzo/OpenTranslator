@@ -7,6 +7,8 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { promisify } = require('util');
+const GodotLayer = require('../engines/godot/godotRuntimeLayer');
+const Speed = require('../engines/unity/installSpeed');
 const Written = require('../core/backup/writtenRecord');
 const { zipHeaders, zipEnd } = require('./translationSheet');
 
@@ -16,6 +18,10 @@ const STORED_FROM = 64 * 1024 * 1024; // bigger files are copied without compres
 const PRIVATE = /(^|\/)(saves?|(captured|screen)\.json|\.opent_backup)(\/|$)/i; // progress and text recorded while playing
 const slash = value => String(value).replace(/\\/g, '/');
 const refuse = (code, error, extra = {}) => ({ ok: false, code, error, ...extra });
+
+// The Godot layer is loaded by its full path in this computer: it would not
+// work in another one, and the path tells the name of the user.
+const LOCAL_ONLY = /^(override\.cfg|opentranslator_cheats\/.*|opentranslator\/(ot_runtime\.gd|translations\.json|installed-with-translation|override\.cfg\.original))$/i;
 
 // Files that differ from the original game: against the oldest backup of each.
 function changedFiles(gameDir, managers, pictures) {
@@ -38,7 +44,10 @@ function changedFiles(gameDir, managers, pictures) {
       files.add(path.posix.join(path.posix.dirname(rel), 'plugins', name + '.js'));
     }
   }
-  return [...files].filter(rel => !PRIVATE.test(rel) && fs.existsSync(path.join(gameDir, rel)) && fs.lstatSync(path.join(gameDir, rel)).isFile()).sort();
+  // The code of the game with the walking speed in it does not start without its library.
+  const assembly = Speed.status(gameDir).installed && slash(path.relative(gameDir, Speed.assemblyOf(gameDir)));
+  if (assembly && files.has(assembly)) for (const end of ['.dll', '.txt']) files.add(path.posix.join(path.posix.dirname(assembly), Speed.NAME + end));
+  return [...files].filter(rel => !PRIVATE.test(rel) && !LOCAL_ONLY.test(rel) && fs.existsSync(path.join(gameDir, rel)) && fs.lstatSync(path.join(gameDir, rel)).isFile()).sort();
 }
 
 const README = `TRADUÇÃO DO JOGO / GAME TRANSLATION
@@ -93,6 +102,10 @@ async function create({ gameDir, managers, pictures = [], folder, title }) {
   const changed = Written.changedSince(gameDir, managers);
   if (changed.length) {
     return refuse('GAME_FILES_CHANGED', 'The game files changed after the last translation. Translate the game again before making the package.', { changedCount: changed.length });
+  }
+  const layer = GodotLayer.status(gameDir);
+  if (layer.installed && layer.translations) {
+    return refuse('NEEDS_THIS_FOLDER', 'Part of the translation of this Godot game only works in this folder, so a package would be incomplete.');
   }
   const files = changedFiles(gameDir, managers, pictures);
   if (!files.length) return refuse('NOTHING_TRANSLATED', 'No translation with a backup was found in this game, so the changed files are not known. Translate the game first.');

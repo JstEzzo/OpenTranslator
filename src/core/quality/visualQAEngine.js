@@ -6,7 +6,7 @@
  * looked at is NOT_CHECKED now, and then the whole is never PASS.
  */
 const EXAMPLES = 20;
-const CJK_TARGET = /^(ja|zh|ko)\b/i;
+const CJK = /^(ja|zh|ko)\b/i;
 const verdict = count => (count ? 'ATTENTION' : 'PASS');
 
 async function check(gameDir, { changed = [], translated = false, review = null, leftovers = null, screen = null } = {}) {
@@ -15,10 +15,13 @@ async function check(gameDir, { changed = [], translated = false, review = null,
   checks.pending = review?.available ? { status: verdict(review.pending), count: review.pending } : { status: 'NOT_CHECKED', reason: 'NO_LINE_LIST' };
   // The search for leftovers looks for Asian letters: no use when they are the target.
   if (!review?.available || !leftovers) checks.leftovers = { status: 'NOT_CHECKED', reason: 'NOT_TRANSLATED' };
-  else if (CJK_TARGET.test(review.tl || '')) checks.leftovers = { status: 'NOT_CHECKED', reason: 'SAME_LETTERS' };
+  else if (CJK.test(review.tl || '')) checks.leftovers = { status: 'NOT_CHECKED', reason: 'SAME_LETTERS' };
   else {
     const found = await leftovers(gameDir);
-    checks.leftovers = found?.ok ? { status: verdict(found.total), count: found.total } : { status: 'NOT_CHECKED', reason: 'NOT_READ' };
+    // Most engines are searched for Asian letters only: finding none says
+    // nothing about a game written in English, or in a language not known.
+    const blind = found?.check === 'extracted' && !found.total && !CJK.test(review.sl || '');
+    checks.leftovers = blind ? { status: 'NOT_CHECKED', reason: 'ONLY_ASIAN_LETTERS' } : found?.ok ? { status: verdict(found.total), count: found.total } : { status: 'NOT_CHECKED', reason: 'NOT_READ' };
   }
   if (screen === null) checks.fit = { status: 'NOT_CHECKED', reason: 'ENGINE_NOT_MEASURED' };
   else if (!screen) checks.fit = { status: 'NOT_CHECKED', reason: 'OPEN_THE_GAME' };

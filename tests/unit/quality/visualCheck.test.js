@@ -21,6 +21,9 @@ const good = { translated: true, review: { available: true, pending: 0, tl: 'pt-
     assert.ok(Object.values(report.checks).every(item => item.status === 'NOT_CHECKED' && item.reason));
   });
   await it('one part that was not checked is enough to withhold the approval', async () => {
+    const english = { ...good.review, sl: 'en' }, letters = async () => ({ ok: true, total: 0, check: 'extracted' });
+    for (const sl of ['en', 'auto', undefined]) assert.equal((await check('x', { ...good, review: { ...english, sl }, leftovers: letters })).checks.leftovers.reason, 'ONLY_ASIAN_LETTERS');
+    assert.equal((await check('x', { ...good, review: { ...english, sl: 'ja' }, leftovers: letters })).status, 'PASS');
     assert.equal((await check('x', good)).status, 'PASS');
     assert.equal((await check('x', { ...good, screen: false })).checks.fit.reason, 'OPEN_THE_GAME');
     for (const missing of [{ screen: false }, { screen: null }, { review: null }, { translated: false }, { leftovers: async () => ({ ok: false }) },

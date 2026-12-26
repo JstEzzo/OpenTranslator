@@ -158,7 +158,7 @@ export function openEdit(key, translationFirst = false) {
     const { files, pending, leftovers, fit } = checks;
     const NOT_CHECKED = {
       NOT_TRANSLATED: "not checked: no translation was found", NO_LINE_LIST: "not checked: translate the game once with this version",
-      SAME_LETTERS: "not checked: the target language uses the same letters", NOT_READ: "not checked: the files of this game could not be searched",
+      SAME_LETTERS: "not checked: the target language uses the same letters", ONLY_ASIAN_LETTERS: "not checked: in this kind of game only Asian letters are found", NOT_READ: "not checked: the files of this game could not be searched",
       ENGINE_NOT_MEASURED: "not checked: only RPG Maker MV and MZ games are measured", OPEN_THE_GAME: "not checked yet: open the game, visit the screens and check again" };
     const row = (label, item, wrong) => `• ${tr(label)}: ` + (item.status === "NOT_CHECKED" ? tr(NOT_CHECKED[item.reason]) : item.count ? `${item.count} ${tr(wrong)}` : tr("nothing wrong"));
     const lines = [tr(VISUAL_STATUS[status]) + ".", "",
