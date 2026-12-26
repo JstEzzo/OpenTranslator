@@ -503,6 +503,15 @@ function apply(id, restore, approvedHash, locked = false) {
 
 // Puts back the original of every translated picture of this game.
 // The caller holds the game's lock.
+// Pictures of this game that hold a translation now.
+function appliedFiles(gameDir) {
+  if (!fs.existsSync(cacheDir())) return [];
+  return records().all().filter(row => {
+    const inside = row.file && path.relative(gameDir, row.file);
+    return row.state === 'APPLIED' && inside && !path.isAbsolute(inside) && inside.split(path.sep)[0] !== '..';
+  }).map(row => row.file);
+}
+
 function restoreApplied(gameDir) {
   const out = { restored: 0, failed: [] };
   if (!fs.existsSync(cacheDir())) return out;
@@ -639,7 +648,7 @@ async function recognizeScreenshot(file, language) {
   return JSON.parse((await python('visual_ocr.py', args)).stdout);
 }
 
-module.exports = { tidyFiles, pythonBinary, modelDirectory, gameCandidates, restoreApplied, list, analyze, preview, image, diagnostic, apply, runQueue, importTrace, recognizeScreenshot,
+module.exports = { appliedFiles, tidyFiles, pythonBinary, modelDirectory, gameCandidates, restoreApplied, list, analyze, preview, image, diagnostic, apply, runQueue, importTrace, recognizeScreenshot,
   previousImage, importPrevious,
   // {phase, found, counts}: runQueue answers with the counts only.
   runGame: async (game, options) => { await runQueue(game, true, options); return queueStatus(game); }, queueStatus, cancelQueue };

@@ -88,4 +88,4 @@ function changedSince(gameDir, managers) {
   return changed;
 }
 
-module.exports = { record, changedSince, sessions, fingerprint, identity, isOurs };
+module.exports = { record, changedSince, sessions, hash, fingerprint, identity, isOurs };

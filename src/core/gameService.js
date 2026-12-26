@@ -393,6 +393,28 @@ class GameService {
     }
   }
 
+  // A ZIP with the files of this game that the translation changed.
+  async exportPackage(gamePath, { folder, title } = {}) {
+    if (!gamePath || !fs.existsSync(gamePath)) return { ok: false, error: 'Game directory is unavailable.' };
+    const target = fs.realpathSync(gamePath);
+    if (this.activeTranslationJobs.has(target) || this.restoringGames.has(target)) {
+      return { ok: false, status: 'GAME_BUSY', error: 'Wait for the active game operation to finish.' };
+    }
+    this.restoringGames.add(target);
+    let release;
+    try {
+      const detection = await EngineDetector.detect(target);
+      const gameDir = await this.gameFolder(target, detection);
+      release = mutationLock.acquire(gameDir);
+      return await require('../services/translationPackage').create({ gameDir, folder, title,
+        managers: this.getBackupStores(defaultRegistry.resolveAdapter(detection)).values(),
+        pictures: require('./images/imageTranslationService').appliedFiles(gameDir) });
+    } finally {
+      this.restoringGames.delete(target);
+      if (release) release();
+    }
+  }
+
   async restoreGame(gamePath, options) {
     const detection = await EngineDetector.detect(gamePath);
     const targetDir = detection.detectedSubdir

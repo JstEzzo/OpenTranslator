@@ -22,6 +22,7 @@ Operations exported by `src/services/rpcHandlers.js`. Signatures describe source
 | `exportDiagnosticBundle` | ` ` | no |
 | `exportExcel` | `{ gameKey }` | yes |
 | `exportGameTexts` | `{ gameKey }` | no |
+| `exportTranslationPackage` | `{ gameKey }` | yes |
 | `extractAudio` | `params` | yes |
 | `extractImages` | `params` | yes |
 | `extractRpa` | `{ rpaPath, outputDir }` | yes |

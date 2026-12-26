@@ -261,6 +261,12 @@ const SUITES = [
   },
   {
     group: 'unit',
+    name: 'translationPackage',
+    file: 'tests/unit/backup/translationPackage.test.js',
+    desc: 'The ZIP holds only the files the translation changed, opens in another program and gives the translated game'
+  },
+  {
+    group: 'unit',
     name: 'gameUpdatedOverTranslation',
     file: 'tests/unit/backup/gameUpdatedOverTranslation.test.js',
     desc: 'A new version of a game is never overwritten by the old files, and takes the lines of the old one'

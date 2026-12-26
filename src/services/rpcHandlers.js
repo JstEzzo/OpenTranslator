@@ -1057,6 +1057,14 @@ const handlers = {
       return { ok: false, error: e.message };
     }
   },
+  async exportTranslationPackage({ gameKey }) {
+    const game = handlers.loadGames().games[gameKey];
+    if (!game) return { ok: false, error: "Game not found" };
+    const result = await gameService.exportPackage(resolveGameDir({ gameKey }), {
+      folder: path.join(require("os").homedir(), "Desktop"), title: game.libConf?.title });
+    if (result.ok) spawn("explorer.exe", ["/select,", result.path], { detached: true, stdio: "ignore", shell: false });
+    return result;
+  },
   exportGameTexts({ gameKey }) {
     const games = handlers.loadGames().games;
     const g = games[gameKey];

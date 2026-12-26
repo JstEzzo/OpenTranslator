@@ -109,6 +109,7 @@ export function openEdit(key, translationFirst = false) {
       <button id="mDiagGame" class="btn sm" title="Engine, confidence, and capability diagnostics">Diagnostics</button>
       <button id="mLegacyRollback" class="btn sm">Legacy recovery</button>
       <button id="mLineReview" class="btn sm" title="Read the original and the translation of each line, see why a line stayed pending, and correct it">Review and correct lines</button>
+      <button id="mPackage" class="btn sm" title="Make a ZIP with only the files that the translation changed">Translation package (ZIP)</button>
       <button id="mUntranslatedGame" class="btn sm" title="Find untranslated texts and pending work by script/language">Untranslated texts</button>
       <button id="mVisualQAGame" class="btn sm" title="Run the available automated visual QA checks">Visual QA</button>
       <button id="mRuntimeTextsGame" class="btn sm" title="Manage captured runtime texts and promote them to translation memory">Runtime texts</button>
@@ -404,6 +405,22 @@ export function openEdit(key, translationFirst = false) {
       if (!res?.ok || !res.jobId) throw new Error(res?.error || "The corrections were not applied.");
       followJob(res.jobId).catch(error => showToast("Tracking interrupted: " + error.message, "warn"));
     } }));
+
+  $("mPackage")?.addEventListener("click", async () => {
+    const btn = $("mPackage");
+    btn.disabled = true;
+    showToast("Making the package…", "info");
+    try {
+      const made = await rpc("exportTranslationPackage", { gameKey: key });
+      if (!made?.path) throw new Error("The package was not made.");
+      const size = (made.bytes / 1048576).toLocaleString(document.documentElement.lang || "en", { maximumFractionDigits: 1 });
+      log("success", tr("Translation package saved on the Desktop:") + " " + made.path);
+      showToast(tr("Translation package saved on the Desktop:") + ` ${basename(made.path)} (${made.files} ${tr("files")}, ${size} MB)`, "success");
+    } catch (error) {
+      log("error", tr(error.message));
+      showToast(error.message, "error");
+    } finally { btn.disabled = false; }
+  });
 
   $("mUntranslatedGame")?.addEventListener("click", async () => {
     const btn = $("mUntranslatedGame");
