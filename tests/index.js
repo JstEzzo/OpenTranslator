@@ -96,6 +96,7 @@ const SUITES = [
   { group: 'unit', name: 'backupRefusals', file: 'tests/unit/backup/backupRefusals.test.js', desc: 'Each reason to refuse a backup or restore: damaged, another game, outside paths, links, duplicates' },
   { group: 'unit', name: 'crashRecoveryRefusals', file: 'tests/unit/backup/crashRecoveryRefusals.test.js', desc: 'Crash recovery never writes outside the game, trusts a damaged copy or deletes the only copy' },
   { group: 'unit', name: 'textCheckRules', file: 'tests/unit/quality/textCheckRules.test.js', desc: 'Each rule a translated or corrected line must pass, with its exact reason' },
+  { group: 'unit', name: 'flashFormat', file: 'tests/unit/engines/flashFormat.test.js', desc: 'Adobe Flash: sentences in the code and text fields change, commands and compared texts stay, the original returns' },
   { group: 'unit', name: 'scriptEngines', file: 'tests/unit/engines/scriptEngines.test.js', desc: 'TyranoScript, Kirikiri, ChoiceScript, Visual Novel Maker and SRPG Studio: only shown text changes and the original returns' },
   { group: 'unit', name: 'packedFormats', file: 'tests/unit/engines/packedFormats.test.js', desc: 'GameMaker data.win, Unity IL2CPP metadata and Unreal .pak: round trip, restoration and refusals' },
   { group: 'unit', name: 'writeCrash', file: 'tests/unit/backup/writeCrash.test.js', desc: 'The application killed inside each file it writes: the next start brings every byte back' },

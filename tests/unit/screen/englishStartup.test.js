@@ -47,7 +47,7 @@ async function main() {
   assert(html.indexOf('src="i18n.js') > -1 && html.indexOf('src="i18n.js') < html.indexOf('src="app.js'), 'i18n.js must load before app.js');
   assert(!source.includes('_lang = c.lang') && !source.includes('_lang = S.cfg.lang'));
   const config = JSON.parse(fs.readFileSync(path.join(root, 'config/engineCompatibility.json'), 'utf8'));
-  assert.strictEqual(config.profiles.length, 22);
+  assert.strictEqual(config.profiles.length, 23);
   assert(config.profiles.every(p => p.status && p.sources && p.missing.length));
   passed++;
   console.log(`pass=${passed} fail=0`);

@@ -373,14 +373,14 @@ Filhos: `engineCompatibility.json`.
 Serve para: Descobre com qual programa o jogo foi feito.  
 Como funciona: Procura sinais: pastas, DLLs, arquivos próprios e marcas dentro do executável.  
 Pai: `main.js`, `baseEngineAdapter.js`, `gameEngine.js`, `gameService.js`, `leftovers.js`, `translationPipeline.js`, `src/mediaExtractor/index.js`, `rpcHandlers.js`.  
-Filhos: `executableInfo.js`, `embeddedPck.js`, `choiceScriptFormat.js`, `jsonFormats.js`, `tyranoFormat.js`.  
+Filhos: `executableInfo.js`, `embeddedPck.js`, `flashFormat.js`, `choiceScriptFormat.js`, `jsonFormats.js`, `tyranoFormat.js`.  
 Testes que o conferem: `formatFixture.js`, `engine_detection.test.js`, `engineAndRollback.test.js`, `recoveryEvidence.test.js`, `writeCrash.test.js` e mais 12.
 
 **`engineRegistry.js`** (pai e filho)  
 Serve para: Lista de todos os leitores de jogo.  
 Como funciona: Registra cada leitor e entrega o certo para o jogo detectado.  
 Pai: `main.js`, `gameService.js`, `selfTest.js`, `leftovers.js`, `translationPipeline.js`.  
-Filhos: `cocos2dxAdapter.js`, `cocosCreatorAdapter.js`, `constructAdapter.js`, `defoldAdapter.js`, `electronAdapter.js`, `gameMakerAdapter.js`, `gdevelopAdapter.js`, `genericAdapter.js`, `godotAdapter.js`, `renpyAdapter.js`, `rgssAdapter.js`, `rpgMakerAdapter.js`, `choiceScriptFormat.js`, `documentAdapter.js`, `jsonFormats.js`, `kirikiriFormat.js`, `tyranoFormat.js`, `unityAdapter.js`, `unrealAdapter.js`, `wolfAdapter.js`.  
+Filhos: `cocos2dxAdapter.js`, `cocosCreatorAdapter.js`, `constructAdapter.js`, `defoldAdapter.js`, `electronAdapter.js`, `gameMakerAdapter.js`, `gdevelopAdapter.js`, `genericAdapter.js`, `godotAdapter.js`, `renpyAdapter.js`, `rgssAdapter.js`, `rpgMakerAdapter.js`, `flashFormat.js`, `choiceScriptFormat.js`, `documentAdapter.js`, `jsonFormats.js`, `kirikiriFormat.js`, `tyranoFormat.js`, `unityAdapter.js`, `unrealAdapter.js`, `wolfAdapter.js`.  
 Testes que o conferem: `formatFixture.js`, `partialApplicationPolicy.test.js`, `recoveryEvidence.test.js`, `writeCrash.test.js`, `engineProof.test.js` e mais 4.
 
 **`engineRoutingGuard.js`** (filho)  
@@ -910,6 +910,36 @@ Como funciona: Lê o código com o `acorn`, escolhe só o que é exibido e regra
 Pai: `electronAdapter.js`, `overrideFolder.js`.  
 Filhos: `acorn.cjs`.  
 Testes que o conferem: `electronWebBundle.test.js`.
+
+### `src/engines/flash`
+
+**`abcFile.js`** (filho)  
+Serve para: Código ActionScript 3 de jogos Flash.  
+Como funciona: Lê a lista de textos, descobre onde o código usa cada um e regrava só a lista.  
+Pai: `flashFormat.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `flashFormat.test.js`.
+
+**`flashFormat.js`** (pai e filho)  
+Serve para: Lê e grava jogos em Adobe Flash.  
+Como funciona: Traduz frases do código e dos campos de texto; o que o código compara ou usa como comando fica.  
+Pai: `engineDetector.js`, `engineRegistry.js`.  
+Filhos: `abcFile.js`, `fontLetters.js`, `swfFile.js`.  
+Testes que o conferem: `flashFormat.test.js`.
+
+**`fontLetters.js`** (filho)  
+Serve para: Letras que faltam nas fontes embutidas do Flash.  
+Como funciona: Acrescenta a letra acentuada com o desenho da letra sem acento, para ela não sumir na tela.  
+Pai: `flashFormat.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `flashFormat.test.js`.
+
+**`swfFile.js`** (filho)  
+Serve para: Abre e monta o filme Flash.  
+Como funciona: Acha o `.swf` solto ou dentro do executável e troca só as partes alteradas.  
+Pai: `flashFormat.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `flashFormat.test.js`.
 
 ### `src/engines/gamemaker`
 
@@ -2242,7 +2272,7 @@ Filhos: nenhum.
 **`formatFixture.js`** (pai e filho)  
 Serve para: Peças comuns dos testes de formato.  
 Como funciona: Leva um jogo inventado pelo caminho completo: detectar, traduzir, gravar e desfazer.  
-Pai: `writeCrash.test.js`, `packedFormats.test.js`, `scriptEngines.test.js`.  
+Pai: `writeCrash.test.js`, `flashFormat.test.js`, `packedFormats.test.js`, `scriptEngines.test.js`.  
 Filhos: `engineDetector.js`, `engineRegistry.js`, `translationPipeline.js`.
 
 **`index.js`** (pai e filho)  
@@ -2778,6 +2808,11 @@ Filhos: `engineDetector.js`, `nonGameDocuments.js`, `translationPipeline.js`, `g
 Serve para: Pacote que não dá para ler é dito como não confirmado.  
 Pai: `tests/index.js`.  
 Filhos: `engineDetector.js`, `translationMemory.js`, `translationPipeline.js`, `gameMakerAdapter.js`, `godotAdapter.js`, `unityAdapter.js`, `cache.js`.
+
+**`flashFormat.test.js`** (pai e filho)  
+Serve para: Adobe Flash: frases mudam, comandos ficam, letras que faltam na fonte e restauração.  
+Pai: `engineCompatibility.json`, `tests/index.js`.  
+Filhos: `abcFile.js`, `fontLetters.js`, `swfFile.js`, `formatFixture.js`.
 
 **`packedFormats.test.js`** (pai e filho)  
 Serve para: `data.win`, IL2CPP e `.pak`: ida, volta e recusas; uma linha ruim não derruba o jogo inteiro.  
