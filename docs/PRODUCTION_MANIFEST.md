@@ -13,7 +13,7 @@ The authoritative file list for a build is its generated `RELEASE_MANIFEST.json`
 
 ## Profiles
 
-`standard` is the default profile and excludes `loaders/inject.exe`, the other native pieces of `loaders/` and the Oodle library: they come from other authors and have no licence to publish. They are not in the repository either. `complete` includes optional components present in the build source, so do not publish a package made with it. Neither profile downloads missing engine tools automatically. Components such as the Godot extractor may be absent; the manifest records optional tool availability.
+`standard` is the default profile and excludes `loaders/inject.exe`, the other native pieces of `loaders/` and the Oodle library: they come from other authors and have no licence to publish. They are not in the repository either. `complete` includes optional components present in the build source, so do not publish a package made with it. `cli` makes a package for the command line. No profile downloads missing engine tools automatically. Components such as the Godot extractor may be absent; the manifest records optional tool availability.
 
 ## Exclusions
 

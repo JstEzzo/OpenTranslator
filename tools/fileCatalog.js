@@ -161,7 +161,7 @@ function render(old, files) {
   const rows = groups.map(([label, re]) => [label, files.filter(file => re.test(file)).length]);
   rows.push(['Outros', files.length - rows.reduce((sum, row) => sum + row[1], 0)]);
   const numbers = ['| Grupo | Arquivos |', '|---|---|', ...rows.map(row => `| ${row[0]} | ${row[1]} |`), `| **Total do projeto** | **${files.length}** |`, '',
-    `São ${testCount} testes. Dos arquivos de \`src/\`, ${untested.length} não são citados por nenhum teste; alguns são testados por meio de outro arquivo.`];
+    `São ${testCount} testes. Dos arquivos de \`src/\`, ${untested.length} não são citados por nenhum teste. A lista abaixo diz quais nem são abertos por eles.`];
   const block = (lines, key, body) => {
     const from = lines.indexOf(`<!-- ${key} -->`), to = lines.indexOf(`<!-- fim ${key} -->`);
     if (from < 0 || to < from) throw new Error(CATALOG + ': missing block ' + key);
