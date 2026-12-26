@@ -58,7 +58,7 @@ global.lastCheatPollTime = 0;
 // Deve ser carregado ANTES de qualquer outro módulo que use global.log
 const loggerManager = require("./src/utils/loggerManager");
 loggerManager.setLogPath(global.LOG_PATH);
-require("./src/utils/logger");
+loggerManager.installGlobal();
 
 // ==================== TRATAMENTO DE EXCEÇÕES ====================
 process.on("uncaughtException", (err) => {

@@ -316,14 +316,6 @@ test('W12b o teste de escape detecta uma regressão real', () => {
   assert.strictEqual(ESCAPER.test(escaped), true);
 });
 
-test('W13 os valores numéricos do benchmark passam por num()', () => {
-  const bloco = APP.slice(APP.indexOf('runSpeedBenchmark'));
-  assert.ok(/num\(st\.meanThroughputTextsSec\)/.test(bloco),
-    'as medidas do benchmark vinham cruas para innerHTML');
-  assert.ok(/num\(r\.safeSpeed\.speed\)/.test(bloco),
-    'e os destaques também');
-});
-
 test('W14 o estado do circuit breaker é escapado', () => {
   // The whole provider grid template, not a fixed-size window of it.
   const bloco = APP.slice(APP.indexOf('grid.innerHTML'), APP.indexOf('`;', APP.indexOf('grid.innerHTML')));
@@ -337,13 +329,6 @@ test('W15 o ícone e rótulo do engine são escapados no modal', () => {
 });
 
 // ---------------------------------------------------------------------------
-test('W16 benchmark sem resultado avisa, em vez de sumir em silêncio', () => {
-  const bloco = APP.slice(APP.indexOf('runSpeedBenchmark'));
-  // Antes, um retorno sem `result` caía fora do `if` e nada era mostrado.
-  assert.ok(/else\s*\{[\s\S]{0,400}?The benchmark returned no results/.test(bloco),
-    'falta o caminho de ausência de resultado');
-});
-
 test('W17 nenhuma chamada fantasma: a UI não pede o que não existe', () => {
   const c = uiCalls();
   const h = serverHandlers();

@@ -20,7 +20,6 @@ Operations exported by `src/services/rpcHandlers.js`. Signatures describe source
 | `detectUntranslated` | `params = {}` | yes |
 | `dryRunGame` | `params = {}` | yes |
 | `engineInfo` | `{ eng } = {}` | no |
-| `evidenceList` | ` ` | yes |
 | `exportDiagnosticBundle` | ` ` | no |
 | `exportExcel` | `{ gameKey }` | yes |
 | `exportGameTexts` | `{ gameKey }` | no |
@@ -33,7 +32,6 @@ Operations exported by `src/services/rpcHandlers.js`. Signatures describe source
 | `getGameState` | ` ` | no |
 | `getHierarchicalGlossary` | `params = {}` | no |
 | `getJobStatus` | `{ jobId }` | no |
-| `getJobTelemetry` | `params = {}` | no |
 | `getLogs` | `{ afterId }` | no |
 | `getProviderHealth` | `{ provider } = {}` | yes |
 | `getRenpyAppDataStatus` | `{ gameDir, gameTitle, engine }` | yes |
@@ -68,7 +66,6 @@ Operations exported by `src/services/rpcHandlers.js`. Signatures describe source
 | `rollbackGame` | `params = {}` | yes |
 | `routerRecommend` | `params = {}` | yes |
 | `runSelfTest` | ` ` | no |
-| `runSpeedBenchmark` | `params = {}` | yes |
 | `runtimeCaptureScreen` | `params = {}` | yes |
 | `runtimeProbe` | `params = {}` | yes |
 | `runtimeStartSession` | `params = {}` | yes |

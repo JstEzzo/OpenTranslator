@@ -78,7 +78,7 @@ class LoggerManager {
       let depth = 2;
       while (frame && depth < stack.length) {
         const fileName = frame.getFileName() || "";
-        if (fileName && !fileName.includes("loggerManager.js") && !fileName.includes("logger.js") && !fileName.includes("node:internal")) {
+        if (fileName && !fileName.includes("loggerManager.js") && !fileName.includes("node:internal")) {
           break;
         }
         depth++;
@@ -210,6 +210,13 @@ class LoggerManager {
   error(msg) { return this.log("ERROR", msg); }
   debug(msg) { return this.log("DEBUG", msg); }
   success(msg) { return this.log("SUCCESS", msg); }
+
+  /** Sets `global.log`, which the whole program uses. */
+  installGlobal() {
+    global.serverLogs = this.logs;
+    global.logSeq = 0;
+    global.log = (level, msg) => this.log(level || "info", msg);
+  }
 }
 
 const instance = new LoggerManager();

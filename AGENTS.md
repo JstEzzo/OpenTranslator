@@ -71,7 +71,7 @@ Use o Node 24 no Windows x64, a mesma versão de `.github/workflows/verify.yml`.
 | Compatibilidade mostrada na tela | `config/engineCompatibility.json` |
 | Componentes que acompanham o programa | `resources/`, `loaders/`, `third-party/`, `bin/` |
 
-O mapa completo está em [Todos os arquivos](docs/ARQUIVOS.md), o guia mais importante do projeto. Antes de criar um arquivo, procure nele se já existe um para o mesmo assunto; se existir, edite esse. Sempre que criar, editar, mover ou apagar um arquivo, atualize a ficha dele. Um teste falha se faltar algum.
+O mapa completo está em [Todos os arquivos](docs/ARQUIVOS.md), o guia mais importante do projeto. Antes de criar um arquivo, procure nele se já existe um para o mesmo assunto; se existir, edite esse. A ficha de cada arquivo fica no [catálogo](docs/ARQUIVOS-CATALOGO.md). Sempre que criar, editar, mover ou apagar um arquivo, rode `node tools/fileCatalog.js` e confira o texto da ficha. Um teste falha se algo estiver faltando ou velho.
 
 `data/`, `gameLib/` e `scratch/` guardam dados de uso, dados pessoais e rascunhos. Não são código e não entram no pacote.
 

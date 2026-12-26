@@ -12,7 +12,7 @@ function service(adapterResult) {
     './detection/strategyPlanner': {}, './backup/transactionJournal': {},
     './detection/engineDetector': { detect: async () => ({ engine: 'fixture' }) },
     './detection/engineRegistry': { resolveAdapter: () => ({ rollback: async () => adapterResult }) },
-    './translationPipeline': class {}, './jobs/jobSystem': {}, './running/ownedProcess': {},
+    './translationPipeline': class {}, './jobs/jobSystem': {}, './running/ownedProcessRegistry': {},
     './backup/gameMutationLock': require('../../../src/core/backup/gameMutationLock'),
     './backup/backupManager': BackupManager, './jobs/selfTest': {}, './jobs/diagnosticBundle': {}, './quality/translationMemory': {},
   };

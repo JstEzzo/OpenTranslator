@@ -197,10 +197,6 @@ export async function build() {
               <label>System diagnostic bundle</label>
               <button id="btnExportDiag" class="btn sm">Export diagnostics</button>
             </div>
-            <div class="ci">
-              <label>Evidence matrix</label>
-              <button id="btnEvidenceMatrix" class="btn sm">View evidence</button>
-            </div>
           </div>
         </div><div class="cg" id="provider-health-card" >
           <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-bottom:1px solid var(--bd)">
@@ -432,7 +428,6 @@ export async function build() {
         <div class="compat-filters"><input id="compat-search" type="search" placeholder="Example: Unity, fonts, Python 2, cheats…"><select id="compat-status" aria-label="Status"><option value="">All</option><option value="PARTIAL">Partial support</option><option value="INCOMPLETE">Integration pending</option></select></div>
         <ul class="compat-legend"><li><span class="compat-badge partial">Partial support</span> <span>Some parts work and were tested; this does not cover every game.</span></li><li><span class="compat-badge pending">Integration pending</span> <span>The engine can be recognized, but translation is not ready yet.</span></li></ul>
         <div id="pf-matrix-rows" class="compat-grid" aria-live="polite"></div>
-        <details class="diagnostic-details"><summary>Translation speed test</summary><p>Sends test requests to the provider. Speed depends on your connection and service limits.</p><button id="btnRunBenchmark" class="btn">Measure speed now</button><div id="pf-bench-details"><dl class="bench-summary"><dt>Safe speed</dt><dd id="pf-safe-val">—</dd><dt>Sustained</dt><dd id="pf-sustained-val">—</dd><dt>Peak</dt><dd id="pf-peak-val">—</dd><dt>Saturation</dt><dd id="pf-saturation-val">—</dd></dl></div><table><thead><tr><th>Workers</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th><th>Std. dev.</th><th>p95</th><th>429</th></tr></thead><tbody id="pf-bench-rows"></tbody></table></details>
       </div>
     </div>
   </div>

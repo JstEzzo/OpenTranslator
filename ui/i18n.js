@@ -258,8 +258,6 @@
     "Run self-test": "Rodar autoteste",
     "System diagnostic bundle": "Pacote de diagnóstico do sistema",
     "Export diagnostics": "Exportar diagnóstico",
-    "Evidence matrix": "Matriz de evidências",
-    "View evidence": "Ver evidências",
     "Provider Health & Circuit Breaker": "Saúde dos provedores e disjuntor",
     "Log copied": "Log copiado",
 
@@ -457,7 +455,6 @@
     "Diagnostic bundle copied to clipboard.": "Pacote de diagnóstico copiado.",
     "Diagnostic bundle exported.": "Pacote de diagnóstico exportado.",
     "Could not export diagnostics:": "Não foi possível exportar o diagnóstico:",
-    "Could not read evidence matrix:": "Não foi possível ler a matriz de evidências:",
     "No runtime text captured yet.\n\nTexts appear here when a game runs with a working hook.": "Nenhum texto capturado ainda.\n\nOs textos aparecem aqui quando um jogo roda com um hook funcionando.",
 
     // ---- Compatibility tab
@@ -482,24 +479,6 @@
     "Compatibility depends on the game and version.": "A compatibilidade depende do jogo e da versão.",
     "Some parts work and were tested; this does not cover every game.": "Algumas partes funcionam e foram testadas; isso não cobre todos os jogos.",
     "The engine can be recognized, but translation is not ready yet.": "A engine pode ser reconhecida, mas a tradução ainda não está pronta.",
-    "Translation speed test": "Teste de velocidade de tradução",
-    "Sends test requests to the provider. Speed depends on your connection and service limits.": "Envia pedidos de teste ao provedor. A velocidade depende da sua conexão e dos limites do serviço.",
-    "Measure speed now": "Medir velocidade agora",
-    "Safe speed": "Velocidade segura",
-    "Sustained": "Sustentada",
-    "Peak": "Pico",
-    "Saturation": "Saturação",
-    "Workers": "Paralelos",
-    "Mean": "Média",
-    "Median": "Mediana",
-    "Min": "Mín.",
-    "Max": "Máx.",
-    "Std. dev.": "Desvio padrão",
-    "Starting concurrency benchmark...": "Iniciando o teste de velocidade...",
-    "Benchmark completed.": "Teste de velocidade concluído.",
-    "The benchmark returned no results:": "O teste de velocidade não trouxe resultados:",
-    "The benchmark returned no stages to display.": "O teste de velocidade não trouxe etapas para mostrar.",
-    "Benchmark failed:": "Falha no teste de velocidade:",
 
     // ---- Compatibility profiles (config/engineCompatibility.json)
     "Generic files": "Arquivos genéricos",

@@ -60,15 +60,12 @@ const SRC = path.join(ROOT, 'src');
 /** Arquivos que abrem socket para provedores. */
 const CALLER_FILES = [
   'translation/translator.js',
-  'core/providers/realProviderBenchmark.js',
 ];
 
-/** Arquivos que têm o direito de abrir socket: a camada HTTP e o benchmark. */
+/** Arquivos que têm o direito de abrir socket: só a camada HTTP. */
 const ALLOWED_DIRECT = new Set([
   // A camada HTTP única: É o gateway. Aqui o socket é o ponto.
   'core/providers/providerHttp.js',
-  // Exceção documentada: benchmark precisa medir o comportamento cru.
-  'core/providers/realProviderBenchmark.js',
 ]);
 
 const DIRECT_CALL_PATTERNS = [
@@ -121,25 +118,6 @@ test('G2 as 10 chamadas de translator.js agora passam por ProviderHttp', () => {
   const viaGateway = (src.match(/ProviderHttp\.(get|post|request|fetchGuarded)\s*\(/g) || []).length;
   assert.ok(viaGateway >= 8,
     `esperado >= 8 chamadas roteadas pelo gateway, encontrei ${viaGateway}`);
-});
-
-test('G3 a única exceção ao gateway é o benchmark, e ela é JUSTIFICADA', () => {
-  const benchPath = path.join(SRC, 'core', 'providers', 'realProviderBenchmark.js');
-  const src = fs.readFileSync(benchPath, 'utf8');
-
-  // A exceção precisa se explicar, não apenas existir.
-  assert.match(src, /GATEWAY_EXEMPT/,
-    'a exceção do benchmark precisa estar marcada no código');
-  assert.match(src, /EXCEÇÃO DOCUMENTADA/,
-    'a exceção precisa ser documentada no cabeçalho');
-
-  const bench = require(benchPath);
-  assert.ok(typeof bench.GATEWAY_EXEMPT === 'string' && bench.GATEWAY_EXEMPT.length > 0,
-    'GATEWAY_EXEMPT deve ser exportado para o teste conferir');
-  assert.ok(bench.BENCHMARK_BREAKER_KEY,
-    'o benchmark deve usar uma chave de breaker isolada');
-  assert.match(bench.BENCHMARK_BREAKER_KEY, /^benchmark:/,
-    'a chave do benchmark não pode colidir com a de produção');
 });
 
 test('G4 nenhum OUTRO arquivo de src/ abre socket direto para provedor', () => {
@@ -277,7 +255,7 @@ test('G8 status de erro SEM rejectOnErrorStatus é devolvido para inspeção', a
   }
 });
 
-test('G9 o gateway classifica e o benchmark segue separado', () => {
+test('G9 o gateway classifica o bloqueio', () => {
   const Gateway = require(path.join(SRC, 'core', 'providers', 'providerGateway.js'));
   assert.ok(Gateway.executeRequest);
   assert.ok(Gateway.ProviderGatewayBlockedError);

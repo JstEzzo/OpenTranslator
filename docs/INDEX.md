@@ -11,7 +11,8 @@ Current guides are written in English or Portuguese. Earlier reports were remove
 - [Command line guide](engines/OPENTRANSLATOR_CLI.md)
 - [Static RPC reference](REFERENCIA-RPC.md)
 - [Portable manifest specification](PRODUCTION_MANIFEST.md)
-- [What each file does, its parent and children, and where new files go](ARQUIVOS.md)
+- [Where files go and which one to open for each change](ARQUIVOS.md)
+- [Catalog: what each file does, its parents, children and tests](ARQUIVOS-CATALOGO.md)
 
 ## Architecture and development
 
@@ -34,4 +35,3 @@ Current guides are written in English or Portuguese. Earlier reports were remove
 - [Online translators](pesquisa/pesquisa-tradutores-online.md)
 - [Faster translation ideas](pesquisa/ideias-traducao-rapida.md)
 - [MTool analysis](pesquisa/analise-mtool.md)
-- [Offline translation (disabled) and dialogue wrapping](LOCAL_TRANSLATION.md)

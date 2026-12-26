@@ -1,11 +1,9 @@
 ﻿const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const BaseEngineHandler = require('../baseEngineHandler');
 
-class UnrealEngineHandler extends BaseEngineHandler {
+class UnrealEngineHandler {
   constructor() {
-    super('UnrealEngineHandler');
     this.pakTools = {
       u4pak: path.join(global.ROOT || path.resolve(__dirname, '../../..'), 'resources', 'unreal', 'u4pak.exe'),
       unrealPak: path.join(global.ROOT || path.resolve(__dirname, '../../..'), 'resources', 'unreal', 'UnrealPak.exe'),

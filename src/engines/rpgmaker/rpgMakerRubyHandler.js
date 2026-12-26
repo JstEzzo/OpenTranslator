@@ -3,11 +3,9 @@ const path = require('path');
 const os = require('os');
 const { execFile } = require('child_process');
 const { randomUUID } = require('crypto');
-const BaseEngineHandler = require('../baseEngineHandler');
 
-class RpgMakerRubyHandler extends BaseEngineHandler {
+class RpgMakerRubyHandler {
   constructor() {
-    super('RpgMakerRubyHandler');
   }
 
   /**

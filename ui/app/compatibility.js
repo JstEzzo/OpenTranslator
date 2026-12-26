@@ -1,5 +1,5 @@
-// Compatibility screen and speed test.
-import { $, attr, esc, num, rpc, showToast } from "./core.js";
+// Compatibility screen.
+import { $, attr, esc, rpc, showToast } from "./core.js";
 import { tr } from "./texts.js";
 
 let compatibilityProfiles = [];
@@ -69,58 +69,6 @@ export async function renderPerformance() {
 export function setupCompatibility() {
   $("compat-search")?.addEventListener("input", renderCompatibilityCards);
   $("compat-status")?.addEventListener("change", renderCompatibilityCards);
-  $("btnRunBenchmark")?.addEventListener("click", async () => {
-    const btn = $("btnRunBenchmark");
-    btn.disabled = true;
-    btn.innerHTML = "Measuring speed...";
-    showToast("Starting concurrency benchmark...", "info");
-
-    try {
-      const res = await rpc("runSpeedBenchmark", { options: { stages: [1, 2, 4, 8, 12, 16], roundsPerStage: 2 } });
-      if (res && res.result) {
-        const r = res.result;
-        // FASE 8 — todos os valores do benchmark passam por `num()`. São
-        // medidas, mas vêm do servidor como parte de um objeto que o
-        // SpeedBenchmark também usa para_relatar erros; interpolar cru num
-        // innerHTML transformaria uma mensagem de falha em HTML.
-        if ($("pf-safe-val")) $("pf-safe-val").textContent = `${num(r.safeSpeed.speed)} txt/s`;
-        if ($("pf-sustained-val")) $("pf-sustained-val").textContent = `${num(r.maxSustainedSpeed.speed)} txt/s`;
-        if ($("pf-peak-val")) $("pf-peak-val").textContent = `${num(r.peakSpeed.speed)} txt/s`;
-        if ($("pf-saturation-val")) $("pf-saturation-val").textContent = `${num(r.saturationPoint.concurrency)} Workers`;
-
-        const rows = $("pf-bench-rows");
-        if (rows && Array.isArray(r.stages)) {
-          rows.innerHTML = r.stages.map(st => `
-            <tr style="border-bottom:1px solid rgba(255,255,255,0.03)">
-              <td style="padding:6px">${num(st.concurrency)} worker${Number(st.concurrency) > 1 ? 's' : ''}</td>
-              <td style="padding:6px; color:var(--accent)">${num(st.meanThroughputTextsSec)} txt/s</td>
-              <td style="padding:6px">${num(st.medianThroughputTextsSec)} txt/s</td>
-              <td style="padding:6px">${num(st.minThroughputTextsSec)} txt/s</td>
-              <td style="padding:6px">${num(st.maxThroughputTextsSec)} txt/s</td>
-              <td style="padding:6px">${num(st.stdDev)}</td>
-              <td style="padding:6px">${num(st.avgP95LatencyMs)}ms</td>
-              <td style="padding:6px">${num(st.rateLimitErrors)}</td>
-            </tr>
-          `).join("");
-        } else if (rows) {
-          // Sem estágios, não se escreve uma tabela vazia que parece medida.
-          rows.innerHTML = '<tr><td colspan="8" style="padding:8px;color:var(--txt3)">'
-            + "The benchmark returned no stages to display.</td></tr>";
-        }
-        showToast("Benchmark completed.", "success");
-      } else {
-        // FASE 8 — a ausência de resultado não é sucesso. Antes, um retorno
-        // sem `result` caía fora do `if` e não mostrava NADA: o botão voltava
-        // ao normal e o usuário ficava sem saber se rodou.
-        showToast("The benchmark returned no results: " + (res?.error || "empty reply"), "error");
-      }
-    } catch (err) {
-      showToast("Benchmark failed: " + err.message, "error");
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = "Measure speed now";
-    }
-  });
   $("btnRefreshMatrix")?.addEventListener("click", () => {
     renderPerformance();
     showToast("Compatibility profiles refreshed.", "info");

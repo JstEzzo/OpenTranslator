@@ -79,6 +79,25 @@ async function caso(nome, conteudo, expectSuccess) {
     else bad('caso valido', 'success=' + r.success + ' count=' + r.count);
   } else bad('caso valido', 'apply nao retornou');
 
+  // Without the Oodle library, retoc would download it: it must not start for such a container.
+  {
+    const cp = require('child_process');
+    const realSpawn = cp.spawnSync, realExists = fs.existsSync, started = [];
+    cp.spawnSync = (exe, args) => { started.push(path.basename(args[1])); return { status: 0 }; };
+    fs.existsSync = p => (/oo2core_9_win64\.dll$/.test(String(p)) ? false : /retoc\.exe$/.test(String(p)) ? true : realExists(p));
+    try {
+      const file = path.join(R, 'src/mediaExtractor/UnrealMediaExtractor.js');
+      delete require.cache[require.resolve(file)];
+      const jogo = path.join(RAIZ, 'containers');
+      fs.mkdirSync(jogo, { recursive: true });
+      fs.writeFileSync(path.join(jogo, 'a.utoc'), Buffer.from('header Oodle\0 rest'));
+      fs.writeFileSync(path.join(jogo, 'b.utoc'), Buffer.from('header Zlib\0 rest'));
+      const res = await new (require(file))().extract({ gameDir: jogo, destDir: path.join(RAIZ, 'saida') });
+      if (started.join() === 'b.utoc' && res.errorList.some(e => e.includes('a.utoc') && e.includes('Oodle'))) ok('container Oodle recusado sem iniciar o retoc');
+      else bad('container Oodle', 'iniciados=' + started.join() + ' erros=' + res.errorList.length);
+    } finally { cp.spawnSync = realSpawn; fs.existsSync = realExists; }
+  }
+
   fs.rmSync(RAIZ, { recursive: true, force: true });
   console.log('\npass=' + pass + ' fail=' + fail);
   if (fail > 0) process.exit(1);
