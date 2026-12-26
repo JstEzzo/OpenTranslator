@@ -51,8 +51,7 @@ try {
         if (name === 'path') return path;
         if (name === 'child_process') return { spawnSync: (...args) => kills.push(args) };
         if (name === 'https') return { Agent: class {} };
-        if (name.endsWith('loggerManager')) return { setLogPath() {} };
-        if (name.endsWith('/logger')) { context.global.log = () => {}; return {}; }
+        if (name.endsWith('loggerManager')) return { setLogPath() {}, installGlobal() { context.global.log = () => {}; } };
         if (name.endsWith('/shutdownCoordinator')) return { requestShutdown() {}, installSignalHandlers() {} };
         if (name.endsWith('/httpServer')) return { tryListen() {}, server: null };
         if (name.endsWith('/cheatServer')) return { startHookServer: () => Promise.resolve(), stopHookServer() {} };

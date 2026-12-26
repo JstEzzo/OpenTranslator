@@ -18,7 +18,10 @@ bin/
 *.pdb
 
 # --- Heavy / Portable Binaries (> 100MB / GitHub limits) ---
-loaders/inject.exe
+# Pieces of other authors, without a licence to publish: they stay only on this computer.
+loaders/*
+!loaders/opent_PGMMV_font.ttf
+resources/unreal/oo2core_9_win64.dll
 resources/godot/gdre_tools.exe
 resources/godot/GodotMonoDecompNativeAOT.dll
 

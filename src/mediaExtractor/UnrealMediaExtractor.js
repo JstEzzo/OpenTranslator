@@ -54,8 +54,14 @@ class UnrealMediaExtractor extends BaseMediaExtractor {
 
     // 3. Process IoStore Zen containers (.utoc) with retoc if present
     if (utocFiles.length > 0 && retocExe) {
+      // retoc downloads the proprietary Oodle library when it is missing, so it is not started then.
+      const hasOodle = fs.existsSync(path.join(path.dirname(retocExe), "oo2core_9_win64.dll"));
       for (const utoc of utocFiles) {
         try {
+          if (!hasOodle && fs.readFileSync(utoc).toString("latin1").toLowerCase().includes("oodle\0")) {
+            allErrors.push(`${path.basename(utoc)} usa a compressão Oodle, que não acompanha o OpenTranslator. Coloque oo2core_9_win64.dll em resources/unreal para extrair.`);
+            continue;
+          }
           const outZenDir = path.join(destDir, "Unreal_Zen", path.basename(utoc, ".utoc"));
           fs.mkdirSync(outZenDir, { recursive: true });
           const res = spawnSync(retocExe, ["unpack", utoc, outZenDir], {

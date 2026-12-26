@@ -632,7 +632,7 @@ const handlers = {
     const injectExe = path.join(global.ROOT, "loaders", "inject.exe");
     let proc;
 
-    if (hookDll && fs.existsSync(injectExe)) {
+    if (hookDll && fs.existsSync(injectExe) && fs.existsSync(path.join(global.ROOT, "loaders", hookDll))) {
       const hookPath = path.join(global.ROOT, "loaders", hookDll);
       global.log("info", "Launching hooked game via inject.exe with hook: " + hookDll);
       try {
@@ -2052,12 +2052,6 @@ const handlers = {
     return { ok: res.success, res };
   },
 
-  async evidenceList() {
-    const aggregator = require("../core/detection/capabilityEvidenceAggregator");
-    const matrix = aggregator.aggregate();
-    return { ok: true, matrix };
-  },
-
   async getProviderHealth({ provider } = {}) {
     const GlobalCircuitBreaker = require("../core/providers/globalCircuitBreaker");
     const breaker = GlobalCircuitBreaker.getInstance();
@@ -2268,34 +2262,6 @@ const handlers = {
       compatibility: structuredClone(require("../../config/engineCompatibility.json")),
       summary: EngineCapabilityMatrix.getMatrixSummary()
     };
-  },
-
-  async runSpeedBenchmark(params = {}) {
-    const SpeedBenchmark = require("../core/providers/speedBenchmark");
-    const result = await SpeedBenchmark.run(params.sample || null, params.options || {});
-    return { ok: true, result };
-  },
-
-  /**
-   * FASE 2 / PASSO 21 — getJobTelemetry deixava de mentir.
-   * `global.activeTranslationQueue` nunca era atribuído por ninguém, então
-   * isto devolvia SEMPRE `{ok:true, active:false}` — telemetria de uma fila
-   * que não existe.
-   * Agora lê a fila real via gameService; se não houver, diz que não há.
-   */
-  getJobTelemetry(params = {}) {
-    const queue = global.activeTranslationQueue;
-    if (queue && typeof queue.getMetrics === 'function') {
-      return R.ok({ active: true, metrics: queue.getMetrics() });
-    }
-    const snapshot = gameService.getTelemetry ? gameService.getTelemetry() : null;
-    if (snapshot) return R.ok({ active: Boolean(snapshot.active), metrics: snapshot });
-    return R.ok({
-      active: false,
-      metrics: null,
-      note: 'Nenhuma fila de tradução ativa. A telemetria é vazia porque não '
-        + 'há job em execução — não porque a coleta falhou.',
-    });
   },
 
   cancelTranslationJob(params = {}) {
