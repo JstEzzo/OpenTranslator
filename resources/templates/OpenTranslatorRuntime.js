@@ -108,10 +108,43 @@
     } catch (e) { dirty = true; }
   }
 
+  var L = 'A-Za-z\\u00C0-\\u024F\\u0370-\\u03FF\\u0400-\\u04FF\\u3040-\\u30FF\\u3400-\\u9FFF\\uAC00-\\uD7AF\\uFF66-\\uFF9F';
+  // A label with signs, numbers or icon codes around it: "\u25CF  Everything", "Continue  \u203A".
+  var DECORATED = new RegExp('^((?:\\\\[A-Za-z]+\\[[^\\]]*\\]|[^' + L + '\\\\{}])*)([\\s\\S]*?)([^' + L + '\\\\{}]*)$');
+  function has(text) { return Object.prototype.hasOwnProperty.call(table, text) && typeof table[text] === 'string' && table[text] !== ''; }
+  function piece(text) {
+    if (has(text)) return table[text];
+    var parts = DECORATED.exec(text);
+    if (!parts || !parts[2]) return null;
+    // "Really?" may be in the table with its own mark.
+    for (var i = 0; i <= parts[3].length; i++) {
+      var core = parts[2] + parts[3].slice(0, parts[3].length - i);
+      if (has(core) && !isTypedName(core)) return parts[1] + table[core] + parts[3].slice(parts[3].length - i);
+    }
+    return null;
+  }
+  // Labels a plugin joined into one line ("Current preset: Everything"): only when all are known.
+  function joined(text) {
+    var parts = text.split(/(\s{2,}|:\s+|\s+[\/|\u00B7\u2022]\s+)/), out = '', changed = false;
+    if (parts.length < 3) return null;
+    for (var i = 0; i < parts.length; i++) {
+      if (i % 2 || !LETTER.test(parts[i].replace(/\{[^}]*\}/g, ''))) { out += parts[i]; continue; }
+      var value = piece(parts[i]);
+      if (value === null) return null;
+      out += value; changed = true;
+    }
+    return changed ? out : null;
+  }
+
   function translate(text) {
     if (typeof text !== 'string' || text === '' || isTypedName(text)) return text;
     var value = table[text];
     if (typeof value === 'string' && value !== '') return value;
+    if (text.length <= 300) {
+      value = piece(text);
+      if (value === null) value = joined(text);
+      if (value !== null) return value;
+    }
     note(text);
     return text;
   }

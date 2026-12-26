@@ -1162,7 +1162,7 @@ Filhos: `nativeTextData.js`, `pluginTextData.js`, `translationRegistry.js`, `rep
 
 **`nativeTextData.js`** (pai e filho)  
 Serve para: Textos dos dados do MV/MZ.  
-Como funciona: Lê mensagens, itens e comandos de evento e grava no mesmo lugar.  
+Como funciona: Lê mensagens, itens, comandos de evento e as frases dos arquivos próprios de plugins, e grava no mesmo lugar.  
 Pai: `imageTranslationService.js`, `leftovers.js`, `languageFiles.js`, `rpgMakerAdapter.js`, `pluginCorpusAudit.js`.  
 Filhos: `gameKeys.js`, `pluginAnnotations.js`, `pluginScriptText.js`, `pluginTextData.js`, `translationRegistry.js`, `replaceFile.js`.  
 Testes que o conferem: `nativeMessageBlocks.test.js`, `rpgMakerAppliedSessions.test.js`, `rpgMakerCheats.test.js`, `rpgMakerTransaction.test.js`, `rpgmakerDisplayNames.test.js` e mais 7.
@@ -1183,7 +1183,7 @@ Testes que o conferem: `pluginCorpusRules.test.js`, `pluginParamDisplayRules.tes
 
 **`pluginScriptText.js`** (filho)  
 Serve para: Textos escritos no código dos plugins.  
-Como funciona: Acha os que o jogador vê e troca pela posição exata. Em jogos escritos em inglês, só entrega os rótulos à camada em tempo real, sem mexer no código.  
+Como funciona: Acha os que o jogador vê e troca pela posição exata. Em jogos escritos em inglês, só entrega os rótulos do código e dos arquivos próprios de plugins à camada em tempo real, sem mexer neles.  
 Pai: `nativeTextData.js`, `rpgMakerAdapter.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `rpgmakerGameDataText.test.js`, `rpgmakerPluginScriptText.test.js`, `rpgmakerPluginSettingKeys.test.js`, `rpgmakerRuntimeLayer.test.js`.

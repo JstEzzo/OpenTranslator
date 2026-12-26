@@ -74,6 +74,63 @@ async function translateAll(adapter, root) {
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 
+  // Audit 2026-12-26: an English game with its own data files showed most of its
+  // screens in English: only fields with a telling name were read, and a label
+  // that also stood in another file was skipped.
+  await check('own data files of plugins: sentences are translated in place, labels in the layer, ids stay', async () => {
+    const root = game();
+    try {
+      const file = path.join(root, 'data', 'VillageTalk.json');
+      const talk = { 'key-1': { lines: ['The mill is closed until spring.'], id: 'MillScene', script: 'Do not touch this one.', tab: 'Losing scenes', button: 'Back', color: '#AABBCC' }, tone: 'Hello there' };
+      fs.writeFileSync(file, JSON.stringify(talk));
+      const adapter = new Adapter(), { texts } = await adapter.extract(root, { tl: 'pt-BR' });
+      assert.deepStrictEqual(texts.filter(t => t.file === 'VillageTalk.json').map(t => t.clean), ['The mill is closed until spring.']);
+      const labels = texts.filter(t => t.nativeKind === 'runtime').map(t => t.clean);
+      fs.mkdirSync(path.join(root, Runtime.FOLDER), { recursive: true });
+      fs.writeFileSync(path.join(root, Runtime.FOLDER, 'captured.json'), JSON.stringify(['●  Losing scenes', 'Back  ›', 'Old lamp  ›']));
+      const again = (await adapter.extract(root, { tl: 'pt-BR' })).texts.filter(t => t.nativeKind === 'runtime').map(t => t.clean);
+      assert.deepStrictEqual(again.filter(text => /[●›]/.test(text)), ['Old lamp  ›'], 'a known label with signs is not sent again');
+      fs.rmSync(path.join(root, Runtime.FOLDER), { recursive: true });
+      assert.ok(['Losing scenes', 'Back', 'Hello there'].every(text => labels.includes(text)), labels.join());
+      assert.ok(!labels.includes('MillScene') && !labels.includes('#AABBCC'));
+      const translations = new Map(texts.map(t => [t.id, 'pt ' + t.protectedText]));
+      assert.strictEqual((await adapter.apply(root, texts, translations, { sessionId: 'talk', tl: 'pt-BR' })).success, true);
+      talk['key-1'].lines[0] = 'pt The mill is closed until spring.';
+      assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), talk);
+      const read = (await adapter.extract(root, { verifyTargetLocale: true })).texts;
+      assert.ok(read.some(t => t.file === 'VillageTalk.json' && t.clean === talk['key-1'].lines[0]), 'found again after writing');
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  await check('a label drawn with signs, icons or beside another label is still shown translated', () => {
+    const root = game(), folder = path.join(root, Runtime.FOLDER);
+    try {
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'runtime.json'), JSON.stringify({ Everything: 'Tudo', Preset: 'Modelo', 'Really?': 'Mesmo?', Gold: 'Ouro' }));
+      const drawn = [];
+      class Window_Base { convertEscapeCharacters(text) { return text; } }
+      class Bitmap { drawText(text) { drawn.push(text); } }
+      const sandbox = { Window_Base, Bitmap, JSON, Object, Array, String, RegExp, require, process: { mainModule: { filename: path.join(root, 'index.html') } },
+        setInterval() {}, window: { addEventListener() {} } };
+      vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../../../resources/templates/OpenTranslatorRuntime.js'), 'utf8'), sandbox);
+      const bitmap = new Bitmap();
+      for (const text of ['●  Everything', 'Everything  ›', 'Preset: Everything', 'Preset: Unknown', 'Really?', '\\I[5]Gold', 'Gold 12', 'Golden', 'Everything is lost', '100%'])
+        bitmap.drawText(text);
+      assert.deepStrictEqual(drawn, ['●  Tudo', 'Tudo  ›', 'Modelo: Tudo', 'Preset: Unknown', 'Mesmo?', '\\I[5]Ouro', 'Ouro 12', 'Golden', 'Everything is lost', '100%']);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  await check('a label with a sign that is in the table is found when reading back', () => {
+    const root = game();
+    try {
+      fs.mkdirSync(path.join(root, Runtime.FOLDER), { recursive: true });
+      Runtime.writeTable(root, [['Really!', 'Mesmo!'], ['Really', 'Mesmo']]);
+      // The file that held "Really!" is translated now, so only "Really" is still a candidate.
+      const read = Runtime.texts(root, { applied: true, target: 'pt-BR', candidates: ['Really'] }).map(row => row.clean);
+      assert.deepStrictEqual(read.sort(), ['Mesmo', 'Mesmo!']);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
   // Audit 2026-12-23: a game that loads its plugins by its own script has no
   // js/plugins.js, so the layer was skipped without a word and its menus stayed.
   await check('without js/plugins.js the layer goes in through index.html, before main.js, and the undo is exact', async () => {
@@ -110,7 +167,8 @@ async function translateAll(adapter, root) {
       assert.strictEqual(table['Quest board'], 'Quadro de missões');
       assert.strictEqual(table.Continue, 'Continuar', 'menu words go along without being recorded');
       const reread = await adapter.extract(root, { verifyTargetLocale: true });
-      assert.deepStrictEqual(reread.texts.filter(t => t.nativeKind === 'runtime').map(t => t.clean), ['Quadro de missões', 'Continuar']);
+      assert.deepStrictEqual(reread.texts.filter(t => t.nativeKind === 'runtime').map(t => t.clean),
+        ['Quadro de missões', ...require('../../../src/translation/uiTerms').latin('pt-BR').map(([, text]) => text)]);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 

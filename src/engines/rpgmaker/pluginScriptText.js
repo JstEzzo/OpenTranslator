@@ -370,7 +370,15 @@ function extract(gameDir, options = {}) {
 // plugins in code too. In Latin letters a label cannot be told from a command
 // or an id, so the code is never changed: these are only candidates for the
 // runtime layer, which replaces a text when the game draws exactly it.
-const DRAW_CALLS = /^(?:addCommand|drawText\w*|drawItemName|setText|showMessage)$/;
+const DATABASE = /^(?:Actors|Animations|Armors|Classes|CommonEvents|Enemies|Items|Map\d+|MapInfos|Skills|States|System|Tilesets|Troops|Weapons)\.json$/i;
+// "Back", "SOUND", "Losing scenes": a capital first and no sign of code.
+function looksLikeLabel(value) {
+  if (value.length < 2 || value.length > 1000 || SOURCE_SCRIPT.test(value) || FILE_LIKE.test(value)) return false;
+  if (/[<>=;_#$`\\]|::|\/\/|\.\w/.test(value) || /[{}]/.test(value.replace(/\{\w+(?::\w+)?\}/g, ''))) return false;
+  if (!/^["'(]?\p{Lu}/u.test(value)) return false;
+  // One word: "Back" or "SOUND", never "MenuScene" or "F2".
+  return /\s/.test(value) ? /\p{L}{2}/u.test(value) : /^\p{Lu}(?:[\p{Ll}'-]+|[\p{Lu}'-]+)[.:!?\u2026]*$/u.test(value);
+}
 function drawnCandidates(gameDir) {
   const root = rootOf(gameDir), found = new Set();
   const isP = (token, ...values) => token?.type === 'punct' && values.includes(token.value);
@@ -383,14 +391,21 @@ function drawnCandidates(gameDir) {
     for (const lit of literals) {
       const value = lit.value.trim();
       if (lit.template || lit.developer || (lit.lookupCall && !lit.alias) || SOURCE_SCRIPT.test(value) || value.length > 1000 || settings.has(value)) continue;
-      const [before, last] = lit.prev.slice(-2);
+      const last = lit.prev.at(-1);
       if (isP(last, '===', '!==', '==', '!=') || isP(lit.next, '===', '!==', '==', '!=') || last?.value === 'case') continue;
       if (isP(lit.next, ':') && isP(last, '{', ',')) continue;
-      if (FILE_LIKE.test(value) || /[{}<>=;_]|::|\/\/|^[@#.]/.test(value)) continue;
-      const sentence = /^["'(]?\p{Lu}/u.test(value) && /\p{L}{2,}[,.!?:']*\s+\S*\p{L}/u.test(value);
-      const label = isP(last, '(') && DRAW_CALLS.test(before?.value) && /^\p{Lu}\p{Ll}+[.:!?]*$/u.test(value);
-      if (sentence || label) found.add(lit.value);
+      if (looksLikeLabel(value)) found.add(value);
     }
+  }
+  // Labels in the plugins' own data files (menus, themes, catalogs).
+  const collect = value => {
+    if (typeof value === 'string') { if (looksLikeLabel(value.trim())) found.add(value.trim()); }
+    else if (value && typeof value === 'object') Object.values(value).forEach(collect);
+  };
+  const dataDir = path.join(root, 'data');
+  for (const name of fs.existsSync(dataDir) ? fs.readdirSync(dataDir) : []) {
+    if (!/\.json$/i.test(name) || DATABASE.test(name)) continue;
+    try { collect(JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8').replace(/^\uFEFF/, ''))); } catch { /* read elsewhere */ }
   }
   return [...found];
 }

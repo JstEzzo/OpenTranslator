@@ -15,6 +15,15 @@ function variableScriptText(script) {
   if (!match || (match[1] === '`' && match[2].includes('${'))) return null;
   return { quote: match[1], value: decodeLiteral(match[2]) };
 }
+// Audit 2026-12-26: a whole sentence in a plugin's own data file is shown text
+// whatever its field is called ("lines", "summary", "body"): an id, a file name
+// or a command is never written with a capital, several words and a full stop.
+function isProse(value) {
+  const text = String(value).trim();
+  return /^["'\u201c\u2018(*]*(?:\\[A-Za-z]+\[[^\]]*\])*\p{Lu}/u.test(text) && /[.!?\u2026]["'\u201d\u2019)*]*$/.test(text) &&
+    (text.match(/(?<![\p{L}\d])\p{L}[\p{L}'\u2019-]*(?![\p{L}\d(=])/gu) || []).length >= 3 && /\s\p{Ll}{2,}/u.test(text) &&
+    !/[;=<>`]|\$\{|\/\//.test(text.replace(/\\[A-Za-z]+<[^>]*>/g, ''));
+}
 const KEY_TYPE_LISTS = ['elements','skillTypes','weaponTypes','armorTypes','equipTypes'];
 const SOURCE_SCRIPT = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff66-\uff9f\uac00-\ud7af]/;
 const STANDARD_FILES = new Set(['Actors','Animations','Armors','Classes','CommonEvents','Enemies','Items','MapInfos','Skills','States',
@@ -255,12 +264,13 @@ function extract(root, options = {}) {
       // no key that points at an asset or record, is text.
       else if(!STANDARD_FILES.has(stem)) {
         const last=keys.findLast(key=>typeof key==='string');
+        const prose=isProse(node);
         // A value in the game's script under a key that names nothing (a, b, a
         // list of phrases) is shown text too, unless the game looks it up.
         allowed=Boolean(last) && (Annotations.isDisplayName(last) || /^(?:category|genre|group)$/i.test(last) ||
-          SOURCE_SCRIPT.test(node) || (options.verify && /\p{L}/u.test(node))) &&
+          SOURCE_SCRIPT.test(node) || prose || (options.verify && /\p{L}/u.test(node))) &&
           !isSourceKey(get(data,keys.slice(0,-1)),keys.at(-1)) &&
-          !keys.some(key=>typeof key==='string' && Annotations.words(key).some(word=>REFERENCE_KEYS.has(word))) &&
+          !(prose || options.verify ? [last] : keys).some(key=>typeof key==='string' && Annotations.words(key).some(word=>REFERENCE_KEYS.has(word))) &&
           (options.verify || (!Annotations.looksTechnical(node) && !isAsset(node)));
         nameLike=true;
       }

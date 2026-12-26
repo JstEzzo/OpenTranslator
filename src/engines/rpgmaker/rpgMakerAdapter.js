@@ -143,7 +143,9 @@ class RpgMakerAdapter extends BaseEngineAdapter {
       const known = new Set();
       // Audit 2026-12-23: a registry game also draws labels from its own code. One seen
       // in its original form was not covered by the files, even when they hold it too.
-      if (!language?.keepsData || verify) for (const t of rawTexts) for (const value of [t.clean, t.original, t.currentOriginal]) if (typeof value === 'string') known.add(value);
+      // With no translation in the files, a recorded text was drawn in the original language: it is needed.
+      const applied = verify || this.backupManager.listSessions(gameDir).length > 0;
+      if (!language?.keepsData ? applied : verify) for (const t of rawTexts) for (const value of [t.clean, t.original, t.currentOriginal]) if (typeof value === 'string') known.add(value);
       if (language) for (const t of nativeData.texts) for (const value of [t.clean, t.original, ...(t.sourceLines || [])]) known.add(value);
       // In a game written in Latin letters the labels of its plugins are only known when drawn.
       const { hasNonLatinScript } = require('../../core/quality/scriptDetector');
