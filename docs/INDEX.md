@@ -34,4 +34,3 @@ Current guides are written in English or Portuguese. Earlier reports were remove
 - [Online translators](pesquisa/pesquisa-tradutores-online.md)
 - [Faster translation ideas](pesquisa/ideias-traducao-rapida.md)
 - [MTool analysis](pesquisa/analise-mtool.md)
-- [Offline translation (disabled) and dialogue wrapping](LOCAL_TRANSLATION.md)

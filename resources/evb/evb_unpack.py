@@ -9,13 +9,14 @@ host exe via --ignore-pe). In --list mode it prints the table of contents and
 extracts nothing, which is what detection uses to tell MV (www/data/...) from
 MZ (data/...). evbunpack lives in the sibling site-packages/ dir; the embedded
 CPython ignores PYTHONPATH when a ._pth file is present, so we put it on
-sys.path explicitly.
+sys.path explicitly. pefile, which evbunpack needs, comes from the Unity copy.
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "site-packages"))
+sys.path.append(os.path.join(HERE, "..", "unity", "site-packages"))
 
 
 def main() -> int:

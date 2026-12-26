@@ -94,13 +94,13 @@ Pai e filho foram achados por busca automática no código. Uma ligação montad
 
 ## Números
 
-Contagem de 2026-12-23. Os dados de uso mudam sozinhos.
+Contagem de 2026-12-26. Os dados de uso mudam sozinhos.
 
 | Grupo | Arquivos | Como está explicado |
 |---|---|---|
-| Do projeto | 667 | Um por um |
-| Terceiros e dados de uso | 1471 | Por pacote ou pasta |
-| **Total** | **2138** | |
+| Do projeto | 659 | Um por um |
+| Terceiros e dados de uso | 1465 | Por pacote ou pasta |
+| **Total** | **2124** | |
 
 ## O caminho principal
 
@@ -129,7 +129,6 @@ Não quer dizer que são inúteis: vários são comandos que uma pessoa roda.
 - `resources/rpgMakerObservationProbe.js`: observa textos numa cópia de teste do MV/MZ
 - `resources/unity/xunity_plugin/UltraBatchEndpoint.csproj`: receita para compilar o plugin
 - `tools/clean-windows/run.ps1`: abre o Windows Sandbox e testa o pacote
-- `tools/maintenance/cleanup_project.js`: atalho da limpeza do projeto
 - `tools/pluginCorpusAudit.js`: mede as regras sobre muitos plugins de RPG Maker
 - `tools/reprocessIdentity.js`: acha linhas de Ren'Py que ficaram iguais ao original
 
@@ -665,7 +664,7 @@ Testes que o conferem: `nativeMessageBlocks.test.js`, `qaDecisionBranches.test.j
 **`scriptDetector.js`** (filho)  
 Serve para: Descobre o idioma pela escrita.  
 Como funciona: Conta letras de cada alfabeto e decide se o texto foi mesmo traduzido.  
-Pai: `coverageGuarantor.js`, `lineReview.js`, `translationPipeline.js`, `runtimeLayer.js`, `cache.js`, `providerRotation.js`, `translator.js`, `reprocessIdentity.js`.  
+Pai: `coverageGuarantor.js`, `lineReview.js`, `translationPipeline.js`, `overrideFolder.js`, `runtimeLayer.js`, `cache.js`, `providerRotation.js`, `translator.js`, `reprocessIdentity.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `rpgLanguageFiles.test.js`, `unityNamedPlaceholders.test.js`, `providerRotation.test.js`, `coverageTruth.test.js`, `identityReprocessCycle.test.js` e mais 5.
 
@@ -886,7 +885,7 @@ Testes que o conferem: `writeCrash.test.js`, `adapterReview.test.js`, `electronE
 **`asarUtil.js`** (filho)  
 Serve para: Lê o pacote `.asar`.  
 Como funciona: Confere o cabeçalho, lista e extrai arquivos.  
-Pai: `electronAdapter.js`, `tyranoFormat.js`.  
+Pai: `electronAdapter.js`, `overrideFolder.js`, `tyranoFormat.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `adapterReview.test.js`, `electronExtractNoWrite.test.js`, `electronWebBundle.test.js`, `scriptEngines.test.js`.
 
@@ -1212,7 +1211,7 @@ Filhos: `backupManager.js`, `baseEngineAdapter.js`, `codeProtector.js`, `placeho
 Serve para: Lê e grava RPG Maker MV e MZ.  
 Como funciona: Junta todos os módulos desta pasta e grava dentro da transação.  
 Pai: `engineRegistry.js`.  
-Filhos: `backupManager.js`, `partialApply.js`, `baseEngineAdapter.js`, `gameEngine.js`, `codeProtector.js`, `translationMemory.js`, `rollbackResult.js`, `extractor.js`, `src/engines/rpgmaker/installCheats.js`, `installTextWrap.js`, `languageFiles.js`, `nativeTextData.js`, `pageTitle.js`, `pluginScriptText.js`, `pluginTextData.js`, `rpgMakerRubyHandler.js`, `runtimeLayer.js`.  
+Filhos: `backupManager.js`, `partialApply.js`, `baseEngineAdapter.js`, `gameEngine.js`, `codeProtector.js`, `translationMemory.js`, `rollbackResult.js`, `extractor.js`, `src/engines/rpgmaker/installCheats.js`, `installTextWrap.js`, `languageFiles.js`, `nativeTextData.js`, `pageTitle.js`, `pluginScriptText.js`, `pluginTextData.js`, `rpgMakerRubyHandler.js`, `runtimeLayer.js`, `uiTerms.js`.  
 Testes que o conferem: `pipelineTransaction.test.js`, `adapterRuntimeContract.test.js`, `compatibilityRepair.test.js`, `rpgLanguageFiles.test.js`, `rpgMakerAppliedSessions.test.js` e mais 8.
 
 **`rpgMakerPluginsFile.js`** (filho)  
@@ -1683,7 +1682,7 @@ Testes que o conferem: `auditContracts.test.js`, `loggerRepeats.test.js`.
 **`pythonResolver.js`** (filho)  
 Serve para: Acha o Python a usar.  
 Como funciona: Prefere o que vem no programa e depois os instalados.  
-Pai: `imageTranslationService.js`, `godotAdapter.js`, `rpgMakerRubyHandler.js`, `unityAdapter.js`, `wolfAdapter.js`, `cleanup_project.js`.  
+Pai: `imageTranslationService.js`, `godotAdapter.js`, `rpgMakerRubyHandler.js`, `unityAdapter.js`, `wolfAdapter.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `renpyArchiveSafety.test.js`, `godotDialogicLines.test.js`, `nonGameInputs.test.js`, `visualLocalization.test.js`, `projectCleanup.test.js` e mais 1.
 
@@ -1766,7 +1765,7 @@ Serve para: Base que toda a tela usa.
 Como funciona: Fala com o servidor, guarda o estado, protege textos contra código e salva as configurações.  
 Pai: `app.js`, `cheats.js`, `compatibility.js`, `editGame.js`, `games.js`, `jobs.js`, `library.js`, `logPanel.js`, `page.js`, `saves.js`, `settings.js`, `tools.js`.  
 Filhos: `library.js`, `texts.js`.  
-Testes que o conferem: `imageTranslationUi.py`, `mzRuntimeFixture.html`.
+Testes que o conferem: `mzRuntimeFixture.html`.
 
 **`editGame.js`** (pai e filho)  
 Serve para: Janela de um jogo.  
@@ -1820,8 +1819,7 @@ Filhos: `core.js`, `editGame.js`, `games.js`, `library.js`, `saves.js`, `texts.j
 Serve para: Textos em inglês e listas de idiomas.  
 Como funciona: Cada parte da tela pega daqui os nomes; o português fica em `ui/i18n.js`.  
 Pai: `cheats.js`, `compatibility.js`, `core.js`, `editGame.js`, `games.js`, `library.js`, `page.js`, `saves.js`, `settings.js`, `tools.js`.  
-Filhos: nenhum.  
-Testes que o conferem: `godotPckHeader.test.py`.
+Filhos: nenhum.
 
 **`tools.js`** (pai e filho)  
 Serve para: Botões de ferramentas.  
@@ -1932,7 +1930,7 @@ Serve para: Observa textos numa cópia de teste do MV/MZ.
 Como funciona: Anota o que é desenhado; só para investigar defeitos.  
 Pai: nenhum no programa; só os testes o usam.  
 Filhos: nenhum.  
-Testes que o conferem: `visualRpgUi.py`, `gameObservation.test.js`.
+Testes que o conferem: `gameObservation.test.js`.
 
 **`stop-owned-process.ps1`** (filho)  
 Serve para: Encerra um processo nosso com segurança.  
@@ -1959,7 +1957,7 @@ Serve para: Apaga o texto antigo e escreve o novo na imagem.
 Como funciona: Usa o G'MIC para refazer o fundo.  
 Pai: `imageTranslationService.js`.  
 Filhos: `visual_geometry.py`, `visual_title_card.py`.  
-Testes que o conferem: `title_card_matrix.py`, `visualLocalizationFixture.py`.
+Testes que o conferem: `visualLocalizationFixture.py`.
 
 **`visual_ocr.py`** (pai e filho)  
 Serve para: Lê o texto das imagens.  
@@ -2190,7 +2188,6 @@ Serve para: Traduz e desfaz um jogo inventado.
 Como funciona: Usa o programa empacotado, sem internet.  
 Pai: `release.yml`, `inside.ps1`.  
 Filhos: nenhum.  
-Testes que o conferem: `visualRpgUi.py`.
 
 **`run.ps1`** (pai)  
 Serve para: Abre o Windows Sandbox e testa o pacote.  
@@ -2200,16 +2197,10 @@ Filhos: `inside.ps1`.
 
 ### `tools/maintenance`
 
-**`cleanup_project.js`** (pai)  
-Serve para: Atalho da limpeza do projeto.  
-Como funciona: Só chama o arquivo Python abaixo.  
-Pai: nenhum.  
-Filhos: `pythonResolver.js`, `project_cleanup.py`.
-
 **`project_cleanup.py`** (pai e filho)  
 Serve para: Arquiva sobras do projeto.  
 Como funciona: Move alvos definidos e confere os códigos; nunca pega dados do usuário.  
-Pai: `cleanup_project.js`.  
+Pai: nenhum. É um comando que uma pessoa roda.  
 Filhos: `skills-lock.json`.  
 Testes que o conferem: `projectCleanup.test.js`.
 
@@ -2281,18 +2272,6 @@ Filhos: nenhum.
 
 ### `tests/manual`
 
-**`imageQueueUi.py`** (sozinho)  
-Serve para: Teste manual da fila de imagens.  
-Como funciona: Usa a tela de verdade para pausar e continuar.  
-Pai: nenhum.  
-Filhos: nenhum.
-
-**`imageTranslationUi.py`** (pai)  
-Serve para: Teste manual da aba de imagens.  
-Como funciona: Abre a tela num servidor separado e percorre as etapas.  
-Pai: nenhum.  
-Filhos: `core.js`.
-
 **`makeVisualOcrFixtures.py`** (sozinho)  
 Serve para: Cria imagens inventadas com texto.  
 Como funciona: Gera sempre as mesmas imagens e as respostas certas.  
@@ -2311,12 +2290,6 @@ Como funciona: Monta o jogo, traduz pela linha de comando e abre.
 Pai: nenhum.  
 Filhos: `main.js`, `mzRuntimeFixture.html`.
 
-**`title_card_matrix.py`** (pai)  
-Serve para: Teste manual de títulos em imagem.  
-Como funciona: Desenha várias combinações e compara.  
-Pai: nenhum.  
-Filhos: `visual_localization.py`.
-
 **`visualLocalizationFixture.py`** (pai e filho)  
 Serve para: Imagens inventadas para troca de texto.  
 Como funciona: Cria a imagem, traduz e confere o resultado.  
@@ -2328,18 +2301,6 @@ Serve para: Compara leitura automática e revisão humana.
 Como funciona: Mede o acerto do texto e da posição.  
 Pai: nenhum.  
 Filhos: nenhum.
-
-**`visualOrientationUi.py`** (sozinho)  
-Serve para: Teste manual de texto girado.  
-Como funciona: Passa recortes girados pela tela.  
-Pai: nenhum.  
-Filhos: nenhum.
-
-**`visualRpgUi.py`** (pai)  
-Serve para: Teste manual de imagem de RPG Maker.  
-Como funciona: Revisa três versões e aplica uma pela tela.  
-Pai: nenhum.  
-Filhos: `rpgMakerObservationProbe.js`, `probe.js`.
 
 ### `tests/regression`
 
@@ -3544,13 +3505,7 @@ Filhos: `engineCompatibility.json`, `ENGINE_SUPPORT_MATRIX.md`.
 Serve para: Índice da documentação.  
 Como funciona: Lista com atalhos para os outros guias.  
 Pai: `AGENTS.md`, `README.md`.  
-Filhos: `README.md`, `ARQUIVOS.md`, `GUIA-DETALHADO.md`, `LOCAL_TRANSLATION.md`, `PRODUCTION_MANIFEST.md`, `PRODUCT_ROADMAP.md`, `REFERENCIA-RPC.md`, `ADAPTER_API.md`, `ARCHITECTURE.md`, `GAME_TEXT_LAYOUT.md`, `RECOVERY.md`, `THREAT_MODEL.md`, `TRANSLATION_EDITOR.md`, `achados.md`, `pendencias-antigas.md`, `ENGINE_SUPPORT_MATRIX.md`, `OPENTRANSLATOR_CLI.md`, `analise-mtool.md`, `ideias-traducao-rapida.md`, `pesquisa-tradutores-online.md`, `TROUBLESHOOTING.md`, `USER_GUIDE.md`.
-
-**`LOCAL_TRANSLATION.md`** (filho)  
-Serve para: Diz que a tradução offline foi desativada.  
-Como funciona: Aviso curto.  
-Pai: `INDEX.md`.  
-Filhos: nenhum.
+Filhos: `README.md`, `ARQUIVOS.md`, `GUIA-DETALHADO.md`, `PRODUCTION_MANIFEST.md`, `PRODUCT_ROADMAP.md`, `REFERENCIA-RPC.md`, `ADAPTER_API.md`, `ARCHITECTURE.md`, `GAME_TEXT_LAYOUT.md`, `RECOVERY.md`, `THREAT_MODEL.md`, `TRANSLATION_EDITOR.md`, `achados.md`, `pendencias-antigas.md`, `ENGINE_SUPPORT_MATRIX.md`, `OPENTRANSLATOR_CLI.md`, `analise-mtool.md`, `ideias-traducao-rapida.md`, `pesquisa-tradutores-online.md`, `TROUBLESHOOTING.md`, `USER_GUIDE.md`.
 
 **`PIXEL-GAME-MAKER.md`** (filho)  
 Serve para: Suporte ao Pixel Game Maker.  
@@ -3635,7 +3590,7 @@ Filhos: nenhum.
 Serve para: O que funciona em cada tipo de jogo.  
 Como funciona: Tabela com provas e limites.  
 Pai: `AGENTS.md`, `README.md`, `GUIA-DETALHADO.md`, `INDEX.md`, `ARCHITECTURE.md`.  
-Filhos: `automationCompatibilityEvidence.json`, `engineCompatibility.json`, `PIXEL-GAME-MAKER.md`, `GODOT_VERSOES.md`, `OPENTRANSLATOR_QUALITY_AUDIT.md`, `writeCrash.test.js`.  
+Filhos: `automationCompatibilityEvidence.json`, `engineCompatibility.json`, `PIXEL-GAME-MAKER.md`, `GODOT_VERSOES.md`, `writeCrash.test.js`.  
 Testes que o conferem: `docsMatchCode.test.js`.
 
 **`GODOT_VERSOES.md`** (filho)  
@@ -3651,12 +3606,6 @@ Como funciona: Comandos, opções e códigos de saída.
 Pai: `AGENTS.md`, `README.md`, `INDEX.md`.  
 Filhos: nenhum.  
 Testes que o conferem: `docsMatchCode.test.js`.
-
-**`OPENTRANSLATOR_QUALITY_AUDIT.md`** (filho)  
-Serve para: Qualidade da tradução e das imagens.  
-Como funciona: Explica as checagens.  
-Pai: `ENGINE_SUPPORT_MATRIX.md`.  
-Filhos: nenhum.
 
 ### `docs/pesquisa`
 
@@ -4392,7 +4341,7 @@ São programas prontos, sem código-fonte aqui. A função vem do `loaders/manif
 | `listenPort` | Número da porta de conversa | ninguém cita |
 | `loaderDLL/ver` | Arquivo interno; não consegui saber a função | ninguém cita |
 | `loaderDLL/wm` | Arquivo interno; não consegui saber a função | ninguém cita |
-| `manifest.json` | Lista e explica as peças desta pasta | `legacyGameRestore.js` |
+| `manifest.json` | Lista e explica as peças desta pasta | ninguém cita |
 | `opent_PGMMV_font.ttf` | Letra usada na tela e em jogos | `staticAssetPolicy.js`, `rpcHandlers.js`, `base.css` |
 | `remoteOps.dll` | Lê e escreve na memória do jogo | ninguém cita |
 | `rgssFixFontOff` | Liga ou desliga a troca de letra no RPG Maker antigo | ninguém cita |
@@ -4405,28 +4354,28 @@ Pais: `rpcHandlers.js`, `unpack_renpy_all.py` e `RenPyMediaExtractor.js`. O arqu
 
 | Arquivo | Serve para |
 |---|---|
-| `github/workflows/python-app.yaml` | Teste do autor no GitHub |
-| `gitignore` | O que o Git ignora |
-| `ICENSE` | Licença |
-| `EADME.md` | Explicação do projeto |
-| `ecompiler/__init__.py` | Junta os módulos |
-| `ecompiler/astdump.py` | Mostra a estrutura do script |
-| `ecompiler/atldecompiler.py` | Refaz animações |
-| `ecompiler/magic.py` | Lê dados do Ren'Py sem ter o Ren'Py |
-| `ecompiler/renpycompat.py` | Imita partes do Ren'Py |
-| `ecompiler/sl2decompiler.py` | Refaz telas |
-| `ecompiler/testcasedecompiler.py` | Refaz casos de teste |
-| `ecompiler/translate.py` | Trata blocos de tradução |
-| `ecompiler/util.py` | Funções comuns |
-| `eobfuscate.py` | Tenta abrir scripts com cabeçalho mudado |
-| `etup.py` | Instalação |
-| `n.rpyc/.gitignore` | O que o Git ignora |
-| `n.rpyc/README.md` | Explicação do projeto |
-| `n.rpyc/compile.py` | Monta a versão que roda dentro do jogo |
-| `n.rpyc/makefile` | Receita de montagem |
-| `n.rpyc/requirements.txt` | O que precisa para montar |
-| `n.rpyc/unrpyc-compile.py` | Descompila de dentro do jogo |
-| `nrpyc.py` | Transforma `.rpyc` em `.rpy` |
+| `.github/workflows/python-app.yaml` | Teste do autor no GitHub |
+| `.gitignore` | O que o Git ignora |
+| `LICENSE` | Licença |
+| `README.md` | Explicação do projeto |
+| `decompiler/__init__.py` | Junta os módulos |
+| `decompiler/astdump.py` | Mostra a estrutura do script |
+| `decompiler/atldecompiler.py` | Refaz animações |
+| `decompiler/magic.py` | Lê dados do Ren'Py sem ter o Ren'Py |
+| `decompiler/renpycompat.py` | Imita partes do Ren'Py |
+| `decompiler/sl2decompiler.py` | Refaz telas |
+| `decompiler/testcasedecompiler.py` | Refaz casos de teste |
+| `decompiler/translate.py` | Trata blocos de tradução |
+| `decompiler/util.py` | Funções comuns |
+| `deobfuscate.py` | Tenta abrir scripts com cabeçalho mudado |
+| `setup.py` | Instalação |
+| `un.rpyc/.gitignore` | O que o Git ignora |
+| `un.rpyc/README.md` | Explicação do projeto |
+| `un.rpyc/compile.py` | Monta a versão que roda dentro do jogo |
+| `un.rpyc/makefile` | Receita de montagem |
+| `un.rpyc/requirements.txt` | O que precisa para montar |
+| `un.rpyc/unrpyc-compile.py` | Descompila de dentro do jogo |
+| `unrpyc.py` | Transforma `.rpyc` em `.rpy` |
 
 ### Outros componentes
 
@@ -4435,7 +4384,7 @@ Pais: `rpcHandlers.js`, `unpack_renpy_all.py` e `RenPyMediaExtractor.js`. O arqu
 | `bin/node.exe` | 1 | Node.js que roda o servidor e a linha de comando | `OpenTranslator.exe`, `opentranslator.cmd` |
 | `resources/renpy/python` | 35 | Python que acompanha o programa. `python.exe` roda os `.py`; os `.pyd` e as DLLs são partes dele; `python312.zip` é a biblioteca padrão | `pythonResolver.js`, `gameEngine.js` |
 | `resources/gmic` | 34 | Editor de imagens G'MIC. `gmic.exe` é o programa; as DLLs leem PNG, JPEG, WebP e TIFF, fazem contas e conexão | `visual_localization.py`, `imageTranslationService.js` |
-| `resources/evb/site-packages` | 10 | `evbunpack` abre o pacote; `pefile`, `peutils` e `ordlookup` leem executáveis; `aplib` descompacta | `evb_unpack.py` |
+| `resources/evb/site-packages` | 4 | `evbunpack` abre o pacote e `aplib` descompacta; o `pefile` vem da pasta do Unity | `evb_unpack.py` |
 | `resources/unity/site-packages`: UnityPy | 98 | Lê e grava arquivos do Unity | `unity_asset_bridge.py`, `extract_unity_helper.py` |
 | `resources/unity/site-packages`: PIL | 122 | Imagens | UnityPy |
 | `resources/unity/site-packages`: archspec | 78 | Reconhece o processador | astc_encoder |
@@ -4449,7 +4398,7 @@ Pais: `rpcHandlers.js`, `unpack_renpy_all.py` e `RenPyMediaExtractor.js`. O arqu
 | `resources/unity/site-packages`: lz4 | 13 | Descompacta LZ4 | UnityPy |
 | `resources/unity/site-packages`: brotli.py | 8 | Descompacta Brotli | UnityPy |
 | `resources/unity/site-packages`: dnfile | 17 | Lê DLLs .NET | não confirmei |
-| `resources/unity/site-packages`: pefile.py | 12 | Lê executáveis | dnfile |
+| `resources/unity/site-packages`: pefile.py | 12 | Lê executáveis | dnfile, `evb_unpack.py` |
 | `resources/unity/site-packages`: bin | 2 | Comandos instalados junto | instalador do Python |
 | `third-party/python/TypeTreeGeneratorAPI` | 4 | Descobre o formato dos objetos do Unity | `unity_bundle_text.py`, `unity_ui.py` |
 | `third-party/python/typetreegeneratorapi-…dist-info` | 7 | Ficha e licença da biblioteca acima | instalador do Python |
@@ -4472,7 +4421,6 @@ O programa cria estes arquivos sozinho enquanto você usa. Só contei e identifi
 | `data/owned_processes.json` | 1 | Processos abertos pelo programa | `ownedProcessRegistry.js` |
 | `data/provider-cooldowns.json` | 1 | Serviços em pausa | `globalCircuitBreaker.js` |
 | `data/runtime_texts.json` | 1 | Textos captados com o jogo aberto | `runtimeTextManager.js` |
-| `data/update-check.json` | 1 | Última busca por versão nova | `updateCheck.js` |
 | `data/jobs/` | 104 | Trabalhos de tradução e pontos de parada | `jobSystem.js` |
 | `data/receipts/` | 8 | Recibos para o `verify` | `verificationReceipt.js` |
 | `data/transactions/` | 4 | Diário das gravações | `transactionJournal.js` |
