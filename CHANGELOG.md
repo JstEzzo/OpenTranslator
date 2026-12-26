@@ -10,6 +10,7 @@
 - The speed test, which showed invented numbers, and the evidence matrix, which showed the wrong fields, were removed.
 - The self-test checks the code protection and the provider pause that translations really use, and shows which check failed.
 - Native pieces of other authors without a licence no longer come with the program. Unreal containers compressed with Oodle are refused with a message during media extraction.
+- Extracting images keeps every version of a file with the same name. The third one used to erase the second.
 
 ## 1.0.0 Preview 2 — December 2026
 

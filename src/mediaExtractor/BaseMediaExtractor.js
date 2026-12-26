@@ -42,16 +42,12 @@ class BaseMediaExtractor {
         // Different content: preserve without silent overwrite
         const ext = path.extname(destPath);
         const base = destPath.slice(0, destPath.length - ext.length);
-        const altDest = `${base}.loose${ext}`;
-        if (fs.existsSync(altDest)) {
-          const altStat = fs.statSync(altDest);
-          if (altStat.size === srcStat.size) {
-            const altBuf = fs.readFileSync(altDest);
-            const srcBuf = fs.readFileSync(srcPath);
-            if (altBuf.equals(srcBuf)) {
-              return { written: false, duplicate: true, collision: true };
-            }
+        let altDest = `${base}.loose${ext}`;
+        for (let copy = 2; fs.existsSync(altDest); copy++) {
+          if (fs.statSync(altDest).size === srcStat.size && fs.readFileSync(altDest).equals(fs.readFileSync(srcPath))) {
+            return { written: false, duplicate: true, collision: true };
           }
+          altDest = `${base}.loose${copy}${ext}`;
         }
         fs.copyFileSync(srcPath, altDest);
         return { written: true, duplicate: false, collision: true, altDest };

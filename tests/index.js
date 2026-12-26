@@ -91,6 +91,9 @@ const SUITES = [
   { group: 'unit', name: 'googleAdaptiveBatch', file: 'tests/unit/providers/googleAdaptiveBatch.test.js', desc: 'Plain Google 429 shrinks requests and continues; 429 with CAPTCHA page pauses with the long cooldown' },
   { group: 'unit', name: 'providerRotation', file: 'tests/unit/providers/providerRotation.test.js', desc: 'Multi provider: Google, Bing and Papago take turns; a blocked service leaves the rotation and the job waits and continues' },
   { group: 'unit', name: 'offlineDisabled', file: 'tests/unit/providers/offlineDisabled.test.js', desc: 'Offline translation removed: old settings read as Google, explicit OFFLINE_TRANSLATION_DISABLED everywhere' },
+  { group: 'unit', name: 'fileCatalog', file: 'tests/unit/project/fileCatalog.test.js', desc: 'The file catalog finds missing, repeated and stale entries' },
+  { group: 'unit', name: 'replaceFile', file: 'tests/unit/backup/replaceFile.test.js', desc: 'A game file is replaced whole or not at all' },
+  { group: 'unit', name: 'mediaExtractor', file: 'tests/unit/images/mediaExtractor.test.js', desc: 'Images and sounds copied out of an invented game' },
   { group: 'unit', name: 'docsMatchCode', file: 'tests/unit/project/docsMatchCode.test.js', desc: 'Guides: links, commands, RPC list and engine status match the code' },
   { group: 'unit', name: 'codeRestoration', file: 'tests/unit/quality/codeRestoration.test.js', desc: 'Game codes put back after translation: repaired when certain, refused when ambiguous' },
   { group: 'unit', name: 'backupRefusals', file: 'tests/unit/backup/backupRefusals.test.js', desc: 'Each reason to refuse a backup or restore: damaged, another game, outside paths, links, duplicates' },
@@ -140,6 +143,7 @@ const SUITES = [
     file: 'tests/security/xss_ui.test.js',
     desc: 'Sanitização XSS da UI',
   },
+  { group: 'security', name: 'localAccessRules', file: 'tests/security/localAccessRules.test.js', desc: 'Who may talk to the local server and which files it serves' },
   {
     group: 'security',
     name: 'owned_process',

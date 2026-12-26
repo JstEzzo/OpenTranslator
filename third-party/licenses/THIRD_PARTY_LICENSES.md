@@ -8,7 +8,7 @@ Este documento audita a conformidade de licenciamento de todas as ferramentas e 
 
 ### UnityPy
 * **Versão**: 1.25.2
-* **Repositório**: https://github.com/KrzysztofLesiak/UnityPy
+* **Repositório**: https://github.com/K0lb3/UnityPy
 * **Licença**: **MIT License**
 * **Redistribuição permitida?**: SIM
 * **Uso comercial permitido?**: SIM
@@ -16,7 +16,7 @@ Este documento audita a conformidade de licenciamento de todas as ferramentas e 
 * **Status no OpenTranslator**: Embarcado em `resources/unity/site-packages/` com dependências `pycryptodome`, `texture2ddecoder`, `pillow`.
 
 ### Python Embedded Runtime
-* **Versão**: 3.12.9
+* **Versão**: 3.12.7
 * **URL**: https://www.python.org/downloads/windows/
 * **Licença**: **Python Software Foundation (PSF) License**
 * **Redistribuição permitida?**: SIM
@@ -24,19 +24,26 @@ Este documento audita a conformidade de licenciamento de todas as ferramentas e 
 * **Status no OpenTranslator**: Embarcado em `resources/renpy/python/` para portabilidade autônoma sem exigir `python` global.
 
 ### Node.js Portable Runtime
-* **Versão**: 20.18.3 LTS (win-x64)
+* **Versão**: 24.18.0 (win-x64)
 * **URL**: https://nodejs.org/
 * **Licença**: **MIT License**
 * **Redistribuição permitida?**: SIM
 * **Uso comercial permitido?**: SIM
-* **Status no OpenTranslator**: Embarcado em `Tool/bin/node-v20.18.3-win-x64/`.
+* **Status no OpenTranslator**: Embarcado em `bin/node.exe`.
 
 ### UberWolfCli
 * **Versão**: 1.x
-* **URL**: https://github.com/progr/UberWolf
-* **Licença**: **MIT License / Freeware**
+* **URL**: https://github.com/Sinflower/UberWolf
+* **Licença**: **MIT License**
 * **Redistribuição permitida?**: SIM
 * **Status no OpenTranslator**: Localizado em `resources/UberWolfCli.exe` para descompactação de arquivos `.wolf` e `.dat`.
+
+### Outros programas e fontes
+* **retoc** 0.1.5: https://github.com/trumank/retoc, MIT. Embarcado em `resources/unreal/`.
+* **Mono.Cecil**: https://github.com/jbevain/cecil, MIT. Embarcado em `resources/unity/`.
+* **TypeTreeGeneratorAPI** 0.0.10: https://github.com/UnityPy-Org/TypeTreeGeneratorAPI, MIT. Embarcado em `third-party/python/`.
+* **Noto Sans CJK** 2.004 e **Adobe NotDef** 1.001: SIL Open Font License 1.1. Embarcados em `ui/`.
+* **RapidOCR**: https://github.com/RapidAI/RapidOCR, Apache-2.0. Não embarcado: precisa estar no Python instalado no Windows.
 
 ---
 

@@ -1,6 +1,4 @@
 "use strict";
-const fs = require("fs");
-const path = require("path");
 const catalogue = require("../../../config/engineCompatibility.json");
 const adapters = new Set(["rpgmaker", "renpy", "unity", "wolf", "rgss", "godot", "electron", "unreal", "gamemaker", "construct", "defold", "gdevelop", "cocos", "generic"]);
 // Implementation is scoped separately from evidence. Unknown is not a passed test.
@@ -31,12 +29,6 @@ class EngineCapabilityMatrix {
   static getFormattedTable() {
     return declarations().map(row => ({ ENGINE: row.name, VERSIONS: row.versions.join(", "),
       STATUS: row.status, SCOPE: row.notes, EVIDENCE: row.evidenceScope }));
-  }
-  static saveMatrixFile(targetDir) {
-    const file = path.join(targetDir || path.resolve(__dirname, "../../../data"), "capability-matrix.json");
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(declarations(), null, 2), "utf8");
-    return file;
   }
 }
 module.exports = EngineCapabilityMatrix;

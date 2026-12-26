@@ -49,29 +49,15 @@ assert.strictEqual(table.length, profiles.length);
 for (const status of ['PARTIAL', 'INCOMPLETE']) assert.strictEqual(count(table, status), count(profiles.map(profile => profile.status), status), status);
 pass++;
 
-// 5. docs/ARQUIVOS.md, the owner's main guide, has one entry per project file and none for a file that is gone.
-// Third-party libraries are described there by package, so they are left out here.
-const { execFileSync, spawnSync } = require('child_process');
-const thirdParty = /^(node_modules|third-party)\/|site-packages\/|^resources\/renpy\/(python|unrpyc_v2)\/|^loaders\//;
-const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64e6 })
-  .split('\0').filter(file => file && fs.existsSync(path.join(root, file)));
-const mapped = new Set();
-let folder = null;
-for (const line of read('docs/ARQUIVOS.md').split(/\r?\n/)) {
-  if (line.startsWith('## ')) folder = null;
-  const section = line.match(/^### `([^`]+)`/);
-  if (section) folder = section[1] === 'OpenTranslator' ? '' : section[1] + '/';
-  const entry = line.match(/^\*\*`([^`]+)`\*\*/);
-  if (entry && folder !== null) mapped.add(folder + entry[1]);
-  const loader = line.match(/^\| `([^`]+)` \|/);
-  if (loader && folder === 'loaders/') mapped.add(folder + loader[1]);
-}
-const wanted = tracked.filter(file => !thirdParty.test(file) || file.startsWith('loaders/'));
-assert.deepStrictEqual(wanted.filter(file => !mapped.has(file)), [], 'Files with no entry in docs/ARQUIVOS.md: add one before creating a file');
-// Files git ignores exist only on the owner's computer: a clean clone does not have them.
-const absent = [...mapped].filter(file => !fs.existsSync(path.join(root, file)));
-const ignored = new Set((spawnSync('git', ['check-ignore', '-z', '--stdin'], { cwd: root, input: absent.join('\0'), encoding: 'utf8' }).stdout || '').split('\0'));
-assert.deepStrictEqual(absent.filter(file => !ignored.has(file)), [], 'docs/ARQUIVOS.md describes files that no longer exist');
+// 5. The file catalog has one card per project file, and its parents, children, tests and counts are current.
+const catalog = require('../../../tools/fileCatalog.js');
+assert.deepStrictEqual(catalog.check(read(catalog.CATALOG)), [], 'The file catalog is out of date: run node tools/fileCatalog.js');
+pass++;
+
+// 6. The owner's main guide names only files and folders that exist. Usage data and tools outside Git may be absent.
+const outsideGit = /^(data|gameLib|scratch|bin|node_modules|loaders|resources\/gmic)\//;
+const named = [...read('docs/ARQUIVOS.md').matchAll(/`((?:[\w.-]+\/)+[\w.-]*)`/g)].map(match => match[1]).filter(name => !outsideGit.test(name));
+assert.deepStrictEqual(named.filter(name => !fs.existsSync(path.join(root, name))), [], 'docs/ARQUIVOS.md names something that does not exist');
 pass++;
 
 console.log(`pass=${pass} fail=0`);
