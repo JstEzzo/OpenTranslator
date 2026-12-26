@@ -170,6 +170,22 @@ class GameService {
       || (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath));
   }
 
+  // What can be known about the translated screens, without opening the game.
+  async visualCheck(gamePath) {
+    if (!gamePath || !fs.existsSync(gamePath)) return { ok: false, error: 'Game directory is unavailable.' };
+    const detection = await EngineDetector.detect(gamePath), gameDir = await this.gameFolder(gamePath, detection);
+    const managers = [...this.getBackupStores(defaultRegistry.resolveAdapter(detection)).values()];
+    const Written = require('./backup/writtenRecord'), LineReview = require('./quality/lineReview');
+    const measured = ['mv', 'mz'].includes(String(detection.engine).toLowerCase());
+    const report = await require('./quality/visualQAEngine').check(gameDir, {
+      translated: Written.sessions(gameDir, managers).length > 0,
+      changed: Written.changedSince(gameDir, managers),
+      review: LineReview.list(LineReview.gameIdentity(gameDir), { limit: 1 }),
+      leftovers: require('./quality/leftovers').find,
+      screen: measured ? require('../engines/rpgmaker/runtimeLayer').screenReport(gameDir) || false : null });
+    return { ok: true, report };
+  }
+
   // The list of lines of the last translation, and a correction to one line.
   async lineReview(gamePath, params = {}) {
     if (!gamePath || !fs.existsSync(gamePath)) return { ok: false, error: 'Game directory is unavailable.' };

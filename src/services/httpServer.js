@@ -473,9 +473,9 @@ function openBrowser(url) {
     '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
   ];
-  // --remote-debugging-port is added ONLY when explicitly requested (visual QA).
+  // --remote-debugging-port is added ONLY when explicitly requested.
   // Antes era sempre 9222, o que expunha um port CDP aberto na maquina do
-  // usuario e colidia com runVisualQA.
+  // usuario.
   if (process.env.OPENTRANSLATOR_CDP_PORT) {
     args.push('--remote-debugging-port=' + process.env.OPENTRANSLATOR_CDP_PORT);
   }

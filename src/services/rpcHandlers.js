@@ -2209,17 +2209,7 @@ const handlers = {
   },
 
   async runVisualQA(params = {}) {
-    const VisualQAEngine = require("../core/quality/visualQAEngine");
-    const qa = new VisualQAEngine();
-    const resolvedDir = resolveGameDir(params);
-
-    const report = await qa.runAutomatedQA({
-      gameDir: resolvedDir,
-      cdpPort: params.cdpPort || 9222,
-      pid: params.pid
-    });
-
-    return { ok: true, report };
+    return await gameService.visualCheck(resolveGameDir(params));
   },
 
   getRuntimeTexts(params = {}) {

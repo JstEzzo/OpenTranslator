@@ -111,7 +111,7 @@ export function openEdit(key, translationFirst = false) {
       <button id="mLineReview" class="btn sm" title="Read the original and the translation of each line, see why a line stayed pending, and correct it">Review and correct lines</button>
       <button id="mPackage" class="btn sm" title="Make a ZIP with only the files that the translation changed">Translation package (ZIP)</button>
       <button id="mUntranslatedGame" class="btn sm" title="Find untranslated texts and pending work by script/language">Untranslated texts</button>
-      <button id="mVisualQAGame" class="btn sm" title="Run the available automated visual QA checks">Visual QA</button>
+      <button id="mVisualQAGame" class="btn sm" title="Look for untranslated lines, changed files and text that does not fit the screen">Visual check</button>
       <button id="mRuntimeTextsGame" class="btn sm" title="Manage captured runtime texts and promote them to translation memory">Runtime texts</button>
       <button id="mRuntimeStart" class="btn sm" title="Start a runtime session with isolated staging to capture texts during play">Start runtime session</button>
       <button id="mRuntimeStop" class="btn sm dgr" style="display:none" title="End the active runtime session and confirm with the server">End session</button>
@@ -153,13 +153,34 @@ export function openEdit(key, translationFirst = false) {
     allowPartial: $("mAllowPartial")?.checked === true,
     allowGenericFallback: $("mAllowGeneric")?.checked === true
   });
+  const VISUAL_STATUS = { PASS: "Nothing wrong was found", ATTENTION: "There is something to look at", NOT_CHECKED: "Not everything could be checked" };
+  function visualCheckText({ status, checks }) {
+    const { files, pending, leftovers, fit } = checks;
+    const NOT_CHECKED = {
+      NOT_TRANSLATED: "not checked: no translation was found", NO_LINE_LIST: "not checked: translate the game once with this version",
+      SAME_LETTERS: "not checked: the target language uses the same letters", NOT_READ: "not checked: the files of this game could not be searched",
+      ENGINE_NOT_MEASURED: "not checked: only RPG Maker MV and MZ games are measured", OPEN_THE_GAME: "not checked yet: open the game, visit the screens and check again" };
+    const row = (label, item, wrong) => `• ${tr(label)}: ` + (item.status === "NOT_CHECKED" ? tr(NOT_CHECKED[item.reason]) : item.count ? `${item.count} ${tr(wrong)}` : tr("nothing wrong"));
+    const lines = [tr(VISUAL_STATUS[status]) + ".", "",
+      row("Game files", files, "changed after the translation"),
+      row("Lines without translation", pending, "in the original language"),
+      row("Leftovers in the game files", leftovers, "texts still in the original language"),
+      row("Text that fits the screen", fit, "texts cut or squeezed")];
+    if (fit.measured) lines.push(`  ${tr("Texts measured on the screens you visited:")} ${fit.measured}`);
+    for (const { kind, text, percent } of fit.examples || []) {
+      const short = text.replace(/\s+/g, " ").slice(0, 80);
+      lines.push(`  – ${short} (${kind === "cut" ? tr("cut") : `${tr("squeezed to")} ${percent}%`})`);
+    }
+    lines.push("", tr("Pictures, crashes and screens you did not open are not part of this check."));
+    return lines.join("\n");
+  }
   // Files changed after the last translation: undoing it blindly would put
   // the old version over the new one, so the user says what happened.
   async function startJob(options) {
     try { return await rpc("startTranslationJob", { gameKey: key, options }); }
     catch (error) {
       if (error.rpcStatus !== "GAME_FILES_CHANGED") throw error;
-      if (!confirm("The game files changed after the last translation. Did you install a new version of the game over it?\n\nOK: keep the new files and translate them.\nCancel: stop here. Nothing is changed.")) throw new Error(tr("Stopped. Nothing was changed."));
+      if (!await customConfirm("The game files changed after the last translation. Did you install a new version of the game over it?\n\nYes: keep the new files and translate them.\nNo: stop here. Nothing is changed.")) throw new Error(tr("Stopped. Nothing was changed."));
       return await rpc("startTranslationJob", { gameKey: key, options: { ...options, gameUpdated: true } });
     }
   }
@@ -167,7 +188,7 @@ export function openEdit(key, translationFirst = false) {
     try { return await rpc("rollbackGame", { gameKey: key, options }); }
     catch (error) {
       if (error.rpcStatus !== "GAME_FILES_CHANGED") throw error;
-      if (!confirm("The game files changed after the last translation, as when a new version is installed over it.\n\nOK: put the old files back over the current ones.\nCancel: stop here. Nothing is changed.")) throw new Error(tr("Stopped. Nothing was changed."));
+      if (!await customConfirm("The game files changed after the last translation, as when a new version is installed over it. Put the old files back over the current ones?\n\nYes: put the old files back.\nNo: stop here. Nothing is changed.")) throw new Error(tr("Stopped. Nothing was changed."));
       return await rpc("rollbackGame", { gameKey: key, options: { ...options, overwriteChanged: true } });
     }
   }
@@ -458,30 +479,18 @@ export function openEdit(key, translationFirst = false) {
   $("mVisualQAGame")?.addEventListener("click", async () => {
     const btn = $("mVisualQAGame");
     btn.disabled = true;
-    btn.textContent = "Running QA...";
-    log("info", "Starting automated visual QA checks...");
+    btn.textContent = tr("Checking…");
     try {
-      const res = await rpc("runVisualQA", { gameKey: key });
-      if (res && res.ok) {
-        const r = res.report || {};
-        const msg = `AUTOMATED VISUAL QA REPORT\n\n` +
-          `OVERALL STATUS: ${r.summary?.status || 'NOT CHECKED'}\n` +
-          `Black screens found: ${r.summary?.blackScreens || 0}\n` +
-          `Text cut off: ${r.summary?.overflowCount || 0}\n` +
-          `Empty buttons: ${r.summary?.emptyButtons || 0}\n` +
-          `Console/crash errors: ${r.summary?.errorsCount || 0}\n\n` +
-          `SCENES CHECKED:\n` +
-          (r.scenes || []).map(sc => `• ${sc.scene}: ${sc.status}`).join('\n');
-        alert(msg);
-        log(r.summary?.status === 'PASS' ? "success" : "warn", `Visual QA completed: status ${r.summary?.status || 'NOT CHECKED'}`);
-      } else {
-        alert("QA failed: " + (res?.error || "Unknown error"));
-      }
+      const { report } = await rpc("runVisualQA", { gameKey: key });
+      if (!report?.checks) throw new Error("The check gave no result.");
+      log(report.status === "PASS" ? "success" : "warn", tr("Visual check:") + " " + tr(VISUAL_STATUS[report.status] || report.status));
+      alert(visualCheckText(report));
     } catch (e) {
-      alert("Visual QA error: " + e.message);
+      log("error", tr("Visual check:") + " " + tr(e.message));
+      alert(tr("Visual check:") + " " + tr(e.message));
     } finally {
       btn.disabled = false;
-      btn.textContent = "Visual QA";
+      btn.textContent = tr("Visual check");
     }
   });
 

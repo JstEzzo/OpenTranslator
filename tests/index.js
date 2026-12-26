@@ -490,6 +490,7 @@ const SUITES = [
   { group: 'unit', name: 'leadingMarkerQuality', file: 'tests/unit/quality/leadingMarkerQuality.test.js', desc: 'QA rejects a translation that drops a leading marker symbol plugins read (%, #, $, !)' },
   { group: 'unit', name: 'rpgmakerDisplayNames', file: 'tests/unit/engines/rpgmakerDisplayNames.test.js', desc: 'Item/skill names the game looks up keep their text; the translation goes to otDisplayName and menus draw it' },
   { group: 'unit', name: 'updateCheck', file: 'tests/unit/project/updateCheck.test.js', desc: 'New-version check: version order, stable or preview, once a day, and a failure is never "up to date"' },
+  { group: 'unit', name: 'visualCheck', file: 'tests/unit/quality/visualCheck.test.js', desc: 'The visual check approves only what it looked at' },
   { group: 'unit', name: 'textFitHelpWindow', file: 'tests/unit/engines/textFitHelpWindow.test.js', desc: 'RPG Maker MV/MZ: descriptions, help and profiles fit their window; what fits is untouched' },
   { group: 'unit', name: 'aiCostEstimate', file: 'tests/unit/quality/aiCostEstimate.test.js', desc: 'What a paid AI would have charged is plain arithmetic over the written lines' },
   { group: 'unit', name: 'lineReview', file: 'tests/unit/quality/lineReview.test.js', desc: 'A line corrected by the user is checked, written with a backup and asks no translation service' },
