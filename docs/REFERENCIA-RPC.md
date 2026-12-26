@@ -6,7 +6,6 @@ Operations exported by `src/services/rpcHandlers.js`. Signatures describe source
 | --- | --- | --- |
 | `addGameByPath` | `{ exePath, title }` | yes |
 | `analyzeGame` | `params = {}` | yes |
-| `calculateVersionDiff` | `params = {}` | no |
 | `cheatPanel` | `params = {}` | yes |
 | `checkGame` | ` ` | no |
 | `checkUpdate` | `params = {}` | yes |

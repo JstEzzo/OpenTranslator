@@ -261,6 +261,12 @@ const SUITES = [
   },
   {
     group: 'unit',
+    name: 'gameUpdatedOverTranslation',
+    file: 'tests/unit/backup/gameUpdatedOverTranslation.test.js',
+    desc: 'A new version of a game is never overwritten by the old files, and takes the lines of the old one'
+  },
+  {
+    group: 'unit',
     name: 'restorePreviousTranslations',
     file: 'tests/unit/backup/restorePreviousTranslations.test.js',
     desc: 'translate desfaz traduções anteriores do jogo antes de traduzir (parte do original)',

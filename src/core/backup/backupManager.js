@@ -346,6 +346,8 @@ class BackupManager {
    * Restaura o backup estrito pertencente àquela sessão.
    * @param {string} gameDir
    * @param {object} sessionRef { sessionId, backupId, transactionId }
+   *   keep: files the game's new version brought (writtenRecord.changedSince).
+   *   They stay as they are, and the session is moved to `replaced`, not deleted.
    * @returns {{ success: boolean, restoredCount: number, error?: string }}
    */
   restoreSessionBackup(gameDir, sessionRef = {}) {
@@ -480,6 +482,8 @@ class BackupManager {
         }
         return { rec, backupFilePath, targetFilePath };
       });
+      const keep = new Set((sessionRef.keep || []).map(require('./writtenRecord').identity));
+      const untouched = relative => !keep.has(require('./writtenRecord').identity(relative));
       if (metadata.createdFiles !== undefined && !Array.isArray(metadata.createdFiles)) throw new Error('Invalid created-file manifest');
       const removePlan = (metadata.createdFiles || []).map(relative => {
         const identity = process.platform === 'win32' ? String(relative).toLowerCase() : relative;
@@ -511,7 +515,8 @@ class BackupManager {
         return out;
       };
 
-      for (const { rec, backupFilePath, targetFilePath } of plan) {
+      const wanted = plan.filter(({ rec }) => untouched(rec.relPath));
+      for (const { rec, backupFilePath, targetFilePath } of wanted) {
         let staged;
         let stageWritten = false;
         try {
@@ -537,7 +542,7 @@ class BackupManager {
       }
       if (accApply.failed) return partial({});
       const removedCreatedFiles = [];
-      for (const { file, relative } of removePlan) {
+      for (const { file, relative } of removePlan.filter(item => untouched(item.relative))) {
         try {
           if (fs.existsSync(file)) fs.unlinkSync(file);
           if (fs.existsSync(file)) throw new Error('Created file was not removed');
@@ -548,7 +553,12 @@ class BackupManager {
 
       // Remove apenas a pasta desta sessão
       try {
-        if (targetSessionDir !== rootBackupDir) {
+        if (keep.size && targetSessionDir !== rootBackupDir) {
+          const replaced = path.join(rootBackupDir, 'replaced');
+          unlinkedPath(gameDir, path.relative(gameDir, replaced));
+          fs.mkdirSync(replaced, { recursive: true });
+          fs.renameSync(targetSessionDir, path.join(replaced, metadata.sessionId));
+        } else if (targetSessionDir !== rootBackupDir) {
           fs.rmSync(targetSessionDir, { recursive: true, force: true });
         } else {
           fs.rmSync(originalFilesDir, { recursive: true, force: true });
@@ -577,7 +587,8 @@ class BackupManager {
         restoredFiles,
         removedCreatedFiles,
         scanWarnings,
-        isPerfectRestore: restoredCount === plan.length
+        isPerfectRestore: restoredCount === plan.length,
+        ...(keep.size ? { keptFiles: plan.length - wanted.length } : {})
 });
     } catch (e) {
       return {

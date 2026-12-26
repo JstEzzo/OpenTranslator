@@ -1847,7 +1847,9 @@ const handlers = {
   },
   async startTranslationJob(params = {}) {
     const gp = resolveGameDir(params);
-    return await gameService.startTranslationJob(gp, params.options);
+    const { carryFromKey, ...options } = params.options || {};
+    if (carryFromKey) options.carryFrom = resolveGameDir({ gameKey: carryFromKey }) || 'missing';
+    return await gameService.startTranslationJob(gp, options);
   },
   async checkUpdate(params = {}) {
     return await require("./updateCheck").check({ force: params.force === true });
@@ -2222,12 +2224,6 @@ const handlers = {
     const RuntimeTextManager = require("../core/running/runtimeTextManager");
     const res = RuntimeTextManager.getInstance().addToTranslationMemory(params.hashOrId, params.translation);
     return { ok: res.success, res };
-  },
-
-  calculateVersionDiff(params = {}) {
-    const { JobSystem } = require("../core/jobs/jobSystem");
-    const diff = JobSystem.calculateTranslationDiff(params.oldTexts || [], params.newTexts || [], params.oldTranslations || {});
-    return { ok: true, diff };
   },
 
   getHierarchicalGlossary(params = {}) {

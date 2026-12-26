@@ -145,6 +145,7 @@ class JobSystem {
     if (extra.coveragePercent !== undefined) job.coveragePercent = extra.coveragePercent;
     if (extra.pendingByReason && typeof extra.pendingByReason === 'object') job.pendingByReason = { ...extra.pendingByReason };
     if (extra.aiCost) job.aiCost = extra.aiCost;
+    if (extra.carriedCount) job.carriedCount = extra.carriedCount;
     if (extra.partialAvailable !== undefined) job.partialAvailable = extra.partialAvailable;
     if (extra.previousTranslationRemoved !== undefined) job.previousTranslationRemoved = extra.previousTranslationRemoved;
     if (extra.imagePhase !== undefined) job.imagePhase = extra.imagePhase;
@@ -280,57 +281,6 @@ class JobSystem {
       progress: 100,
       textsPending: 0
     });
-  }
-
-  /**
-   * Translation Diff: compara versões v1 e v2 do jogo para reaproveitar traduções existentes.
-   * @param {Array<object>} oldTexts - Textos da versão 1
-   * @param {Array<object>} newTexts - Textos da versão 2
-   * @param {Map<string, string>|object} oldTranslations - Traduções resolvidas na v1
-   * @returns {{ identical: Array, added: Array, removed: Array, reusedCount: number, pendingCount: number }}
-   */
-  static calculateTranslationDiff(oldTexts = [], newTexts = [], oldTranslations = new Map()) {
-    const oldMap = new Map();
-    for (const t of oldTexts) {
-      const orig = t.original || t.clean;
-      const tr = oldTranslations.get ? oldTranslations.get(t.id) : oldTranslations[t.id];
-      if (orig) oldMap.set(orig, tr || null);
-    }
-
-    const newMap = new Map();
-    for (const t of newTexts) {
-      const orig = t.original || t.clean;
-      if (orig) newMap.set(orig, t);
-    }
-
-    const identical = [];
-    const added = [];
-    const removed = [];
-
-    for (const [orig, tObj] of newMap.entries()) {
-      if (oldMap.has(orig)) {
-        identical.push({
-          text: tObj,
-          existingTranslation: oldMap.get(orig)
-        });
-      } else {
-        added.push(tObj);
-      }
-    }
-
-    for (const [orig, tr] of oldMap.entries()) {
-      if (!newMap.has(orig)) {
-        removed.push({ original: orig, translation: tr });
-      }
-    }
-
-    return {
-      identical,
-      added,
-      removed,
-      reusedCount: identical.filter(x => !!x.existingTranslation).length,
-      pendingCount: added.length + identical.filter(x => !x.existingTranslation).length
-    };
   }
 
   cancelJob(jobId) {

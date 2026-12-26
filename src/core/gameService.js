@@ -45,6 +45,9 @@ function recoverBeforeWriting(lockedDir) {
   return results;
 }
 
+const filesChanged = files => ({ ok: false, status: 'GAME_FILES_CHANGED', changedCount: files.length, changedFiles: files.slice(0, 20),
+  error: `${files.length} game file(s) changed after the last translation, as when a new version is installed over it. Nothing was changed.` });
+
 class GameService {
   constructor() {
     this.pipeline = new TranslationPipeline();
@@ -135,8 +138,36 @@ class GameService {
         return { ok: false, error: 'There is no saved list of lines for this game and language. Translate the game first.' };
       }
     }
+    if (options.carryFrom) {
+      const { carryFrom, ...rest } = options;
+      if (!fs.existsSync(carryFrom)) return { ok: false, error: 'The folder of the older version was not found.' };
+      const LineReview = require('./quality/lineReview');
+      const older = LineReview.gameIdentity(await this.gameFolder(fs.realpathSync(carryFrom)));
+      if (older === LineReview.gameIdentity(await this.gameFolder(target))) return { ok: false, error: 'Choose the older version, not this same game.' };
+      if (!LineReview.previousLines(older, options.tl || options.targetLang || 'pt')) {
+        return { ok: false, error: 'The older version has no saved translation in this language.' };
+      }
+      options = { ...rest, carryFromId: older };
+    }
+    if (options.keepPreviousTranslation !== true && options.gameUpdated !== true) {
+      const updated = await this.changedGameFiles(target);
+      if (updated.length) return filesChanged(updated);
+    }
     const job = jobSystem.createJob(target, options);
     return this.runTranslationJob(job, target, options);
+  }
+
+  // Files changed by somebody else after the last translation (an update of
+  // the game unpacked over it). Undoing the translation would lose them.
+  async changedGameFiles(gamePath) {
+    const detection = await EngineDetector.detect(gamePath);
+    return require('./backup/writtenRecord').changedSince(await this.gameFolder(gamePath, detection),
+      this.getBackupStores(defaultRegistry.resolveAdapter(detection)).values());
+  }
+
+  async gameFolder(gamePath, detection) {
+    return (detection || await EngineDetector.detect(gamePath)).detectedSubdir
+      || (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath));
   }
 
   // The list of lines of the last translation, and a correction to one line.
@@ -195,6 +226,7 @@ class GameService {
       let release;
       // Said in the result: undoing it is the first step of a new translation.
       let previousTranslationRemoved = false;
+      const startedAt = new Date().toISOString();
       try {
         const detection = await EngineDetector.detect(gamePath);
         release = mutationLock.acquire(detection.detectedSubdir || gamePath);
@@ -207,9 +239,9 @@ class GameService {
         cancellation.throwIfCancelled();
         if (options.keepPreviousTranslation !== true) {
           previous = await this.restorePreviousTranslations(detection.detectedSubdir || gamePath, defaultRegistry.resolveAdapter(detection),
-            { tl: options.tl || options.targetLang || 'pt' });
+            { tl: options.tl || options.targetLang || 'pt', gameUpdated: options.gameUpdated === true });
           if (!previous.ok) {
-            const res = { success: false, status: 'PREVIOUS_TRANSLATION_NOT_RESTORED', appliedCount: 0, totalStrings: 0, error: previous.error };
+            const res = { success: false, status: previous.status || 'PREVIOUS_TRANSLATION_NOT_RESTORED', appliedCount: 0, totalStrings: 0, error: previous.error };
             jobSystem.saveCheckpoint(job.id, { result: res, finishedAt: new Date().toISOString() });
             jobSystem.updateProgress(job.id, 'failed', 0, 0, { resultStatus: res.status, appliedCount: 0, error: res.error });
             return;
@@ -245,6 +277,10 @@ class GameService {
           }
           jobSystem.updateProgress(job.id, 'translating', 0, 0, { imageTranslation: res.imageTranslation, imagePhase: res.imagePhase || 'BLOCKED' });
         }
+        try {
+          require('./backup/writtenRecord').record(detection.detectedSubdir || gamePath,
+            this.getBackupStores(defaultRegistry.resolveAdapter(detection)).values(), startedAt);
+        } catch (error) { globalThis.log?.('warn', 'The record of written files was not saved: ' + error.message); }
         if (previous && previous.restored.length) res.restoredPreviousTranslations = previous.restored;
         const certificate = res.certificate;
         jobSystem.saveCheckpoint(job.id, { result: res, finishedAt: new Date().toISOString() });
@@ -261,7 +297,7 @@ class GameService {
           jobSystem.updateProgress(job.id, "completed", res.appliedCount || 0, res.totalStrings || 0,
             { resultStatus, appliedCount: res.appliedCount || 0, outcome: res.outcome || null,
               pendingCount: Number.isInteger(res.pending) ? res.pending : 0, coveragePercent: res.coveragePercent,
-              pendingByReason: res.pendingReasons?.byReason, aiCost: res.appliedCount > 0 ? res.aiCost : null });
+              pendingByReason: res.pendingReasons?.byReason, aiCost: res.appliedCount > 0 ? res.aiCost : null, carriedCount: res.carriedCount });
           globalThis.log?.('info', `Translation job ${job.id}: ${resultStatus}, ${res.appliedCount || 0} texts applied.`);
         } else if (res.status === 'CANCELLED') {
           jobSystem.updateProgress(job.id, 'cancelled', 0, res.totalStrings || 0,
@@ -277,7 +313,7 @@ class GameService {
           jobSystem.updateProgress(job.id, "failed", applied, res.totalStrings || 0,
             { resultStatus: res.status, appliedCount: applied, pendingCount: res.pending,
               coveragePercent: res.coveragePercent, pendingByReason: res.pendingReasons?.byReason,
-              aiCost: applied > 0 ? res.aiCost : null, partialAvailable: res.partialAvailable === true, outcome: res.outcome || null, error });
+              aiCost: applied > 0 ? res.aiCost : null, carriedCount: res.carriedCount, partialAvailable: res.partialAvailable === true, outcome: res.outcome || null, error });
           const incomplete = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(res.status);
           globalThis.log?.(incomplete ? 'warn' : 'error', `Translation job ${job.id}: ${res.status || 'FAILED'} — ${error}`);
         }
@@ -363,10 +399,16 @@ class GameService {
       || (fs.statSync(gamePath).isDirectory() ? gamePath : path.dirname(gamePath));
     const adapter = defaultRegistry.resolveAdapter(detection);
 
+    if (options.overwriteChanged !== true && options.gameUpdated !== true) {
+      const updated = await this.changedGameFiles(gamePath);
+      if (updated.length) return { ...filesChanged(updated), success: false, restored: false };
+    }
+
     // Audit 2026-12-19: everything back to the original with the folder alone:
     // every translation session, newest first, and the translated pictures.
     if (options.all === true) {
-      const previous = await this.restorePreviousTranslations(targetDir, adapter);
+      const previous = await this.restorePreviousTranslations(targetDir, adapter,
+        { gameUpdated: options.gameUpdated === true, overwriteChanged: options.overwriteChanged === true });
       const images = previous.ok ? require('./images/imageTranslationService').restoreApplied(targetDir) : { restored: 0, failed: [] };
       const facts = { sessions: previous.restored, images };
       if (!previous.ok || images.failed.length) {
@@ -507,7 +549,12 @@ class GameService {
   // Undoes every translation session of the game, newest first, in every
   // backup store. A session's backup holds the files as they were before
   // that translation, so the oldest one brings the original back.
-  async restorePreviousTranslations(targetDir, adapter, { tl = '' } = {}) {
+  //
+  // When the game was updated over the translation, gameUpdated keeps the new
+  // files; without it (or overwriteChanged) nothing is undone.
+  async restorePreviousTranslations(targetDir, adapter, { tl = '', gameUpdated = false, overwriteChanged = false } = {}) {
+    const updated = overwriteChanged ? [] : require('./backup/writtenRecord').changedSince(targetDir, this.getBackupStores(adapter).values());
+    if (updated.length && !gameUpdated) return { ...filesChanged(updated), restored: [] };
     const sessions = [];
     for (const [store, manager] of this.getBackupStores(adapter)) {
       for (const session of manager.listSessions(targetDir)) sessions.push({ store, manager, session });
@@ -518,7 +565,7 @@ class GameService {
     }
     const restored = [];
     for (const { store, manager, session } of sessions) {
-      const result = manager.restoreSessionBackup(targetDir, { sessionId: session.sessionId });
+      const result = manager.restoreSessionBackup(targetDir, { sessionId: session.sessionId, ...(updated.length ? { keep: updated } : {}) });
       if (result.success !== true) {
         return { ok: false, restored, error: `The earlier translation ${session.sessionId} (${store}) could not be undone: ` +
           (result.error || 'restore failed') + '. Nothing was translated.' };

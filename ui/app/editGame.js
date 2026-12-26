@@ -36,6 +36,9 @@ export function openEdit(key, translationFirst = false) {
     return choices.map(([code, label]) =>
       `<option value="${attr(code)}"${code === selected ? ' selected' : ''}>${esc(label)}</option>`).join('');
   }
+  // The lines and corrections of an older version in the library can come along.
+  const olderVersions = key ? Object.entries(S.games || {}).filter(([id, item]) => id !== key && item?.constArgs?.gameExe && item.constArgs.engine === curEng)
+    .map(([id, item]) => [id, item.libConf?.title || basename(item.constArgs.gameExe)]) : [];
   m.innerHTML = `
 <div id="modal-inner" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
   <div class="mh" id="modal-title">${translationFirst ? '<span>Translate</span> <span data-no-i18n>' + esc(lc.title || basename(exePath)) + '</span>' : key ? t("editGame") : t("addGame")}</div>
@@ -48,6 +51,7 @@ export function openEdit(key, translationFirst = false) {
     <label class="check-row"><input id="mTranslateImages" type="checkbox"> ${esc(t("jobTranslateImages"))}</label>
     <label class="check-row"><input id="mAllowPartial" type="checkbox" checked> ${esc(t("jobAllowPartial"))}</label>
     <label class="check-row"><input id="mAllowGeneric" type="checkbox"> ${esc(t("jobAllowGeneric"))}</label>
+    ${olderVersions.length ? `<label class="check-row" for="mCarryFrom">Reuse the translation of an older version <select id="mCarryFrom"><option value="">No</option>${olderVersions.map(([id, name]) => `<option value="${attr(id)}" data-no-i18n>${esc(name)}</option>`).join('')}</select></label>` : ''}
     <div class="translation-actions">
       <button id="mTranslateJob" class="btn pri">Start translation</button>
       <button id="mCancelJob" class="btn dgr" type="button" hidden>Cancel translation</button>
@@ -148,6 +152,24 @@ export function openEdit(key, translationFirst = false) {
     allowPartial: $("mAllowPartial")?.checked === true,
     allowGenericFallback: $("mAllowGeneric")?.checked === true
   });
+  // Files changed after the last translation: undoing it blindly would put
+  // the old version over the new one, so the user says what happened.
+  async function startJob(options) {
+    try { return await rpc("startTranslationJob", { gameKey: key, options }); }
+    catch (error) {
+      if (error.rpcStatus !== "GAME_FILES_CHANGED") throw error;
+      if (!confirm("The game files changed after the last translation. Did you install a new version of the game over it?\n\nOK: keep the new files and translate them.\nCancel: stop here. Nothing is changed.")) throw new Error(tr("Stopped. Nothing was changed."));
+      return await rpc("startTranslationJob", { gameKey: key, options: { ...options, gameUpdated: true } });
+    }
+  }
+  async function undoTranslation(options) {
+    try { return await rpc("rollbackGame", { gameKey: key, options }); }
+    catch (error) {
+      if (error.rpcStatus !== "GAME_FILES_CHANGED") throw error;
+      if (!confirm("The game files changed after the last translation, as when a new version is installed over it.\n\nOK: put the old files back over the current ones.\nCancel: stop here. Nothing is changed.")) throw new Error(tr("Stopped. Nothing was changed."));
+      return await rpc("rollbackGame", { gameKey: key, options: { ...options, overwriteChanged: true } });
+    }
+  }
   $("mPauseImages")?.addEventListener("click", async () => {
     try {
       const queue = await rpc("imageTranslation", { action: "cancelQueue", gameKey: key });
@@ -330,7 +352,7 @@ export function openEdit(key, translationFirst = false) {
           if (!confirm(`Restore session ${backup.sessionId}? This replaces ${backup.fileCount} backed-up files and removes ${backup.createdFileCount} generated files. Close the game first.`)) return;
           restore.disabled = true;
           try {
-            const restored = await rpc("rollbackGame", { gameKey: key, options: { backupStore: backup.store, sessionId: backup.sessionId } });
+            const restored = await undoTranslation({ backupStore: backup.store, sessionId: backup.sessionId });
             if (restored?.success !== true) throw new Error(restored?.error || "The selected backup could not be restored.");
             const message = `Backup restored · ${restored.restoredCount ?? 0} files verified`;
             status.textContent = message;
@@ -358,7 +380,7 @@ export function openEdit(key, translationFirst = false) {
     const origText = btn.textContent;
     btn.textContent = "Restoring...";
     try {
-      const res = await rpc("rollbackGame", { gameKey: key });
+      const res = await undoTranslation({});
       if (res?.success === true || (res?.ok === true && (res.restored === true || res.restored > 0))) {
         const count = res.restoredCount || res.adapterResult?.restoredCount ||
           res.adapterResult?.restoredFiles?.length || (Number.isInteger(res.restored) ? res.restored : 0);
@@ -378,7 +400,7 @@ export function openEdit(key, translationFirst = false) {
 
   $("mLineReview")?.addEventListener("click", () => openLineReview(key, {
     apply: async tl => {
-      const res = await rpc("startTranslationJob", { gameKey: key, options: { ...jobOptions(), tl, reuseReview: true, allowPartial: true, translateImages: false } });
+      const res = await startJob({ ...jobOptions(), tl, reuseReview: true, allowPartial: true, translateImages: false });
       if (!res?.ok || !res.jobId) throw new Error(res?.error || "The corrections were not applied.");
       followJob(res.jobId).catch(error => showToast("Tracking interrupted: " + error.message, "warn"));
     } }));
@@ -887,7 +909,8 @@ export function openEdit(key, translationFirst = false) {
     btn.textContent = "Starting job...";
     log("info", `Starting translation job for ${key}...`);
     try {
-      const res = await rpc("startTranslationJob", { gameKey: key, options: jobOptions() });
+      const carryFromKey = $("mCarryFrom")?.value;
+      const res = await startJob({ ...jobOptions(), ...(carryFromKey ? { carryFromKey } : {}) });
       // FASE 8 — `ok:true` sem `jobId` não é um job iniciado.
       if (res && res.ok && res.jobId) {
         log("success", `Job ${res.jobId} created; tracking progress.`);

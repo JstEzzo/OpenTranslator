@@ -14,7 +14,7 @@ const options = {
   output: 'string', resume: 'string', 'runtime-check': 'boolean', diagnostics: 'boolean',
   session: 'string', store: 'string', job: 'string', 'local-config': 'string', glossary: 'string', help: 'boolean',
   pid: 'string', executable: 'string', 'started-utc': 'string', 'evidence-dir': 'string', standalone: 'boolean',
-  action: 'string', key: 'string', speed: 'string', maps: 'string', 'seconds-per-map': 'string', 'keep-current': 'boolean',
+  action: 'string', key: 'string', speed: 'string', maps: 'string', 'seconds-per-map': 'string', 'keep-current': 'boolean', 'game-updated': 'boolean', 'overwrite-changed': 'boolean', 'carry-from': 'string',
   imagens: 'boolean', conferir: 'boolean', input: 'string', 'output-dir': 'string'
 };
 const shared = ['json', 'output', 'help'];
@@ -24,8 +24,8 @@ const translationFlags = [...localeFlags, 'provider', 'offline', 'strict', 'allo
 const commands = {
   detect: ['game'], analyze: ['game', 'diagnostics'],
   doctor: ['game', 'source', 'local-config', 'diagnostics'], 'dry-run': ['game', ...localeFlags],
-  translate: ['game', ...translationFlags, 'standalone', 'keep-current', 'conferir', 'maps', 'seconds-per-map'], verify: ['game', 'job'],
-  backups: ['game'], rollback: ['game', 'session', 'store'],
+  translate: ['game', ...translationFlags, 'standalone', 'keep-current', 'game-updated', 'carry-from', 'conferir', 'maps', 'seconds-per-map'], verify: ['game', 'job'],
+  backups: ['game'], rollback: ['game', 'session', 'store', 'overwrite-changed'],
   compatibility: [], report: ['game', 'job'], cheats: ['game', 'action', 'key', 'speed'], runtime: ['game', 'action'],
   smoke: ['game', 'maps', 'seconds-per-map'],
   leftovers: ['game'], sobras: ['game'],
@@ -295,7 +295,8 @@ function humanSummary(result, command, game) {
   if (command === 'smoke') return describeSmoke(result);
   const lines = [];
   if (result.ok === false && !result.jobId) {
-    lines.push('Não traduzido: ' + (result.status === 'GAME_RUNNING' ? 'o jogo está aberto. Feche o jogo e rode de novo.' : (result.error || result.status || 'erro')));
+    lines.push('Não traduzido: ' + (result.status === 'GAME_RUNNING' ? 'o jogo está aberto. Feche o jogo e rode de novo.'
+      : result.status === 'GAME_FILES_CHANGED' ? `${result.changedCount} arquivo(s) do jogo mudaram depois da última tradução. Se uma versão nova foi instalada por cima, rode de novo com --game-updated.` : (result.error || result.status || 'erro')));
     return lines.join('\n');
   }
   if (command === 'translate') {
@@ -474,6 +475,8 @@ async function translate(game, args) {
       runtimeRequired: args['runtime-check'] === true,
       // Without it an earlier translation of the game is undone first.
       ...(args.imagens ? { translateImages: true } : {}),
+      gameUpdated: args['game-updated'] === true,
+      carryFrom: args['carry-from'] ? fs.realpathSync(args['carry-from']) : undefined,
       keepPreviousTranslation: args['keep-current'] === true });
   }
   if (!started || !started.ok) return started;
@@ -662,11 +665,11 @@ async function dispatch(command, args) {
   if (active.running.length) return { ok: false, status: 'GAME_RUNNING', pids: active.running };
   // With the folder alone the whole game goes back to the original, also for
   // an engine that only adds files (Ren'Py: game/tl/pt_BR) and has no session.
-  if (!args.session) return keepingSaves(game, () => service.rollback(game, { all: true }));
+  if (!args.session) return keepingSaves(game, () => service.rollback(game, { all: true, overwriteChanged: args['overwrite-changed'] === true }));
   const stores = args.store ? [args.store] : ((await service.listRecoveryBackups(game))?.backups || [])
     .filter(backup => backup.sessionId === args.session).map(backup => backup.store);
   if (stores.length !== 1) throw usage(stores.length ? '--store is required: this session is in more than one store.' : 'Session not found for this game (see backups).');
-  return keepingSaves(game, async () => ({ ...await service.rollback(game, { sessionId: args.session, backupStore: stores[0] }), oneSession: true }));
+  return keepingSaves(game, async () => ({ ...await service.rollback(game, { sessionId: args.session, backupStore: stores[0], overwriteChanged: args['overwrite-changed'] === true }), oneSession: true }));
 }
 
 function print(result, args) {

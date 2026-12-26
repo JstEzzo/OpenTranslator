@@ -31,7 +31,8 @@ export function jobFinishMessage(job) {
   const coverage = Number.isFinite(job.coveragePercent) ? job.coveragePercent : null;
   const name = job.gameName ? job.gameName + ": " : "";
   const finished = say("Translation finished", "Tradução concluída");
-  const reasons = (pending ? pendingReasonSummary(job.pendingByReason, pt) : "") + (job.aiCost ? " " + aiCostText(job.aiCost, pt) : "");
+  const carried = job.carriedCount > 0 ? say(` ${job.carriedCount} came from the older version.`, ` ${job.carriedCount} vieram da versão antiga.`) : "";
+  const reasons = carried + (pending ? pendingReasonSummary(job.pendingByReason, pt) : "") + (job.aiCost ? " " + aiCostText(job.aiCost, pt) : "");
   if (job.state === "COMPLETED") {
     if (job.outcome === "ZERO_TEXTS") return { kind: "info", title: finished, text: name + say("No translatable text found. Nothing was changed.", "Nenhum texto para traduzir. Nada foi alterado.") };
     if (job.outcome === "NO_CHANGE_NEEDED") return { kind: "info", title: finished, text: name + say("Already translated. No game file needed changes.", "Já estava traduzido. Nenhum arquivo do jogo precisou mudar.") };

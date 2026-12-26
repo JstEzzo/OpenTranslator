@@ -328,6 +328,12 @@ class TranslationPipeline {
     const { loadGlossary } = require('../services/cache');
     const glossary = new Map();
     const configuredGlossary = loadGlossary();
+    if (options.carryFromId) {
+      // The glossary written for the old version is the one of the new version too.
+      const [older, own] = [options.carryFromId, crypto.hash('sha256', path.resolve(targetDir))]
+        .map(id => path.join(global.DATA_DIR, 'glossaries', id + '.json'));
+      if (fs.existsSync(older) && !fs.existsSync(own)) fs.copyFileSync(older, own, fs.constants.COPYFILE_EXCL);
+    }
     const scopedFile = options.glossaryPath || path.join(global.DATA_DIR, 'glossaries',
       crypto.hash('sha256', path.resolve(targetDir)) + '.json');
     const scopedGlossary = options.glossaryPath || fs.existsSync(scopedFile)
@@ -423,7 +429,12 @@ class TranslationPipeline {
     // translation and no translation service is asked.
     const LineReview = require('./quality/lineReview');
     let corrections = new Map(), kept = new Set(), previousLines = null;
+    let carried = null, carriedCount = 0;
     try {
+      if (options.carryFromId) {
+        carried = LineReview.carrySource(options.carryFromId, tl);
+        LineReview.carryChanges(options.carryFromId, gameIdentity, tl);
+      }
       corrections = LineReview.loadCorrections(gameIdentity, tl);
       kept = LineReview.loadKept(gameIdentity, tl);
     }
@@ -444,9 +455,10 @@ class TranslationPipeline {
       const corrected = corrections.get(t.clean || t.original);
       const earlier = previousLines?.get(t.id);
       const userLine = corrected || (earlier?.source === (t.clean || t.original) ? earlier.translated : null);
-      const glossaryMatch = userLine ? null : glossary.get((t.clean || t.original || '').trim()) ||
+      const fromOldVersion = userLine ? null : carried?.(t);
+      const glossaryMatch = userLine || fromOldVersion ? null : glossary.get((t.clean || t.original || '').trim()) ||
         require('../translation/uiTerms').lookup(t.clean || t.original, tl);
-      let cached = userLine || glossaryMatch || t.appliedTranslation || null;
+      let cached = userLine || fromOldVersion || glossaryMatch || t.appliedTranslation || null;
       if (!cached && localGameCache) {
         let k1 = null;
         let k2 = null;
@@ -499,6 +511,7 @@ class TranslationPipeline {
         cacheHits++;
         cacheHitIds.add(t.id);
         if (glossaryMatch) glossaryHits++;
+        if (fromOldVersion) carriedCount++;
       } else {
         pendingTexts.push(t);
       }
@@ -1479,6 +1492,7 @@ class TranslationPipeline {
           pending: pendingCount,
           pendingReasons,
           aiCost,
+          carriedCount,
           coveragePercent: certificate.metrics.coveragePercent
         };
       }
@@ -1517,6 +1531,7 @@ class TranslationPipeline {
         qaWarningsCount,
         pendingReasons,
         aiCost,
+        carriedCount,
         modifiedFiles: applyResult.modifiedFiles || []
       };
     } catch (err) {

@@ -180,4 +180,27 @@ function previousLines(gameId, tl) {
   }));
 }
 
-module.exports = { gameIdentity, saveReview, loadReview, loadCorrections, loadKept, settle, correct, keepOriginal, undo, list, previousLines };
+// A new version of a game in another folder starts from the lines of the old
+// one: by place and text, or by text alone when it had a single translation.
+// Returns a function text -> translation, or null without a usable list.
+function carrySource(oldGameId, tl) {
+  const lines = previousLines(oldGameId, tl);
+  if (!lines) return null;
+  const bySource = new Map();
+  for (const { source, translated } of lines.values()) {
+    if (translated) bySource.set(source, bySource.has(source) && bySource.get(source) !== translated ? null : translated);
+  }
+  return text => {
+    const source = text.clean || text.original, same = lines.get(text.id);
+    return (same?.source === source && same.translated) || bySource.get(source) || null;
+  };
+}
+// The user's own corrections go along; those already made in the new version win.
+function carryChanges(oldGameId, newGameId, tl) {
+  const present = changesFor(newGameId, tl);
+  const added = [...changesFor(oldGameId, tl).values()].filter(line => !line.undone && !present.has(line.source));
+  if (added.length) saveChanges(newGameId, [...loadChanges(newGameId), ...added]);
+  return added.length;
+}
+
+module.exports = { carrySource, carryChanges, gameIdentity, saveReview, loadReview, loadCorrections, loadKept, settle, correct, keepOriginal, undo, list, previousLines };
