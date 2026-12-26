@@ -182,89 +182,58 @@ class GodotLocalizationProvider {
   }
 
   /**
-   * Parser para arquivos gettext PO (.po) usados pela Godot
+   * Reads a gettext .po. `from` and `to` are the lines of the entry's msgstr, so that
+   * writePo can change one translation and leave the rest of the file alone.
+   * An entry starts at msgctxt, or at a msgid when the entry before already has one.
    */
   static parsePo(content) {
-    const lines = content.split(/\r?\n/);
     const entries = [];
-    let current = null;
-    let currentField = null;
-
-    const commitCurrent = () => {
-      if (current && (current.msgid !== undefined)) {
-        entries.push(current);
-      }
-      current = null;
-      currentField = null;
-    };
-
-    for (let line of lines) {
-      line = line.trim();
-      if (!line || line.startsWith('#')) {
-        continue;
-      }
-
-      if (line.startsWith('msgctxt ')) {
-        commitCurrent();
-        current = { msgctxt: parsePoString(line.slice(8)), msgid: '', msgstr: '' };
-        currentField = 'msgctxt';
-      } else if (line.startsWith('msgid ')) {
-        if (!current) current = { msgid: '', msgstr: '' };
-        current.msgid = parsePoString(line.slice(6));
-        currentField = 'msgid';
-      } else if (line.startsWith('msgstr ')) {
-        if (!current) current = { msgid: '', msgstr: '' };
-        current.msgstr = parsePoString(line.slice(7));
-        currentField = 'msgstr';
-      } else if (line.startsWith('"') && line.endsWith('"') && current && currentField) {
-        current[currentField] += parsePoString(line);
-      }
-    }
-
-    commitCurrent();
-    return entries;
-
-    function parsePoString(s) {
-      s = s.trim();
-      if (s.startsWith('"') && s.endsWith('"')) {
-        s = s.slice(1, -1);
-      }
-      return s.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\"/g, '"');
-    }
+    let current = null, field = null;
+    content.split(/\r?\n/).forEach((raw, index) => {
+      const line = raw.replace(/^\uFEFF/, '').trim();
+      const start = line.match(/^(msgctxt|msgid_plural|msgid|msgstr(?:\[\d+\])?)\s*(".*")$/);
+      if (start) {
+        field = start[1];
+        if (!current || field === 'msgctxt' || (field === 'msgid' && current.msgid !== undefined)) entries.push(current = {});
+        current[field] = unquotePo(start[2]);
+        if (field === 'msgid_plural') current.plural = true;
+        if (field === 'msgstr') { current.from = index; current.to = index; }
+      } else if (/^".*"$/.test(line) && current && field) {
+        current[field] += unquotePo(line);
+        if (field === 'msgstr') current.to = index;
+      } else field = null;
+    });
+    return entries.filter(entry => entry.msgid !== undefined);
   }
 
   /**
-   * Serializa entradas para formato gettext PO compatível com Godot
+   * The same .po with some translations changed. `changes` maps an entry of parsePo(content)
+   * to its new text; comments, plurals and the other entries stay as they were.
    */
-  static serializePo(entries, targetLocale = 'pt_BR') {
-    const header = [
-      'msgid ""',
-      'msgstr ""',
-      '"Project-Id-Version: OpenTranslator Export\\n"',
-      `"Language: ${targetLocale}\\n"`,
-      '"MIME-Version: 1.0\\n"',
-      '"Content-Type: text/plain; charset=UTF-8\\n"',
-      '"Content-Transfer-Encoding: 8bit\\n"',
-      ''
-    ].join('\n');
-
-    const escapePo = (text) => {
-      return String(text || '').replace(/"/g, '\\"').replace(/\n/g, '\\n');
-    };
-
-    const blocks = [header];
-    for (const ent of entries) {
-      const parts = [];
-      if (ent.msgctxt) {
-        parts.push(`msgctxt "${escapePo(ent.msgctxt)}"`);
-      }
-      parts.push(`msgid "${escapePo(ent.msgid)}"`);
-      parts.push(`msgstr "${escapePo(ent.msgstr || '')}"`);
-      blocks.push(parts.join('\n'));
+  static writePo(content, changes, targetLocale) {
+    const eol = content.includes('\r\n') ? '\r\n' : '\n', lines = content.split(/\r?\n/);
+    for (const [entry, text] of [...changes].sort((a, b) => b[0].from - a[0].from)) {
+      lines.splice(entry.from, entry.to - entry.from + 1, `msgstr "${escapePo(text)}"`);
     }
-
-    return blocks.join('\n\n') + '\n';
+    // Godot takes the language of the file from its header, the entry with an empty msgid.
+    const language = `"Language: ${targetLocale}\\n"`;
+    const header = this.parsePo(lines.join('\n')).find(entry => entry.msgid === '' && entry.from !== undefined);
+    if (!header) lines.unshift('msgid ""', 'msgstr ""', '"Content-Type: text/plain; charset=UTF-8\\n"', language, '');
+    else {
+      const at = lines.findIndex((line, i) => i >= header.from && i <= header.to && /^\s*"Language:/i.test(line));
+      if (at >= 0) lines[at] = language;
+      else lines.splice(header.from + 1, 0, language);
+    }
+    return lines.join(eol);
   }
+}
+
+const ESCAPES = { n: '\n', t: '\t', r: '\r', '"': '"', '\\': '\\' };
+function unquotePo(text) {
+  return text.slice(1, -1).replace(/\\(.)/g, (all, char) => ESCAPES[char] ?? all);
+}
+function escapePo(text) {
+  return String(text).replace(/[\\"\n\t\r]/g, char => '\\' + ({ '\n': 'n', '\t': 't', '\r': 'r' }[char] || char));
 }
 
 module.exports = GodotLocalizationProvider;

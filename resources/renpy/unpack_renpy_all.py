@@ -42,6 +42,10 @@ def get_unrpyc_script(py_version="3"):
 
 UNRPYC_SCRIPT = get_unrpyc_script()
 
+def snapshot(folder):
+    """Every file the folder already has. They belong to the game and are never written."""
+    return {os.path.normcase(os.path.join(root, name)) for root, _, files in os.walk(folder) for name in files}
+
 def extract_fallback_strings(data):
     """Extracts readable UTF-8 and ASCII strings from binary files"""
     lines = []
@@ -160,7 +164,7 @@ def run_official_unrpyc(target_dir):
         env = os.environ.copy()
         unrpyc_dir = os.path.dirname(UNRPYC_SCRIPT)
         env["PYTHONPATH"] = unrpyc_dir + os.pathsep + env.get("PYTHONPATH", "")
-        cmd = [sys.executable, UNRPYC_SCRIPT, "-c", "--try-harder", "-p", "1", target_dir]
+        cmd = [sys.executable, UNRPYC_SCRIPT, "--try-harder", "-p", "1", target_dir]
         res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="ignore", cwd=unrpyc_dir, env=env)
         if res.stdout:
             for line in res.stdout.splitlines():
@@ -176,7 +180,7 @@ def run_official_unrpyc(target_dir):
         print(f"[unrpyc Error] Failed to execute unrpyc: {e}")
         return False
 
-def strip_unrpyc_header_footer(target_dir):
+def strip_unrpyc_header_footer(target_dir, existing):
     """Strips the '# Decompiled by unrpyc' watermark comment lines from all decompiled files"""
     print("[Ren'Py Unpacker] 🧹 Cleaning '# Decompiled by unrpyc' watermarks from all script files...")
     cleaned_count = 0
@@ -185,6 +189,8 @@ def strip_unrpyc_header_footer(target_dir):
             f_lower = f.lower()
             if f_lower.endswith(".rpy") or f_lower.endswith(".txt") or f_lower.endswith(".py"):
                 full_path = os.path.join(root, f)
+                if os.path.normcase(full_path) in existing:
+                    continue
                 try:
                     with open(full_path, "r", encoding="utf-8", errors="ignore") as f_in:
                         lines = f_in.readlines()
@@ -229,10 +235,13 @@ def unpack_all_rpa(game_dir, output_dir):
 
     game_sub_dir = os.path.join(game_dir, "game") if os.path.isdir(os.path.join(game_dir, "game")) else game_dir
     os.makedirs(output_dir, exist_ok=True)
+    # The app opens the packages inside the game itself: what is already there stays untouched.
+    in_place = os.path.normcase(os.path.realpath(game_sub_dir)) == os.path.normcase(os.path.realpath(output_dir))
+    existing = snapshot(output_dir) if in_place else set()
 
     rpa_files = glob.glob(os.path.join(game_sub_dir, "**/*.rpa"), recursive=True)
     IGNORED_RPAS = {"common.rpa", "renpy.rpa", "system.rpa"}
-    rpa_files = [f for f in list(set(rpa_files)) if os.path.basename(f).lower() not in IGNORED_RPAS and "renpy" not in os.path.dirname(f).lower()]
+    rpa_files = [f for f in list(set(rpa_files)) if os.path.basename(f).lower() not in IGNORED_RPAS and "renpy" not in os.path.dirname(os.path.relpath(f, game_sub_dir)).lower()]
 
     print(f"[Universal Unpacker] 🔍 Scanning game directory: {game_sub_dir}")
     if rpa_files:
@@ -277,6 +286,8 @@ def unpack_all_rpa(game_dir, output_dir):
                             content = f.read(file_length)
 
                             out_file = archive_output(output_dir, filename)
+                            if os.path.normcase(out_file) in existing:
+                                continue
                             os.makedirs(os.path.dirname(out_file), exist_ok=True)
                             with open(out_file, "wb") as out_f:
                                 out_f.write(content)
@@ -296,13 +307,15 @@ def unpack_all_rpa(game_dir, output_dir):
             if f.lower().endswith(".gz"):
                 gz_full = os.path.join(root, f)
                 out_uncompressed = os.path.splitext(gz_full)[0]
-                extract_gz_archive(gz_full, out_uncompressed)
+                if os.path.normcase(out_uncompressed) not in existing:
+                    extract_gz_archive(gz_full, out_uncompressed)
 
     # 2. Decompile Ren'Py scripts with the official unrpyc engine
     run_official_unrpyc(output_dir)
 
-    # 3. Decompile Python modules (.pyc)
-    for root, dirs, files in os.walk(output_dir):
+    # 3. Decompile Python modules (.pyc). It is only a list of texts, so inside the game it
+    # would be loaded in place of the real module.
+    for root, dirs, files in ([] if in_place else os.walk(output_dir)):
         for f in files:
             if f.lower().endswith(".pyc"):
                 pyc_full = os.path.join(root, f)
@@ -310,11 +323,12 @@ def unpack_all_rpa(game_dir, output_dir):
                 decompile_python_pyc(pyc_full, out_py)
 
     # 4. Clean watermark comments from all decompiled scripts
-    strip_unrpyc_header_footer(output_dir)
+    strip_unrpyc_header_footer(output_dir, existing)
 
     # Existing engine directories are never disposable extraction artifacts.
     # 5. Generate corresponding .txt files for all .rpy and .py scripts
-    generate_txt_files_from_rpy(output_dir)
+    if not in_place:
+        generate_txt_files_from_rpy(output_dir)
 
     print(f"[Universal Unpacker] ✨ PROCESS COMPLETED SUCCESSFULLY! All files saved to: '{output_dir}'.")
     return total_extracted + loose_copied

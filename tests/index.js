@@ -533,6 +533,7 @@ const SUITES = [
   { group: 'regression', name: 'text_chunking_and_provider_resilience', file: 'tests/regression/test_text_chunking_and_provider_resilience.test.js', format: 'exit', desc: "Text chunking and provider resilience" },
   { group: 'unit', name: 'renpy_extractor', file: 'tests/unit/engines/renpy/extractor.test.js', format: 'exit', desc: "Ren'Py extractor" },
   { group: 'unit', name: 'renpy_heal_variables', file: 'tests/unit/engines/renpy/heal_variables.test.js', format: 'exit', desc: "Ren'Py heal variables" },
+  { group: 'unit', name: 'godotLooseFiles', file: 'tests/unit/engines/godotLooseFiles.test.js', desc: 'Godot: loose .po files keep every entry, and undoing never erases the copies' },
   { group: 'unit', name: 'renpy_injector', file: 'tests/unit/engines/renpy/injector.test.js', format: 'exit', desc: "Ren'Py injector" },
   { group: 'unit', name: 'renpy_runtime', file: 'tests/unit/engines/renpy/runtime.test.js', format: 'exit', desc: "Ren'Py runtime" },
   { group: 'unit', name: 'renpy_translator', file: 'tests/unit/engines/renpy/translator.test.js', format: 'exit', desc: "Ren'Py translator" },

@@ -240,19 +240,24 @@ class GodotAdapter extends BaseEngineAdapter {
     // 2. Arquivos PO gettext soltos
     for (const poPath of findings.poFiles) {
       try {
-        const content = fs.readFileSync(poPath, 'utf8');
-        const poEntries = GodotLocalizationProvider.parsePo(content);
+        const raw = fs.readFileSync(poPath), content = raw.toString('utf8');
+        if (!Buffer.from(content, 'utf8').equals(raw)) throw new Error('the file is not UTF-8');
+        // Without the header, so that adding one does not renumber the texts.
+        const poEntries = GodotLocalizationProvider.parsePo(content).filter(entry => entry.msgid !== '');
         for (let i = 0; i < poEntries.length; i++) {
           const ent = poEntries[i];
-          if (ent.msgid && ent.msgid.trim().length > 0) {
-            const { protectedText, tokens } = this.codeProtector.protect(ent.msgid.trim(), "godot");
+          // Plural forms differ by language; they stay as they are.
+          if (ent.msgid && ent.msgid.trim().length > 0 && !ent.plural && ent.from !== undefined) {
+            // The check after writing asks for what the game shows: the translation.
+            const text = (options.verifyTargetLocale ? ent.msgstr : ent.msgid).trim();
+            const { protectedText, tokens } = this.codeProtector.protect(text, "godot");
             allTexts.push({
-              id: `godot_po_${path.basename(poPath)}_${i}`,
+              id: `godot_po_${path.relative(gameDir, poPath)}_${i}`,
               file: path.relative(gameDir, poPath).replace(/\\/g, "/"),
               key: ent.msgid,
               msgctxt: ent.msgctxt || null,
-              original: ent.msgid.trim(),
-              clean: ent.msgid.trim(),
+              original: text,
+              clean: text,
               protectedText,
               tokens,
               engine: "godot",
@@ -568,27 +573,21 @@ class GodotAdapter extends BaseEngineAdapter {
           }
         } else if (fmt === "godot_po") {
           try {
-            const content = fs.readFileSync(fullPath, 'utf8');
+            const raw = fs.readFileSync(fullPath), content = raw.toString('utf8');
+            if (!Buffer.from(content, 'utf8').equals(raw)) throw new Error('the file is not UTF-8');
             const poEntries = GodotLocalizationProvider.parsePo(content);
-            let fileModified = false;
+            const changes = new Map();
 
             for (const item of fileTexts) {
               const tr = translations.get ? translations.get(item.id) : translations[item.id];
-              if (tr) {
-                const entry = poEntries.find(e => e.msgid === item.original || e.msgid === item.key);
-                if (entry) {
-                  const restored = this.codeProtector.restore(tr, item.tokens || []);
-                  entry.msgstr = restored.restoredText;
-                  fileModified = true;
-                  appliedCount++;
-                }
-              }
+              const entry = tr && poEntries.find(e => e.msgid === item.key && (e.msgctxt || null) === item.msgctxt && !e.plural && e.from !== undefined);
+              if (entry) changes.set(entry, this.codeProtector.restore(tr, item.tokens || []).restoredText);
             }
 
-            if (fileModified) {
-              const newPo = GodotLocalizationProvider.serializePo(poEntries, options.tl || 'pt_BR');
-              fs.writeFileSync(fullPath, newPo, 'utf8');
+            if (changes.size) {
+              fs.writeFileSync(fullPath, GodotLocalizationProvider.writePo(content, changes, (options.tl || 'pt_BR').replace(/-/g, '_')), 'utf8');
               modifiedFiles.add(fullPath);
+              appliedCount += changes.size;
             }
           } catch (e) {
             if (global.log) global.log('error', `[Godot] Erro ao aplicar no PO ${relFile}: ${e.message}`);
@@ -736,59 +735,29 @@ class GodotAdapter extends BaseEngineAdapter {
   }
 
   async rollbackFiles(gameDir, options = {}) {
-    if (options.sessionId || listPacks(gameDir).some(file => /\.exe$/i.test(file))) {
-      return rollbackResult(this.backupManager.restoreSessionBackup(gameDir, options), 'godot');
-    }
-    const py = this._findPython();
-    const bridgeScript = path.join(__dirname, "godot_bridge.py");
-      const accApply = new PartialReport();
-    const restoredFiles = [];
+    // Copies made by old versions for a separate .pck, which their own bridge undoes.
+    // The copies are never erased here: a session is only consumed by its own verified restore.
+    const base = path.join(gameDir, '.opent_godot_backup');
+    const packs = options.sessionId || !fs.existsSync(base) ? [] : fs.readdirSync(base, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .flatMap(entry => fs.readdirSync(path.join(base, entry.name)).filter(name => /^pck_meta_.*\.json$/.test(name)).map(name => path.join(base, entry.name, name)));
+    if (!packs.length) return rollbackResult(this.backupManager.restoreSessionBackup(gameDir, options), 'godot');
 
-    // 1. Rollback de PCKs via meta_json salvos nas sessões de backup
-    const backupBase = path.join(gameDir, ".opent_godot_backup");
-    if (fs.existsSync(backupBase)) {
-      const sessionDirs = fs.readdirSync(backupBase).map(d => path.join(backupBase, d));
-      for (const sDir of sessionDirs) {
-        if (!fs.statSync(sDir).isDirectory()) continue;
-        const metaFiles = fs.readdirSync(sDir).filter(f => f.startsWith("pck_meta_") && f.endsWith(".json"));
-        for (const mf of metaFiles) {
-          const metaPath = path.join(sDir, mf);
-          try {
-            const proc = spawnSync(py, [bridgeScript, "rollback", metaPath], { encoding: "utf-8", timeout: 30000 });
-            if (proc.status === 0) {
-              const meta = JSON.parse(fs.readFileSync(metaPath, "utf-8"));
-              restoredFiles.push(meta.pckPath);
-            }
-          } catch (e) {
-            if (global.log) global.log('error', `[Godot] Falha no rollback de PCK: ${e.message}`);
-          }
-        }
+    const report = new PartialReport(), restoredFiles = [];
+    for (const meta of packs) {
+      try {
+        const proc = spawnSync(this._findPython(), [path.join(__dirname, 'godot_bridge.py'), 'rollback', meta], { encoding: 'utf-8', timeout: 30000 });
+        if (proc.error || proc.status !== 0) throw proc.error || new Error(proc.stderr || 'The old package copy was not restored');
+        restoredFiles.push(JSON.parse(fs.readFileSync(meta, 'utf-8')).pckPath);
+      } catch (error) {
+        global.log?.('error', `[Godot] Falha no rollback de PCK: ${error.message}`);
+        report.fail(meta, error);
       }
     }
-
-    // 2. Rollback via BackupManager para arquivos soltos e limpeza de sessão
-    const res = this.backupManager.restoreSessionBackup(gameDir, options);
-    if (res && res.restoredFiles) {
-      restoredFiles.push(...res.restoredFiles);
-    } else {
-      const oldRes = this.backupManager.restoreOldestBackup(gameDir);
-      if (oldRes && oldRes.restoredFiles) restoredFiles.push(...oldRes.restoredFiles);
-    }
-
-    // Limpa pasta de backup se vazia ou restaurada
-    try {
-      if (fs.existsSync(backupBase)) {
-        fs.rmSync(backupBase, { recursive: true, force: true });
-      }
-    } catch (e) {
-      // FASE 9 / PASSO 57 — a falha deixou de ser silenciosa.
-      // Ver src/core/backup/partialApply.js: quem decide o `success` e o relatorio.
-      accApply.fail(backupBase, e);
-    }
-
-    return accApply.report({
-      restoredFiles: Array.from(new Set(restoredFiles))
-});
+    const loose = this.backupManager.restoreSessionBackup(gameDir, options);
+    if (loose.success) restoredFiles.push(...loose.restoredFiles || []);
+    else if (loose.code !== 'NO_BACKUP_SESSION') report.fail(base, new Error(loose.error));
+    return report.report({ restoredFiles: [...new Set(restoredFiles)] });
   }
 
   async diagnose(gameDir) {

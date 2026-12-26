@@ -24,13 +24,13 @@ As ligações vêm de uma busca no código. Uma ligação montada só com o prog
 |---|---|
 | Programa (`src`) | 202 |
 | Tela (`ui`) | 25 |
-| Testes (`tests`) | 244 |
+| Testes (`tests`) | 245 |
 | Ferramentas e modelos | 44 |
 | Guias e skills | 41 |
 | Outros | 19 |
-| **Total do projeto** | **575** |
+| **Total do projeto** | **576** |
 
-São 233 testes. Dos arquivos de `src/`, 43 não são citados por nenhum teste. Mais abaixo está a lista, com os que uma medição não viu rodar.
+São 234 testes. Dos arquivos de `src/`, 42 não são citados por nenhum teste. Mais abaixo está a lista, com os que uma medição não viu rodar.
 <!-- fim numeros -->
 
 As bibliotecas de terceiros (seção 7) e os dados de uso (seção 8) não entram na conta: são explicados por pacote ou pasta.
@@ -77,7 +77,6 @@ Em 2026-12-26 rodei 68 testes próximos e medi o que cada um executa. A maioria 
 - `src/engines/flash/flashFormat.js`
 - `src/engines/gamemaker/dataWinFormat.js`
 - `src/engines/godot/embeddedPck.js`
-- `src/engines/godot/godotLocalizationProvider.js`
 - `src/engines/godot/godot_dialogue_json.py`
 - `src/engines/godot/godot_text_scene.py`
 - `src/engines/godot/godot_translation.py`
@@ -259,7 +258,7 @@ Serve para: Confere no disco se a tradução foi mesmo gravada.
 Como funciona: Lê o jogo de novo e compara com o que deveria estar lá.  
 Pai: `verificationReceipt.js`, `translationPipeline.js`.  
 Filhos: nenhum.  
-Testes que o conferem: `applyVerification.test.js`, `compatibilityRepair.test.js`, `electronOverrideFolder.test.js`, `electronWebBundle.test.js`, `godotDialogicLines.test.js` e mais 5.
+Testes que o conferem: `applyVerification.test.js`, `compatibilityRepair.test.js`, `electronOverrideFolder.test.js`, `electronWebBundle.test.js`, `godotDialogicLines.test.js` e mais 6.
 
 **`src/core/backup/backupManager.js`**  
 Serve para: Cria e restaura os backups.  
@@ -278,9 +277,9 @@ Testes que o conferem: `gameMutationLockRecovery.test.js`, `recoveryEvidence.tes
 
 **`src/core/backup/legacyGameRestore.js`**  
 Serve para: Backup e restauração no formato antigo.  
-Como funciona: Monta a restauração numa pasta temporária, confere e só então troca.  
+Como funciona: Monta a restauração numa pasta temporária, confere e só então troca. Uma cópia interrompida fica com o nome `.partial` e não é usada; uma sem lista é recusada se faltarem arquivos.  
 Situação: antigo, mas em uso: restaura backups de versões velhas. Não apague.  
-Pai: `gameEngine.js`.  
+Pai: `gameEngine.js`, `rpcHandlers.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `legacyGameRestore.test.js`, `shutdownHttp.test.js`.
 
@@ -905,7 +904,7 @@ Serve para: Lê e grava jogos Godot 2, 3 e 4.
 Como funciona: Coordena o Python, os arquivos de idioma, os scripts e a camada dentro do jogo.  
 Pai: `engineRegistry.js`.  
 Filhos: `backupManager.js`, `partialApply.js`, `baseEngineAdapter.js`, `codeProtector.js`, `placeholderIntegrityValidator.js`, `translationQuality.js`, `dialogicLine.js`, `embeddedPck.js`, `godotLocalizationProvider.js`, `godotRuntimeLayer.js`, `godotScriptStrings.js`, `godot_bridge.py`, `src/engines/godot/installCheats.js`, `ot_cheats.gd`, `ot_runtime.gd`, `rollbackResult.js`, `pythonResolver.js`.  
-Testes que o conferem: `adapterRuntimeContract.test.js`, `compatibilityRepair.test.js`, `godotDialogicLines.test.js`, `godotDialogueJson.test.js`, `godotRuntimeLayer.test.js` e mais 2.
+Testes que o conferem: `adapterRuntimeContract.test.js`, `compatibilityRepair.test.js`, `godotDialogicLines.test.js`, `godotDialogueJson.test.js`, `godotLooseFiles.test.js` e mais 3.
 
 **`src/engines/godot/godotInflate.js`**  
 Serve para: Descompacta recursos do Godot.  
@@ -916,10 +915,10 @@ Testes que o conferem: `godotVersions.test.js`.
 
 **`src/engines/godot/godotLocalizationProvider.js`**  
 Serve para: Lê e escreve CSV e PO do Godot.  
-Como funciona: Mantém aspas e quebras de linha.  
+Como funciona: Mantém aspas e quebras de linha. No PO, troca só a tradução pedida e deixa o resto do arquivo igual.  
 Pai: `godotAdapter.js`.  
 Filhos: nenhum.  
-Testes que o conferem: nenhum cita este arquivo.
+Testes que o conferem: `godotLooseFiles.test.js`.
 
 **`src/engines/godot/godotRuntimeLayer.js`**  
 Serve para: Traduz com o jogo aberto, sem mexer no pacote.  
@@ -1043,7 +1042,7 @@ Testes que o conferem: `extractor.test.js`, `displayTextClassification.test.js`.
 
 **`src/engines/renpy/renpyInjector.js`**  
 Serve para: Escreve a tradução do Ren'Py.  
-Como funciona: Cria arquivos novos em `game/tl/pt_BR`, sem mudar os originais.  
+Como funciona: Cria arquivos novos em `game/tl/pt_BR`, sem mudar os originais. Ao desfazer, apaga só os que têm o nosso cabeçalho.  
 Pai: `renpyAdapter.js`.  
 Filhos: `partialApply.js`, `translationQuality.js`, `renpyCommon.js`.  
 Testes que o conferem: `renpy_variable_healing.test.js`, `adapterRuntimeContract.test.js`, `injector.test.js`, `renpyInterfaceLabels.test.js`, `translationRepetition.test.js`.
@@ -1382,7 +1381,7 @@ Testes que o conferem: `wolfRecoveryIntegrity.test.js`.
 
 **`src/engines/wolf/wolf_data_bridge.py`**  
 Serve para: Textos dos dados do Wolf RPG.  
-Como funciona: Acha textos nos dados do jogo pelo tamanho gravado antes deles e também lê linhas de arquivos de texto soltos.  
+Como funciona: Acha textos nos dados do jogo pelo tamanho gravado antes deles e também lê linhas de arquivos .txt soltos. Grava na mesma codificação (UTF-8 ou Shift-JIS) e só se o texto ainda for o que foi lido.  
 Pai: `wolfAdapter.js`.  
 Filhos: nenhum.  
 Testes que o conferem: nenhum cita este arquivo.
@@ -1509,8 +1508,8 @@ Testes que o conferem: `frontendPolicy.test.js`, `auditContracts.test.js`, `shut
 Serve para: Todas as operações que a tela pode pedir.  
 Como funciona: Cada botão chama uma função daqui, que confere os dados e aciona o serviço certo.  
 Pai: `OpenTranslatorLauncher.cs`, `httpServer.js`.  
-Filhos: `engineCompatibility.json`, `opent_PGMMV_font.ttf`, `UberWolfCli.exe`, `evb_unpack.py`, `rpatool.py`, `UltraBatchEndpoint.dll`, `inspection.js`, `stagingPolicy.js`, `engineCapabilityMatrix.js`, `engineDetector.js`, `engineRoutingGuard.js`, `engineRuntimeTriad.js`, `translationRuntimeRouter.js`, `gameEngine.js`, `gameService.js`, `imageTranslationService.js`, `screenCapture.js`, `jobSystem.js`, `shutdownCoordinator.js`, `globalCircuitBreaker.js`, `hierarchicalGlossary.js`, `untranslatedDetector.js`, `visualQAEngine.js`, `ownedProcessRegistry.js`, `runtimeProbe.js`, `runtimeSessionManager.js`, `runtimeTextManager.js`, `renpyAdapter.js`, `renpyAppDataResolver.js`, `extractor.js`, `rpgMakerPluginsFile.js`, `src/mediaExtractor/index.js`, `cache.js`, `cheatPanel.js`, `rpcResponse.js`, `translationSheet.js`, `updateCheck.js`, `translator.js`, `replaceFile.js`, `UltraTranslateOverlay.js`.  
-Testes que o conferem: `rpcPartialRestore.test.js`, `startupRecovery.test.js`, `renpyArchiveTools.test.js`, `deleteGameCacheScope.test.js`, `endToEndFlows.test.js` e mais 6.
+Filhos: `engineCompatibility.json`, `opent_PGMMV_font.ttf`, `UberWolfCli.exe`, `evb_unpack.py`, `rpatool.py`, `UltraBatchEndpoint.dll`, `inspection.js`, `legacyGameRestore.js`, `stagingPolicy.js`, `engineCapabilityMatrix.js`, `engineDetector.js`, `engineRoutingGuard.js`, `engineRuntimeTriad.js`, `translationRuntimeRouter.js`, `gameEngine.js`, `gameService.js`, `imageTranslationService.js`, `screenCapture.js`, `jobSystem.js`, `shutdownCoordinator.js`, `globalCircuitBreaker.js`, `hierarchicalGlossary.js`, `untranslatedDetector.js`, `visualQAEngine.js`, `ownedProcessRegistry.js`, `runtimeProbe.js`, `runtimeSessionManager.js`, `runtimeTextManager.js`, `renpyAdapter.js`, `renpyAppDataResolver.js`, `extractor.js`, `rpgMakerPluginsFile.js`, `src/mediaExtractor/index.js`, `cache.js`, `cheatPanel.js`, `rpcResponse.js`, `translationSheet.js`, `updateCheck.js`, `translator.js`, `replaceFile.js`, `UltraTranslateOverlay.js`.  
+Testes que o conferem: `legacyGameRestore.test.js`, `rpcPartialRestore.test.js`, `startupRecovery.test.js`, `renpyArchiveTools.test.js`, `deleteGameCacheScope.test.js` e mais 7.
 
 **`src/services/rpcResponse.js`**  
 Serve para: Respostas honestas para a tela.  
@@ -2009,10 +2008,10 @@ Filhos: nenhum.
 
 **`resources/renpy/unpack_renpy_all.py`**  
 Serve para: Abre os pacotes .rpa de um jogo Ren'Py e recria os scripts .rpy a partir dos compilados.  
-Como funciona: Lê os pacotes por conta própria, copia os arquivos soltos, chama o unrpyc e cria cópias .txt dos scripts.  
+Como funciona: Lê os pacotes por conta própria, copia os arquivos soltos e chama o unrpyc. Dentro da pasta do jogo, nunca troca um arquivo que já existia; em outra pasta, também cria cópias .txt dos scripts.  
 Pai: `renpyAdapter.js`, `renpyExtractor.js`.  
 Filhos: `safe_archive.py`.  
-Testes que o conferem: `renpyArchiveSafety.test.py`.
+Testes que o conferem: `renpyArchiveSafety.test.py`, `renpyArchiveTools.test.js`.
 
 ### `resources/renpy/rpatool`
 
@@ -2234,7 +2233,7 @@ Filhos: `engineDetector.js`, `engineRegistry.js`, `translationPipeline.js`.
 Serve para: Programa que roda todos os testes.  
 Como funciona: Tem a lista de testes, abre cada um separado e falha se algum falhar ou faltar.  
 Pai: `update-compatibility.js`, `package.json`, `engineProof.test.js`, `auditContracts.test.js`, `runnerRegistry.test.js`, `runnerStateIsolation.test.js`, `fileCatalog.js`, `repoLint.js`.  
-Filhos: os 233 testes e o que mais ele abre.
+Filhos: os 234 testes e o que mais ele abre.
 
 **`tests/screenSource.js`**  
 Serve para: Código da tela para os testes.  
@@ -2530,9 +2529,9 @@ Pai: `tests/index.js`.
 Filhos: `gameMutationLock.js`.
 
 **`tests/unit/backup/legacyGameRestore.test.js`**  
-Serve para: O formato antigo de backup restaura certo.  
+Serve para: O formato antigo de backup restaura certo, também pelo botão, e recusa cópia incompleta.  
 Pai: `tests/index.js`.  
-Filhos: `legacyGameRestore.js`.
+Filhos: `legacyGameRestore.js`, `rpcHandlers.js`.
 
 **`tests/unit/backup/partialApplicationPolicy.test.js`**  
 Serve para: Confere que, faltando alguma tradução, o modo normal não grava nada e o parcial grava só o aprovado.  
@@ -2686,6 +2685,11 @@ Serve para: Godot 4: traduz diálogos em JSON e textos de roteiros, instala a ca
 Pai: `tests/index.js`.  
 Filhos: `godotAdapter.js`, `godotRuntimeLayer.js`, `godotScriptStrings.js`.
 
+**`tests/unit/engines/godotLooseFiles.test.js`**  
+Serve para: Arquivos .po soltos do Godot mantêm todas as entradas, e desfazer nunca apaga as cópias.  
+Pai: `tests/index.js`.  
+Filhos: `applyVerifier.js`, `godotAdapter.js`, `godotLocalizationProvider.js`.
+
 **`tests/unit/engines/godotPckHeader.test.py`**  
 Serve para: Pacotes Godot: cabeçalho e recusas, além de tradução de tabelas, falas do Dialogic, cenas e arquivos de idioma.  
 Pai: `automationCompatibilityEvidence.json`, `tests/index.js`.  
@@ -2747,9 +2751,9 @@ Pai: `tests/index.js`.
 Filhos: `pluginAnnotations.js`.
 
 **`tests/unit/engines/renpyArchiveTools.test.js`**  
-Serve para: Botões de empacotar, extrair e descompilar Ren'Py.  
+Serve para: Botões de empacotar, extrair e descompilar Ren'Py, sem trocar arquivos que o jogo já tinha.  
 Pai: `tests/index.js`.  
-Filhos: `rpcHandlers.js`.
+Filhos: `unpack_renpy_all.py`, `rpcHandlers.js`.
 
 **`tests/unit/engines/renpyEngineCheck.test.js`**  
 Serve para: Confere a verificação da tradução do Ren'Py com um motor de mentira; o verdadeiro só roda quando se indica a pasta de um jogo.  
@@ -2947,7 +2951,7 @@ Pai: `tests/index.js`.
 Filhos: `codeProtector.js`, `translator.js`.
 
 **`tests/unit/engines/wolfRecoveryIntegrity.test.js`**  
-Serve para: Backups do Wolf RPG ficam após uma falha.  
+Serve para: Backups do Wolf RPG ficam após uma falha, e os textos soltos mantêm a codificação.  
 Pai: `engineCompatibility.json`, `tests/index.js`.  
 Filhos: `wolfAdapter.js`.
 
@@ -2964,7 +2968,7 @@ Pai: `tests/index.js`.
 Filhos: `renpyCommon.js`.
 
 **`tests/unit/engines/renpy/injector.test.js`**  
-Serve para: Gravação dos arquivos de tradução do Ren'Py.  
+Serve para: Gravação dos arquivos de tradução do Ren'Py, e desfazer sem apagar os do jogo.  
 Pai: `tests/index.js`.  
 Filhos: `renpyInjector.js`.
 
