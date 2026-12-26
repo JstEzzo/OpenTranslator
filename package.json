@@ -1,6 +1,6 @@
 {
   "name": "opentranslator",
-  "version": "1.0.0-preview.2",
+  "version": "1.0.0-preview.3",
   "description": "Universal AI-Powered Game Translation Suite",
   "main": "server.js",
   "scripts": {

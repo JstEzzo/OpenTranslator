@@ -1,7 +1,12 @@
 # Changelog
 
-## Next version
+## 1.0.0 Preview 3 — December 2026
 
+- Adobe Flash games written in ActionScript 3 are read and written, as a `.swf` or inside their player. Accented letters missing from an embedded font are added.
+- RPG Maker MV/MZ games in English: labels in plugin code and sentences in the plugins' own data files are translated.
+- Electron games that already ship a translation in a loose folder are translated in that folder.
+- RPG Maker: text drawn by scripts is translated in games without `js/plugins.js`, and so is the "Continue" menu entry.
+- New icon.
 - One line that lost a game code stays pending instead of stopping the whole game (GameMaker, Unreal packages, RPG Maker XP/VX/VX Ace).
 - Unity games are read even when a library prints messages, and files that hold two kinds of text are written.
 - Portuguese lines that keep the Japanese middle dot are accepted.
@@ -33,4 +38,4 @@
 
 ## Versioning note
 
-The package manifest carries the number of the download it is built for, such as `1.0.0-preview.2`; the update notice compares it with the GitHub releases. Older phase reports used 2.0/2.1 labels for development stages; those labels must not be treated as published package versions. Consult Git history and dated reports for earlier changes. Test counts are recorded per execution rather than maintained as permanent product guarantees.
+The package manifest carries the number of the download it is built for, such as `1.0.0-preview.3`; the update notice compares it with the GitHub releases. Older phase reports used 2.0/2.1 labels for development stages; those labels must not be treated as published package versions. Consult Git history and dated reports for earlier changes. Test counts are recorded per execution rather than maintained as permanent product guarantees.
