@@ -8,6 +8,7 @@ import {
   announcedJobs,
   cancellingJobs,
   followedJobs,
+  aiCostText,
   jobFinishMessage,
   linkLabels,
   openLineReview,
@@ -916,9 +917,15 @@ export function openEdit(key, translationFirst = false) {
     if (status) status.textContent = "Translation running...";
   } else if (key) {
     rpc("listTranslationJobs", { gameKey: key }).then(res => {
-      const running = res?.ok && Array.isArray(res.jobs) ? res.jobs.find(job => job.active) : null;
-      if (!running || followedJobs.has(key) || m.dataset.key !== key) return;
+      const jobs = res?.ok && Array.isArray(res.jobs) ? res.jobs : [];
+      const running = jobs.find(job => job.active);
+      if (followedJobs.has(key) || m.dataset.key !== key) return;
       const status = $("mJobStatus");
+      if (!running) {
+        const paid = jobs.find(job => job.aiCost);
+        if (paid && status && !status.textContent) status.textContent = aiCostText(paid.aiCost);
+        return;
+      }
       if (status) status.textContent = "Translation running...";
       followJob(running.id).catch(error => showToast("Tracking interrupted: " + error.message, "warn"));
     }).catch(() => {});

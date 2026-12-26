@@ -144,6 +144,7 @@ class JobSystem {
     if (extra.pendingCount !== undefined) job.pendingCount = extra.pendingCount;
     if (extra.coveragePercent !== undefined) job.coveragePercent = extra.coveragePercent;
     if (extra.pendingByReason && typeof extra.pendingByReason === 'object') job.pendingByReason = { ...extra.pendingByReason };
+    if (extra.aiCost) job.aiCost = extra.aiCost;
     if (extra.partialAvailable !== undefined) job.partialAvailable = extra.partialAvailable;
     if (extra.previousTranslationRemoved !== undefined) job.previousTranslationRemoved = extra.previousTranslationRemoved;
     if (extra.imagePhase !== undefined) job.imagePhase = extra.imagePhase;

@@ -1310,6 +1310,8 @@ class TranslationPipeline {
           engine: detection.engine, gameId: gameIdentity, langSource: sl, langTarget: tl, filePath: source.file } });
       }
       persistMemory(appliedEntries);
+      // For the screen: what a paid AI would have charged for these lines.
+      const aiCost = previousLines ? null : require('./quality/aiCostEstimate').estimate(appliedEntries);
 
       const unappliedDiffs = texts.filter(t => {
         const tr = translations.get(t.id);
@@ -1468,6 +1470,7 @@ class TranslationPipeline {
           appliedCount,
           pending: pendingCount,
           pendingReasons,
+          aiCost,
           coveragePercent: certificate.metrics.coveragePercent
         };
       }
@@ -1505,6 +1508,7 @@ class TranslationPipeline {
         qaErrorsCount,
         qaWarningsCount,
         pendingReasons,
+        aiCost,
         modifiedFiles: applyResult.modifiedFiles || []
       };
     } catch (err) {

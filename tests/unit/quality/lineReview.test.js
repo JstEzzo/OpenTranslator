@@ -55,6 +55,7 @@ async function run(options) {
   await check('a translation leaves a list with the original and the written text', async () => {
     const job = await run({ provider: 'mock', mockTranslations: true });
     assert.ok(job.appliedCount >= 3, JSON.stringify(job.errors) + logs.slice(-6).join('\n'));
+    assert.ok(job.aiCost?.lines >= 1 && job.aiCost.high.usd > job.aiCost.low.usd, JSON.stringify([job.aiCost, job.state, job.resultStatus]) + 'the job says what a paid AI would have charged');
     const list = await gameService.lineReview(game, { action: 'list', filter: 'all' });
     lantern = list.rows.find(row => row.source === LANTERN);
     assert.ok(lantern && lantern.translated === names()[0], 'the list holds what the game holds');
@@ -79,6 +80,7 @@ async function run(options) {
     const job = await run({ reuseReview: true, provider: 'multi' });
     assert.ok(job.appliedCount >= 3, JSON.stringify(job.errors));
     assert.equal(asked, 0, 'no translation service is asked');
+    assert.equal(job.aiCost, undefined, 'writing corrections is not a translation');
     assert.deepEqual(names(), [FIXED, FIXED, before[2]]);
     assert.equal((await gameService.lineReview(game, { action: 'list' })).waiting, 0);
   });

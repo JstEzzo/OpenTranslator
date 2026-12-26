@@ -126,6 +126,7 @@ function reportFor(jobId, game, knownJob) {
     // full list is in pendingReasons.items).
     pendingByReason: result?.pendingReasons?.byReason,
     pendingReasons: result?.pendingReasons,
+    aiCost: job.aiCost,
     // Earlier translation sessions undone before this one (newest first).
     restoredPreviousTranslations: result?.restoredPreviousTranslations,
     nonDisplayableCount: result?.nonDisplayableCount,
@@ -303,6 +304,11 @@ function humanSummary(result, command, game) {
     lines.push(`Resultado: ${outcome}. ${number(c.appliedCount)} textos aplicados e conferidos, ${number(c.pendingCount)} pendentes.`);
     if (result.error && result.outcome !== 'PARTIAL') lines.push('Erro: ' + result.error);
     for (const [reason, n] of Object.entries(result.pendingByReason || {})) lines.push(`  pendentes: ${number(n)} ${reason}`);
+    if (result.aiCost) {
+      const usd = value => value < 0.01 ? 'menos de US$ 0,01' : 'US$ ' + value.toFixed(2).replace('.', ',');
+      const { low, high } = result.aiCost;
+      lines.push(`Se uma IA paga traduzisse estes textos (estimativa): ${usd(low.usd)} (${low.model}) a ${usd(high.usd)} (${high.model}).`);
+    }
     if (result.restoredPreviousTranslations?.length) lines.push(`Tradução anterior desfeita antes: ${result.restoredPreviousTranslations.length} sessão(ões).`);
     const perf = result.performance;
     if (perf) {

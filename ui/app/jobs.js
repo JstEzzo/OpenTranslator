@@ -31,13 +31,13 @@ export function jobFinishMessage(job) {
   const coverage = Number.isFinite(job.coveragePercent) ? job.coveragePercent : null;
   const name = job.gameName ? job.gameName + ": " : "";
   const finished = say("Translation finished", "Tradução concluída");
-  const reasons = pending ? pendingReasonSummary(job.pendingByReason, pt) : "";
+  const reasons = (pending ? pendingReasonSummary(job.pendingByReason, pt) : "") + (job.aiCost ? " " + aiCostText(job.aiCost, pt) : "");
   if (job.state === "COMPLETED") {
     if (job.outcome === "ZERO_TEXTS") return { kind: "info", title: finished, text: name + say("No translatable text found. Nothing was changed.", "Nenhum texto para traduzir. Nada foi alterado.") };
     if (job.outcome === "NO_CHANGE_NEEDED") return { kind: "info", title: finished, text: name + say("Already translated. No game file needed changes.", "Já estava traduzido. Nenhum arquivo do jogo precisou mudar.") };
     if (job.resultStatus === "EXTRACTED_TEXTS_APPLIED") {
       return { kind: "success", title: finished, text: name + say(`${applied} changes applied · ${job.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.`,
-        `${applied} alterações aplicadas · ${job.total} textos extraídos conferidos · 0 pendentes nesta leitura.`) };
+        `${applied} alterações aplicadas · ${job.total} textos extraídos conferidos · 0 pendentes nesta leitura.`) + reasons };
     }
     return { kind: "success", title: finished, text: name + say(`${applied} texts translated and written to the game${pending ? `, ${pending} pending` : ""}.`,
       `${applied} textos traduzidos e gravados no jogo${pending ? `, ${pending} pendentes` : ""}.`) + reasons };
@@ -78,6 +78,15 @@ function pendingReasonLabel(reason, pt) {
   if (key === "serviço em pausa (bloqueio)") return pt ? "serviço bloqueado no momento" : "service blocked for now";
   if (key === "sem tradução" || key === "sem memória ou dicionário comum") return pt ? "sem tradução" : "no translation";
   return key;
+}
+
+// What a paid AI would have charged for the same lines (aiCostEstimate.js).
+export function aiCostText(cost, pt = finishLanguage() === "pt") {
+  const money = usd => usd < 0.01 ? (pt ? "menos de US$ 0,01" : "less than US$0.01")
+    : (pt ? "US$ " : "US$") + usd.toLocaleString(pt ? "pt-BR" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const { low, high } = cost;
+  return pt ? `Se uma IA paga traduzisse estes textos, custaria por volta de ${money(low.usd)} (${low.model}) a ${money(high.usd)} (${high.model}). É uma estimativa.`
+    : `A paid AI would have charged about ${money(low.usd)} (${low.model}) to ${money(high.usd)} (${high.model}) for these texts. This is an estimate.`;
 }
 
 function pendingReasonSummary(byReason, pt) {

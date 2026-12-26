@@ -259,7 +259,7 @@ class GameService {
           jobSystem.updateProgress(job.id, "completed", res.appliedCount || 0, res.totalStrings || 0,
             { resultStatus, appliedCount: res.appliedCount || 0, outcome: res.outcome || null,
               pendingCount: Number.isInteger(res.pending) ? res.pending : 0, coveragePercent: res.coveragePercent,
-              pendingByReason: res.pendingReasons?.byReason });
+              pendingByReason: res.pendingReasons?.byReason, aiCost: res.appliedCount > 0 ? res.aiCost : null });
           globalThis.log?.('info', `Translation job ${job.id}: ${resultStatus}, ${res.appliedCount || 0} texts applied.`);
         } else if (res.status === 'CANCELLED') {
           jobSystem.updateProgress(job.id, 'cancelled', 0, res.totalStrings || 0,
@@ -275,7 +275,7 @@ class GameService {
           jobSystem.updateProgress(job.id, "failed", applied, res.totalStrings || 0,
             { resultStatus: res.status, appliedCount: applied, pendingCount: res.pending,
               coveragePercent: res.coveragePercent, pendingByReason: res.pendingReasons?.byReason,
-              partialAvailable: res.partialAvailable === true, outcome: res.outcome || null, error });
+              aiCost: applied > 0 ? res.aiCost : null, partialAvailable: res.partialAvailable === true, outcome: res.outcome || null, error });
           const incomplete = ['PARTIAL', 'INCOMPLETE', 'INCOMPLETE_RATE_LIMITED'].includes(res.status);
           globalThis.log?.(incomplete ? 'warn' : 'error', `Translation job ${job.id}: ${res.status || 'FAILED'} — ${error}`);
         }
