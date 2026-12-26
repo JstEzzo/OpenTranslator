@@ -124,4 +124,4 @@ function open(gameDir, options = {}) {
   } };
 }
 
-module.exports = { id: 'flash_movie', codes: 'flash', open, locate };
+module.exports = { id: 'flash_movie', codes: 'flash', bracketsAreText: true, open, locate };

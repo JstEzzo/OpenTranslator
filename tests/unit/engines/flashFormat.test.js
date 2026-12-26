@@ -45,11 +45,11 @@ const font = Buffer.concat([u16(1), Buffer.from([0x84, 0, 4]), Buffer.from('Demo
 const zones = Buffer.concat([u16(1), Buffer.from([0]), ...[1, 2, 3].map(value => Buffer.alloc(10, value))]);
 const STEPS = [
   ['set', 'line', 'The gate is open.'], ['join', 'line', 'You are carrying '], ['call', 'say', 'Who goes there?'], ['call', 'say', 'Come in, friend.'],
-  ['call', 'say', 'Mind the wet step.'], ['call', 'say', 'Welcome!'], ['list', 'menu', 'Look around', 'Leave the room'],
+  ['call', 'say', 'Mind the wet step.'], ['call', 'say', 'Welcome!'], ['list', 'menu', 'Look around', '[Leave the room]'],
   ['call', 'gotoAndStop', 'Walk'], ['call', 'gotoAndPlay', 'Walk to door'], ['compare', 'state', 'Door is shut'], ['set', 'state', 'Door is shut'],
   ['set', 'pose', 'Standing'], ['call', 'trace', 'Debug line only'], ['set', 'file', 'music/theme.mp3'], ['set', 'line', 'Named Place']];
 const TERMS = { 'The gate is open.': 'O portão está aberto.', 'You are carrying ': 'Você carrega ', 'Who goes there?': 'Quem está aí?', 'Come in, friend.': 'Entre, amigo.',
-  'Mind the wet step.': 'Cuidado com o degrau.', 'Welcome!': 'Boas vindas!', 'Look around': 'Olhar em volta', 'Leave the room': 'Sair da sala', 'Start game': 'Começar jogo' };
+  'Mind the wet step.': 'Cuidado com o degrau.', 'Welcome!': 'Boas vindas!', 'Look around': 'Olhar em volta', '[Leave the room]': '[Sair da sala]', 'Start game': 'Começar jogo' };
 function movie({ packed = true, steps = STEPS, extra = [] } = {}) {
   const body = Buffer.concat([Buffer.from([0]), u16(24 << 8), u16(1), tag(69, u32(8)), tag(75, font), tag(73, zones), field(2, 'Start game'),
     tag(43, z('Named Place')), tag(82, Buffer.concat([u32(1), z(''), code(steps)])), ...extra, tag(1, Buffer.alloc(0)), u16(0)]);
@@ -93,6 +93,12 @@ const pool = file => { const read = Swf.readMovie(fs.readFileSync(file)), at = r
     await adapter.apply(root, texts, new Map(texts.map(text => [text.id, TERMS[text.original]])), { sessionId: 'fixed' });
     const read = Swf.readMovie(fs.readFileSync(path.join(root, 'game.exe'))), at = read.tags.find(item => item.type === 75);
     assert.ok(read.body.subarray(at.at, at.end).equals(font));
+  });
+
+  await check('brackets are words here, but they must stay; other codes too', async () => {
+    const adapter = await adapterOf(game({ 'story.swf': movie() }));
+    assert.deepEqual(adapter.refusedTranslation({ original: '[Leave {n} rooms]' }, '[Sair de {n} salas]'), []);
+    for (const bad of ['Sair de {n} salas', '[Sair das salas]']) assert.deepEqual(adapter.refusedTranslation({ original: '[Leave {n} rooms]' }, bad), ['GAME_CODES_CHANGED']);
   });
 
   await check('a movie changed after extraction is refused', () => refusesStale(game({ 'story.swf': movie() }),
