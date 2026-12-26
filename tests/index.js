@@ -261,6 +261,24 @@ const SUITES = [
   },
   {
     group: 'unit',
+    name: 'ownToolsAndPackage',
+    file: 'tests/unit/backup/ownToolsAndPackage.test.js',
+    desc: 'Our own tools are not taken for a new version of the game, and a package works on another computer'
+  },
+  {
+    group: 'unit',
+    name: 'translationPackage',
+    file: 'tests/unit/backup/translationPackage.test.js',
+    desc: 'The ZIP holds only the files the translation changed, opens in another program and gives the translated game'
+  },
+  {
+    group: 'unit',
+    name: 'gameUpdatedOverTranslation',
+    file: 'tests/unit/backup/gameUpdatedOverTranslation.test.js',
+    desc: 'A new version of a game is never overwritten by the old files, and takes the lines of the old one'
+  },
+  {
+    group: 'unit',
     name: 'restorePreviousTranslations',
     file: 'tests/unit/backup/restorePreviousTranslations.test.js',
     desc: 'translate desfaz traduções anteriores do jogo antes de traduzir (parte do original)',
@@ -478,6 +496,9 @@ const SUITES = [
   { group: 'unit', name: 'leadingMarkerQuality', file: 'tests/unit/quality/leadingMarkerQuality.test.js', desc: 'QA rejects a translation that drops a leading marker symbol plugins read (%, #, $, !)' },
   { group: 'unit', name: 'rpgmakerDisplayNames', file: 'tests/unit/engines/rpgmakerDisplayNames.test.js', desc: 'Item/skill names the game looks up keep their text; the translation goes to otDisplayName and menus draw it' },
   { group: 'unit', name: 'updateCheck', file: 'tests/unit/project/updateCheck.test.js', desc: 'New-version check: version order, stable or preview, once a day, and a failure is never "up to date"' },
+  { group: 'unit', name: 'visualCheck', file: 'tests/unit/quality/visualCheck.test.js', desc: 'The visual check approves only what it looked at' },
+  { group: 'unit', name: 'textFitHelpWindow', file: 'tests/unit/engines/textFitHelpWindow.test.js', desc: 'RPG Maker MV/MZ: descriptions, help and profiles fit their window; what fits is untouched' },
+  { group: 'unit', name: 'aiCostEstimate', file: 'tests/unit/quality/aiCostEstimate.test.js', desc: 'What a paid AI would have charged is plain arithmetic over the written lines' },
   { group: 'unit', name: 'lineReview', file: 'tests/unit/quality/lineReview.test.js', desc: 'A line corrected by the user is checked, written with a backup and asks no translation service' },
   { group: 'unit', name: 'rpgMakerTransaction', file: 'tests/unit/engines/rpgMakerTransaction.test.js', desc: 'RPG Maker writes run in a transaction: commit, failed write and closed app all leave a known game' },
   { group: 'unit', name: 'rpgMakerAppliedSessions', file: 'tests/unit/engines/rpgMakerAppliedSessions.test.js', desc: 'A re-run recognises texts applied by every backup session, even one without System.json' },

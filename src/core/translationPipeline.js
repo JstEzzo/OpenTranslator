@@ -328,6 +328,12 @@ class TranslationPipeline {
     const { loadGlossary } = require('../services/cache');
     const glossary = new Map();
     const configuredGlossary = loadGlossary();
+    if (options.carryFromId) {
+      // The glossary written for the old version is the one of the new version too.
+      const [older, own] = [options.carryFromId, crypto.hash('sha256', path.resolve(targetDir))]
+        .map(id => path.join(global.DATA_DIR, 'glossaries', id + '.json'));
+      if (fs.existsSync(older) && !fs.existsSync(own)) fs.copyFileSync(older, own, fs.constants.COPYFILE_EXCL);
+    }
     const scopedFile = options.glossaryPath || path.join(global.DATA_DIR, 'glossaries',
       crypto.hash('sha256', path.resolve(targetDir)) + '.json');
     const scopedGlossary = options.glossaryPath || fs.existsSync(scopedFile)
@@ -422,8 +428,16 @@ class TranslationPipeline {
     // reuseReview (applying corrections) the other lines come from the last
     // translation and no translation service is asked.
     const LineReview = require('./quality/lineReview');
-    let corrections = new Map(), previousLines = null;
-    try { corrections = LineReview.loadCorrections(gameIdentity, tl); }
+    let corrections = new Map(), kept = new Set(), previousLines = null;
+    let carried = null, carriedCount = 0;
+    try {
+      if (options.carryFromId) {
+        carried = LineReview.carrySource(options.carryFromId, tl);
+        LineReview.carryChanges(options.carryFromId, gameIdentity, tl);
+      }
+      corrections = LineReview.loadCorrections(gameIdentity, tl);
+      kept = LineReview.loadKept(gameIdentity, tl);
+    }
     catch (error) { global.log?.('warn', '[Pipeline] Correções do usuário não lidas: ' + error.message); }
     if (options.reuseReview === true) {
       previousLines = LineReview.previousLines(gameIdentity, tl);
@@ -436,12 +450,15 @@ class TranslationPipeline {
     // Consulta Cache Local e Translation Memory 2.0
     for (let i = 0; i < texts.length; i++) {
       const t = texts[i];
+      // The user chose the original line: nothing may translate it.
+      if (kept.has(t.clean || t.original)) { t.keepOriginal = true; pendingTexts.push(t); continue; }
       const corrected = corrections.get(t.clean || t.original);
       const earlier = previousLines?.get(t.id);
       const userLine = corrected || (earlier?.source === (t.clean || t.original) ? earlier.translated : null);
-      const glossaryMatch = userLine ? null : glossary.get((t.clean || t.original || '').trim()) ||
+      const fromOldVersion = userLine ? null : carried?.(t);
+      const glossaryMatch = userLine || fromOldVersion ? null : glossary.get((t.clean || t.original || '').trim()) ||
         require('../translation/uiTerms').lookup(t.clean || t.original, tl);
-      let cached = userLine || glossaryMatch || t.appliedTranslation || null;
+      let cached = userLine || fromOldVersion || glossaryMatch || t.appliedTranslation || null;
       if (!cached && localGameCache) {
         let k1 = null;
         let k2 = null;
@@ -494,6 +511,7 @@ class TranslationPipeline {
         cacheHits++;
         cacheHitIds.add(t.id);
         if (glossaryMatch) glossaryHits++;
+        if (fromOldVersion) carriedCount++;
       } else {
         pendingTexts.push(t);
       }
@@ -1309,7 +1327,11 @@ class TranslationPipeline {
         appliedEntries.push({ source: source.clean, translated: written, options: {
           engine: detection.engine, gameId: gameIdentity, langSource: sl, langTarget: tl, filePath: source.file } });
       }
-      persistMemory(appliedEntries);
+      // A user's correction stays in this game's own list: in the memory it
+      // would come back after being undone.
+      persistMemory(appliedEntries.filter(entry => corrections.get(entry.source) !== entry.translated));
+      // For the screen: what a paid AI would have charged for these lines.
+      const aiCost = previousLines ? null : require('./quality/aiCostEstimate').estimate(appliedEntries);
 
       const unappliedDiffs = texts.filter(t => {
         const tr = translations.get(t.id);
@@ -1328,6 +1350,7 @@ class TranslationPipeline {
         const waiting = new Set(reasons.keys());
         LineReview.saveReview(gameIdentity, { texts, translations, reasons, sl, tl,
           dismissed: new Set(texts.filter(text => !waiting.has(text.id)).map(text => text.id)) });
+        LineReview.settle(gameIdentity, tl);
       } catch (error) { global.log?.('warn', '[Pipeline] Lista de linhas para revisão não gravada: ' + error.message); }
       finishStage('verify');
       const resourceStats = new Map();
@@ -1468,6 +1491,8 @@ class TranslationPipeline {
           appliedCount,
           pending: pendingCount,
           pendingReasons,
+          aiCost,
+          carriedCount,
           coveragePercent: certificate.metrics.coveragePercent
         };
       }
@@ -1505,6 +1530,8 @@ class TranslationPipeline {
         qaErrorsCount,
         qaWarningsCount,
         pendingReasons,
+        aiCost,
+        carriedCount,
         modifiedFiles: applyResult.modifiedFiles || []
       };
     } catch (err) {

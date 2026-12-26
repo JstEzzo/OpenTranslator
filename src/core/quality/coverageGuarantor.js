@@ -80,6 +80,7 @@ class CoverageGuarantor {
   exclusionReason(textObj, targetLang) {
     const clean = (textObj?.clean || textObj?.original || '').trim();
     if (!clean) return 'EMPTY';
+    if (textObj.keepOriginal) return 'KEPT_BY_USER';
     let visible = clean;
     let removedToken = false;
     // Audit 2026-12-14: `clean` holds the protection markers (⟦OT_...⟧), not

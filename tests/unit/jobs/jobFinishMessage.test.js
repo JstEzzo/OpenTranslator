@@ -104,5 +104,15 @@ check('no reasons are added when nothing is pending', () => {
   const told = jobFinishMessage({ ...partial, pendingCount: 0 });
   assert.ok(!/pending:/.test(told.text));
 });
+check('the message says what a paid AI would have charged, in both languages', () => {
+  const aiCost = { low: { model: 'Cheap', usd: 0.004 }, high: { model: 'Best', usd: 1234.5 } };
+  for (const job of [partial, { state: 'COMPLETED', resultStatus: 'COMPLETED', appliedCount: 5 }, { state: 'COMPLETED', resultStatus: 'EXTRACTED_TEXTS_APPLIED', appliedCount: 5, total: 5 }]) {
+    assert.match(jobFinishMessage({ ...job, aiCost }).text, /less than US\$0\.01 \(Cheap\) to US\$1,234\.50 \(Best\) for these texts\. This is an estimate\.$/);
+    assert.ok(!/paid AI/.test(jobFinishMessage(job).text));
+  }
+  global.window = { OT_I18N: { lang: 'pt' } };
+  try { assert.match(jobFinishMessage({ ...partial, aiCost }).text, /menos de US\$ 0,01 \(Cheap\) a US\$ 1\.234,50 \(Best\)\. É uma estimativa\.$/); }
+  finally { delete global.window; }
+});
 console.log(`pass=${pass} fail=${fail}`);
 process.exitCode = fail ? 1 : 0;

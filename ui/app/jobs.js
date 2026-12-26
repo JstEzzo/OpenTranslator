@@ -31,13 +31,14 @@ export function jobFinishMessage(job) {
   const coverage = Number.isFinite(job.coveragePercent) ? job.coveragePercent : null;
   const name = job.gameName ? job.gameName + ": " : "";
   const finished = say("Translation finished", "Tradução concluída");
-  const reasons = pending ? pendingReasonSummary(job.pendingByReason, pt) : "";
+  const carried = job.carriedCount > 0 ? say(` ${job.carriedCount} came from the older version.`, ` ${job.carriedCount} vieram da versão antiga.`) : "";
+  const reasons = carried + (pending ? pendingReasonSummary(job.pendingByReason, pt) : "") + (job.aiCost ? " " + aiCostText(job.aiCost, pt) : "");
   if (job.state === "COMPLETED") {
     if (job.outcome === "ZERO_TEXTS") return { kind: "info", title: finished, text: name + say("No translatable text found. Nothing was changed.", "Nenhum texto para traduzir. Nada foi alterado.") };
     if (job.outcome === "NO_CHANGE_NEEDED") return { kind: "info", title: finished, text: name + say("Already translated. No game file needed changes.", "Já estava traduzido. Nenhum arquivo do jogo precisou mudar.") };
     if (job.resultStatus === "EXTRACTED_TEXTS_APPLIED") {
       return { kind: "success", title: finished, text: name + say(`${applied} changes applied · ${job.total} extracted texts reviewed · 0 pending in this scan. Full-game coverage unknown.`,
-        `${applied} alterações aplicadas · ${job.total} textos extraídos conferidos · 0 pendentes nesta leitura.`) };
+        `${applied} alterações aplicadas · ${job.total} textos extraídos conferidos · 0 pendentes nesta leitura.`) + reasons };
     }
     return { kind: "success", title: finished, text: name + say(`${applied} texts translated and written to the game${pending ? `, ${pending} pending` : ""}.`,
       `${applied} textos traduzidos e gravados no jogo${pending ? `, ${pending} pendentes` : ""}.`) + reasons };
@@ -78,6 +79,16 @@ function pendingReasonLabel(reason, pt) {
   if (key === "serviço em pausa (bloqueio)") return pt ? "serviço bloqueado no momento" : "service blocked for now";
   if (key === "sem tradução" || key === "sem memória ou dicionário comum") return pt ? "sem tradução" : "no translation";
   return key;
+}
+
+// What a paid AI would have charged for the same lines (aiCostEstimate.js).
+export function aiCostText(cost, pt = finishLanguage() === "pt") {
+  const money = usd => usd < 0.01 ? (pt ? "menos de US$ 0,01" : "less than US$0.01")
+    : (pt ? "US$ " : "US$") + usd.toLocaleString(pt ? "pt-BR" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const { low, high } = cost;
+  if (high.usd < 0.01) return pt ? `Se uma IA paga traduzisse estes textos, custaria ${money(high.usd)}. É uma estimativa.` : `A paid AI would have charged ${money(high.usd)} for these texts. This is an estimate.`;
+  return pt ? `Se uma IA paga traduzisse estes textos, custaria de ${money(low.usd)} (${low.model}) a ${money(high.usd)} (${high.model}). É uma estimativa.`
+    : `A paid AI would have charged from ${money(low.usd)} (${low.model}) to ${money(high.usd)} (${high.model}) for these texts. This is an estimate.`;
 }
 
 function pendingReasonSummary(byReason, pt) {
@@ -166,7 +177,9 @@ export function openLineReview(gameKey, { apply }) {
     const note = make("p", { className: "line-review-note" });
     note.setAttribute("role", "status");
     const pt = finishLanguage() === "pt";
-    if (row.waiting) note.textContent = "Correction saved. Apply it to write it to the game.";
+    if (row.waiting) note.textContent = row.undone ? "Change undone. Apply it to write it to the game."
+      : row.keepOriginal ? "Back to the original. Apply it to write it to the game." : "Correction saved. Apply it to write it to the game.";
+    else if (row.keepOriginal) note.textContent = "You kept this line in the original language.";
     else if (row.reason) note.textContent = (pt ? "Pendente: " : "Pending: ") + pendingReasonLabel(row.reason, pt);
     const save = make("button", { className: "btn sm", textContent: "Save correction" });
     save.addEventListener("click", async () => {
@@ -186,11 +199,24 @@ export function openLineReview(gameKey, { apply }) {
           : error.message;
       } finally { save.disabled = false; }
     });
+    // One line only; the rest of the translation stays as it is.
+    const change = (label, action, title) => {
+      const button = make("button", { className: "btn sm", textContent: label, title });
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try { await rpc("lineReview", { gameKey, action, id: row.id, source: row.source }); await load(true); }
+        catch (error) { note.textContent = error.message; button.disabled = false; }
+      });
+      return button;
+    };
+    const changes = [];
+    if (row.correction || row.keepOriginal) changes.push(change("Undo my change", "undo", "Put back the text this line had before your change"));
+    if (row.translated && !row.keepOriginal) changes.push(change("Back to the original", "keepOriginal", "Leave only this line in the original language"));
     const place = make("p", { className: "line-review-place", textContent: row.file });
     place.setAttribute("data-no-i18n", "");
-    return make("article", { className: "line-review-row" }, place, source, text, make("div", { className: "line-review-bar" }, save, note));
+    return make("article", { className: "line-review-row" }, place, source, text, make("div", { className: "line-review-bar" }, save, ...changes, note));
   }
-  async function load() {
+  async function load(stay) {
     const mine = ++request;
     status.textContent = "Loading lines…";
     try {
@@ -198,7 +224,7 @@ export function openLineReview(gameKey, { apply }) {
       if (mine !== request || !dialog.isConnected) return;
       if (!res?.ok) throw new Error(res?.error || "Could not read the lines.");
       rows.replaceChildren(...res.rows.map(lineRow));
-      rows.scrollTop = 0;
+      if (stay !== true) rows.scrollTop = 0;
       target = res.tl || "";
       const pt = finishLanguage() === "pt";
       status.textContent = !res.available ? "Translate this game once to create the list of lines."

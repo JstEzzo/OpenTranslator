@@ -22,15 +22,15 @@ As ligações vêm de uma busca no código. Uma ligação montada só com o prog
 <!-- numeros -->
 | Grupo | Arquivos |
 |---|---|
-| Programa (`src`) | 202 |
+| Programa (`src`) | 205 |
 | Tela (`ui`) | 25 |
-| Testes (`tests`) | 245 |
+| Testes (`tests`) | 251 |
 | Ferramentas e modelos | 44 |
 | Guias e skills | 41 |
 | Outros | 19 |
-| **Total do projeto** | **576** |
+| **Total do projeto** | **585** |
 
-São 234 testes. Dos arquivos de `src/`, 42 não são citados por nenhum teste. Mais abaixo está a lista, com os que uma medição não viu rodar.
+São 240 testes. Dos arquivos de `src/`, 41 não são citados por nenhum teste. Mais abaixo está a lista, com os que uma medição não viu rodar.
 <!-- fim numeros -->
 
 As bibliotecas de terceiros (seção 7) e os dados de uso (seção 8) não entram na conta: são explicados por pacote ou pasta.
@@ -54,7 +54,7 @@ Não quer dizer que são inúteis: vários são comandos que uma pessoa roda.
 
 ## Arquivos do programa sem teste que os cite
 
-Em 2026-12-26 rodei 68 testes próximos e medi o que cada um executa. A maioria destes arquivos é testada por meio de outro. Estes não foram nem abertos: `engineCapabilityMatrix.js`, `engineRuntimeTriad.js`, `translationRuntimeRouter.js`, `screenCapture.js`, `hierarchicalGlossary.js`, `untranslatedDetector.js`, `visualQAEngine.js`, `runtimeLogCollector.js`, `runtimeProbe.js`, `runtimeSessionManager.js` e `runtimeWatchdog.js`. Também não vi rodar seis em Python: `godot_dialogue_json.py`, `godot_text_scene.py`, `godot_translation.py`, `unity_ui.py`, `extract_rpa_helper.py` e `extract_unity_helper.py`. Ao mudar qualquer um da lista, crie um teste.
+Em 2026-12-26 rodei 68 testes próximos e medi o que cada um executa. A maioria destes arquivos é testada por meio de outro. Estes não foram nem abertos: `engineCapabilityMatrix.js`, `engineRuntimeTriad.js`, `translationRuntimeRouter.js`, `screenCapture.js`, `hierarchicalGlossary.js`, `untranslatedDetector.js`, `runtimeLogCollector.js`, `runtimeProbe.js`, `runtimeSessionManager.js` e `runtimeWatchdog.js`. Também não vi rodar seis em Python: `godot_dialogue_json.py`, `godot_text_scene.py`, `godot_translation.py`, `unity_ui.py`, `extract_rpa_helper.py` e `extract_unity_helper.py`. Ao mudar qualquer um da lista, crie um teste.
 
 <!-- sem-teste -->
 - `src/cli/inspection.js`
@@ -67,7 +67,6 @@ Em 2026-12-26 rodei 68 testes próximos e medi o que cada um executa. A maioria 
 - `src/core/quality/hierarchicalGlossary.js`
 - `src/core/quality/structuredJsonTranslation.js`
 - `src/core/quality/untranslatedDetector.js`
-- `src/core/quality/visualQAEngine.js`
 - `src/core/running/runtimeLogCollector.js`
 - `src/core/running/runtimeProbe.js`
 - `src/core/running/runtimeSessionManager.js`
@@ -227,14 +226,14 @@ Testes que o conferem: `engineAndRollback.test.js`, `runtimeAuditRegression.test
 Serve para: Porta única para traduzir, conferir e desfazer.  
 Como funciona: Cria o trabalho, trava o jogo, chama o fluxo de tradução, guarda o progresso e faz a restauração.  
 Pai: `main.js`, `httpServer.js`, `rpcHandlers.js`, `probe.js`.  
-Filhos: `applyTransaction.js`, `backupManager.js`, `gameMutationLock.js`, `transactionJournal.js`, `engineDetector.js`, `engineRegistry.js`, `strategyPlanner.js`, `imageTranslationService.js`, `diagnosticBundle.js`, `jobCancellation.js`, `jobSystem.js`, `selfTest.js`, `shutdownCoordinator.js`, `lineReview.js`, `translationMemory.js`, `ownedProcessRegistry.js`, `translationPipeline.js`.  
-Testes que o conferem: `applyTransaction.test.js`, `recoveryEvidence.test.js`, `restorePreviousTranslations.test.js`, `rpcPartialRestore.test.js`, `startupRecovery.test.js` e mais 8.
+Filhos: `applyTransaction.js`, `backupManager.js`, `gameMutationLock.js`, `transactionJournal.js`, `writtenRecord.js`, `engineDetector.js`, `engineRegistry.js`, `strategyPlanner.js`, `imageTranslationService.js`, `diagnosticBundle.js`, `jobCancellation.js`, `jobSystem.js`, `selfTest.js`, `shutdownCoordinator.js`, `leftovers.js`, `lineReview.js`, `translationMemory.js`, `visualQAEngine.js`, `ownedProcessRegistry.js`, `translationPipeline.js`, `runtimeLayer.js`, `translationPackage.js`.  
+Testes que o conferem: `applyTransaction.test.js`, `gameUpdatedOverTranslation.test.js`, `recoveryEvidence.test.js`, `restorePreviousTranslations.test.js`, `rpcPartialRestore.test.js` e mais 9.
 
 **`src/core/translationPipeline.js`**  
 Serve para: O passo a passo da tradução.  
 Como funciona: Extrai, separa o que já foi traduzido, protege códigos, traduz, confere, grava, relê o disco e dá o resultado final.  
 Pai: `gameService.js`.  
-Filhos: `applyTransaction.js`, `applyVerifier.js`, `backupManager.js`, `saveBackup.js`, `verificationReceipt.js`, `engineDetector.js`, `engineRegistry.js`, `jobCancellation.js`, `jobPersistence.js`, `globalCircuitBreaker.js`, `codeProtector.js`, `coverageGuarantor.js`, `lineReview.js`, `numberTemplate.js`, `qaEngine.js`, `scriptDetector.js`, `translationAccounting.js`, `translationCertificate.js`, `translationMemory.js`, `translationQuality.js`, `cache.js`, `buildUniverse.js`, `reviewExtraction.js`, `fixRules.js`, `glossaryTerms.js`, `nameBoxNames.js`, `nameGlossary.js`, `offlineDisabled.js`, `protectedTextRetry.js`, `translator.js`, `uiTerms.js`.  
+Filhos: `applyTransaction.js`, `applyVerifier.js`, `backupManager.js`, `saveBackup.js`, `verificationReceipt.js`, `engineDetector.js`, `engineRegistry.js`, `jobCancellation.js`, `jobPersistence.js`, `globalCircuitBreaker.js`, `aiCostEstimate.js`, `codeProtector.js`, `coverageGuarantor.js`, `lineReview.js`, `numberTemplate.js`, `qaEngine.js`, `scriptDetector.js`, `translationAccounting.js`, `translationCertificate.js`, `translationMemory.js`, `translationQuality.js`, `cache.js`, `buildUniverse.js`, `reviewExtraction.js`, `fixRules.js`, `glossaryTerms.js`, `nameBoxNames.js`, `nameGlossary.js`, `offlineDisabled.js`, `protectedTextRetry.js`, `translator.js`, `uiTerms.js`.  
 Testes que o conferem: `formatFixture.js`, `applyVerification.test.js`, `partialApplicationPolicy.test.js`, `partialWriteReport.test.js`, `pipelineTransaction.test.js` e mais 21.
 
 ### `src/core/backup`: gravação segura, cópias e restauração
@@ -265,8 +264,8 @@ Serve para: Cria e restaura os backups.
 Como funciona: Cada sessão tem identidade, lista de arquivos e código SHA-256, conferidos antes de restaurar.  
 Cuidado: 23 arquivos dependem dele. Rode os testes de todos antes de enviar.  
 Pai: `main.js`, `pluginSafePatcher.js`, `gameEngine.js`, `gameService.js`, `jobSystem.js`, `leftovers.js`, `translationPipeline.js`, `cocos2dxAdapter.js`, `cocosCreatorAdapter.js`, `constructAdapter.js`, `defoldAdapter.js`, `electronAdapter.js`, `gameMakerAdapter.js`, `gdevelopAdapter.js`, `genericAdapter.js`, `godotAdapter.js`, `renpyAdapter.js`, `rgssAdapter.js`, `rpgMakerAdapter.js`, `documentAdapter.js`, `unityAdapter.js`, `unrealAdapter.js`, `wolfAdapter.js`.  
-Filhos: `applyTransaction.js`, `partialApply.js`.  
-Testes que o conferem: `backupRefusals.test.js`, `backupSessionIntegrity.test.js`, `backupSessionOrder.test.js`, `recoveryEvidence.test.js`, `restorePreviousTranslations.test.js` e mais 4.
+Filhos: `applyTransaction.js`, `partialApply.js`, `writtenRecord.js`.  
+Testes que o conferem: `backupRefusals.test.js`, `backupSessionIntegrity.test.js`, `backupSessionOrder.test.js`, `ownToolsAndPackage.test.js`, `recoveryEvidence.test.js` e mais 6.
 
 **`src/core/backup/gameMutationLock.js`**  
 Serve para: Impede duas operações no mesmo jogo.  
@@ -324,6 +323,13 @@ Como funciona: Guarda só códigos de conferência de cada texto, nunca o texto.
 Pai: `main.js`, `translationPipeline.js`.  
 Filhos: `applyVerifier.js`.  
 Testes que o conferem: `verificationReceipt.test.js`.
+
+**`src/core/backup/writtenRecord.js`**  
+Serve para: Saber se os arquivos do jogo mudaram depois da tradução, como numa versão nova instalada por cima.  
+Como funciona: Guarda o hash do que cada tradução gravou em `written.json`, dentro da sessão de backup, e compara depois.  
+Pai: `backupManager.js`, `gameService.js`, `translationPackage.js`.  
+Filhos: `jobSystem.js`, `installSpeed.js`.  
+Testes que o conferem: `ownToolsAndPackage.test.js`, `recoveryEvidence.test.js`, `translationPackage.test.js`, `backgroundJobLifecycle.test.js`.
 
 ### `src/core/detection`: reconhecer o tipo de jogo
 
@@ -454,7 +460,7 @@ Testes que o conferem: `job_persistence_117k_realistic.test.js`, `provider_resum
 **`src/core/jobs/jobSystem.js`**  
 Serve para: Controla o estado de cada trabalho.  
 Como funciona: Criado, traduzindo, gravando, pronto, pausado ou com falha, tudo salvo em `data/jobs`.  
-Pai: `main.js`, `gameService.js`, `rpcHandlers.js`.  
+Pai: `main.js`, `writtenRecord.js`, `gameService.js`.  
 Filhos: `backupManager.js`.  
 Testes que o conferem: `recoveryEvidence.test.js`, `backgroundJobLifecycle.test.js`, `jobFinishMessage.test.js`, `automationCli.test.js`, `targetLanguageContract.test.js`.
 
@@ -511,6 +517,13 @@ Testes que o conferem: `anthropicProviderConfig.test.js`, `explicitProviderChoic
 
 ### `src/core/quality`: qualidade dos textos
 
+**`src/core/quality/aiCostEstimate.js`**  
+Serve para: Estimar quanto uma IA paga cobraria pela mesma tradução.  
+Como funciona: Conta letras, linhas e pedidos e usa preços anotados com a data. Não chama nenhuma IA.  
+Pai: `translationPipeline.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `aiCostEstimate.test.js`.
+
 **`src/core/quality/codeProtector.js`**  
 Serve para: Protege os códigos do jogo dentro do texto.  
 Como funciona: Troca `\V[1]` e parecidos por marcadores antes de traduzir e devolve depois.  
@@ -543,7 +556,7 @@ Testes que o conferem: nenhum cita este arquivo.
 **`src/core/quality/leftovers.js`**  
 Serve para: Comando `sobras`: o que ficou no idioma original.  
 Como funciona: Conta por lugar e por motivo, sem mostrar o texto.  
-Pai: `main.js`.  
+Pai: `main.js`, `gameService.js`.  
 Filhos: `backupManager.js`, `engineDetector.js`, `engineRegistry.js`, `languageFiles.js`, `nativeTextData.js`, `pluginAnnotations.js`, `pluginTextData.js`.  
 Testes que o conferem: `rpgLanguageFiles.test.js`, `rpgTranslationRegistry.test.js`, `leftovers.test.js`.
 
@@ -552,7 +565,7 @@ Serve para: Corrigir uma linha pelo aplicativo.
 Como funciona: Guarda as linhas de cada tradução; a correção do usuário vale mais que qualquer serviço.  
 Pai: `gameService.js`, `translationPipeline.js`.  
 Filhos: `qaEngine.js`, `scriptDetector.js`, `translationQuality.js`.  
-Testes que o conferem: `textCheckRules.test.js`.
+Testes que o conferem: `gameUpdatedOverTranslation.test.js`, `textCheckRules.test.js`.
 
 **`src/core/quality/nonGameDocuments.js`**  
 Serve para: Reconhece manuais, licenças e registros.  
@@ -641,16 +654,16 @@ Testes que o conferem: `rpgmakerPluginSettingKeys.test.js`, `rotationQualityFall
 **`src/core/quality/untranslatedDetector.js`**  
 Serve para: Detecta texto provavelmente não traduzido.  
 Como funciona: Usa alfabeto e palavras comuns e gera um resumo.  
-Pai: `visualQAEngine.js`, `rpcHandlers.js`.  
+Pai: `rpcHandlers.js`.  
 Filhos: nenhum.  
 Testes que o conferem: nenhum cita este arquivo.
 
 **`src/core/quality/visualQAEngine.js`**  
-Serve para: Checagem visual parcial; sem conexão com o jogo, aprova tudo sem examinar nada.  
-Como funciona: Com conexão, tira foto da tela inicial e procura fundo preto, texto cortado e texto estrangeiro. Não verifica travamento nem erro.  
-Pai: `rpcHandlers.js`.  
-Filhos: `untranslatedDetector.js`.  
-Testes que o conferem: nenhum cita este arquivo.
+Serve para: Checagem visual sem abrir o jogo: arquivos mudados, linhas pendentes, sobras e texto que não cabe.  
+Como funciona: Lê o disco e as medidas que o plugin gravou em `opentranslator/screen.json`. O que não foi olhado sai como não conferido, nunca aprovado.  
+Pai: `gameService.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `visualCheck.test.js`.
 
 ### `src/core/running`: jogo aberto
 
@@ -923,9 +936,9 @@ Testes que o conferem: `godotLooseFiles.test.js`.
 **`src/engines/godot/godotRuntimeLayer.js`**  
 Serve para: Traduz com o jogo aberto, sem mexer no pacote.  
 Como funciona: Instala um script nosso pelo `override.cfg` e guarda a tabela de traduções.  
-Pai: `main.js`, `godotAdapter.js`.  
+Pai: `main.js`, `godotAdapter.js`, `translationPackage.js`.  
 Filhos: `embeddedPck.js`, `ot_runtime.gd`, `ot_runtime2.gd`, `ot_runtime3.gd`, `replaceFile.js`.  
-Testes que o conferem: `godotDialogueJson.test.js`, `godotRuntimeLayer.test.js`.
+Testes que o conferem: `ownToolsAndPackage.test.js`, `godotDialogueJson.test.js`, `godotRuntimeLayer.test.js`.
 
 **`src/engines/godot/godotScriptStrings.js`**  
 Serve para: Acha textos nos scripts do Godot.  
@@ -974,7 +987,7 @@ Serve para: Põe o painel de trapaças no Godot 4.
 Como funciona: Acrescenta uma linha no `override.cfg`; tirar remove só essa linha e a pasta.  
 Pai: `godotAdapter.js`, `cheatPanel.js`.  
 Filhos: `embeddedPck.js`, `ot_cheats.gd`, `replaceFile.js`.  
-Testes que o conferem: `godotCheats.test.js`, `godotRuntimeLayer.test.js`.
+Testes que o conferem: `ownToolsAndPackage.test.js`, `godotCheats.test.js`, `godotRuntimeLayer.test.js`.
 
 ### `src/engines/godot/runtime`
 
@@ -1089,7 +1102,7 @@ Serve para: Põe o painel de trapaças no MV/MZ.
 Como funciona: Copia o plugin e registra por último em `plugins.js`; é reversível.  
 Pai: `rpgMakerAdapter.js`, `cheatPanel.js`.  
 Filhos: `OpenTranslatorCheats.js`.  
-Testes que o conferem: `rpgMakerCheats.test.js`.
+Testes que o conferem: `gameUpdatedOverTranslation.test.js`, `rpgMakerCheats.test.js`.
 
 **`src/engines/rpgmaker/installTextWrap.js`**  
 Serve para: Instala a quebra de linha automática.  
@@ -1159,7 +1172,7 @@ Serve para: Lê e grava RPG Maker MV e MZ.
 Como funciona: Junta todos os módulos desta pasta e grava dentro da transação.  
 Pai: `engineRegistry.js`.  
 Filhos: `backupManager.js`, `partialApply.js`, `baseEngineAdapter.js`, `gameEngine.js`, `codeProtector.js`, `scriptDetector.js`, `translationMemory.js`, `rollbackResult.js`, `extractor.js`, `src/engines/rpgmaker/installCheats.js`, `installTextWrap.js`, `languageFiles.js`, `nativeTextData.js`, `pageTitle.js`, `pluginScriptText.js`, `pluginTextData.js`, `rpgMakerRubyHandler.js`, `runtimeLayer.js`, `uiTerms.js`.  
-Testes que o conferem: `pipelineTransaction.test.js`, `adapterRuntimeContract.test.js`, `compatibilityRepair.test.js`, `rpgLanguageFiles.test.js`, `rpgMakerAppliedSessions.test.js` e mais 8.
+Testes que o conferem: `ownToolsAndPackage.test.js`, `pipelineTransaction.test.js`, `adapterRuntimeContract.test.js`, `compatibilityRepair.test.js`, `rpgLanguageFiles.test.js` e mais 9.
 
 **`src/engines/rpgmaker/rpgMakerPluginsFile.js`**  
 Serve para: Tenta registrar um plugin na lista de plugins, mas espera um formato comentado diferente do usado pelos jogos.  
@@ -1179,9 +1192,9 @@ Testes que o conferem: nenhum cita este arquivo.
 **`src/engines/rpgmaker/runtimeLayer.js`**  
 Serve para: Texto que só nasce com o jogo aberto (MV/MZ).  
 Como funciona: Instala um plugin nosso que anota e mostra traduções de uma tabela. Sem `js/plugins.js`, entra por uma linha no `index.html`.  
-Pai: `rpgMakerAdapter.js`, `smokeTest.js`.  
+Pai: `gameService.js`, `rpgMakerAdapter.js`, `smokeTest.js`.  
 Filhos: `OpenTranslatorRuntime.js`, `scriptDetector.js`, `uiTerms.js`.  
-Testes que o conferem: `rpgmakerRuntimeLayer.test.js`.
+Testes que o conferem: `rpgmakerRuntimeLayer.test.js`, `visualCheck.test.js`.
 
 **`src/engines/rpgmaker/smokeTest.js`**  
 Serve para: Comando `smoke`: abre o jogo e procura erros.  
@@ -1273,9 +1286,9 @@ Testes que o conferem: `packedFormats.test.js`.
 **`src/engines/unity/installSpeed.js`**  
 Serve para: Andar mais rápido com Ctrl.  
 Como funciona: Muda só a chamada de movimento e guarda a DLL original para voltar igual.  
-Pai: `main.js`, `unityAdapter.js`, `cheatPanel.js`.  
+Pai: `main.js`, `writtenRecord.js`, `unityAdapter.js`, `cheatPanel.js`, `translationPackage.js`.  
 Filhos: `speed_patch.ps1`.  
-Testes que o conferem: `unityWalkingSpeed.test.js`.
+Testes que o conferem: `ownToolsAndPackage.test.js`, `unityWalkingSpeed.test.js`.
 
 **`src/engines/unity/speed_patch.ps1`**  
 Serve para: Faz a mudança da velocidade.  
@@ -1508,7 +1521,7 @@ Testes que o conferem: `frontendPolicy.test.js`, `auditContracts.test.js`, `shut
 Serve para: Todas as operações que a tela pode pedir.  
 Como funciona: Cada botão chama uma função daqui, que confere os dados e aciona o serviço certo.  
 Pai: `OpenTranslatorLauncher.cs`, `httpServer.js`.  
-Filhos: `engineCompatibility.json`, `opent_PGMMV_font.ttf`, `UberWolfCli.exe`, `evb_unpack.py`, `rpatool.py`, `UltraBatchEndpoint.dll`, `inspection.js`, `legacyGameRestore.js`, `stagingPolicy.js`, `engineCapabilityMatrix.js`, `engineDetector.js`, `engineRoutingGuard.js`, `engineRuntimeTriad.js`, `translationRuntimeRouter.js`, `gameEngine.js`, `gameService.js`, `imageTranslationService.js`, `screenCapture.js`, `jobSystem.js`, `shutdownCoordinator.js`, `globalCircuitBreaker.js`, `hierarchicalGlossary.js`, `untranslatedDetector.js`, `visualQAEngine.js`, `ownedProcessRegistry.js`, `runtimeProbe.js`, `runtimeSessionManager.js`, `runtimeTextManager.js`, `renpyAdapter.js`, `renpyAppDataResolver.js`, `extractor.js`, `rpgMakerPluginsFile.js`, `src/mediaExtractor/index.js`, `cache.js`, `cheatPanel.js`, `rpcResponse.js`, `translationSheet.js`, `updateCheck.js`, `translator.js`, `replaceFile.js`, `UltraTranslateOverlay.js`.  
+Filhos: `engineCompatibility.json`, `opent_PGMMV_font.ttf`, `UberWolfCli.exe`, `evb_unpack.py`, `rpatool.py`, `UltraBatchEndpoint.dll`, `inspection.js`, `legacyGameRestore.js`, `stagingPolicy.js`, `engineCapabilityMatrix.js`, `engineDetector.js`, `engineRoutingGuard.js`, `engineRuntimeTriad.js`, `translationRuntimeRouter.js`, `gameEngine.js`, `gameService.js`, `imageTranslationService.js`, `screenCapture.js`, `shutdownCoordinator.js`, `globalCircuitBreaker.js`, `hierarchicalGlossary.js`, `untranslatedDetector.js`, `ownedProcessRegistry.js`, `runtimeProbe.js`, `runtimeSessionManager.js`, `runtimeTextManager.js`, `renpyAdapter.js`, `renpyAppDataResolver.js`, `extractor.js`, `rpgMakerPluginsFile.js`, `src/mediaExtractor/index.js`, `cache.js`, `cheatPanel.js`, `rpcResponse.js`, `translationSheet.js`, `updateCheck.js`, `translator.js`, `replaceFile.js`, `UltraTranslateOverlay.js`.  
 Testes que o conferem: `legacyGameRestore.test.js`, `rpcPartialRestore.test.js`, `startupRecovery.test.js`, `renpyArchiveTools.test.js`, `deleteGameCacheScope.test.js` e mais 7.
 
 **`src/services/rpcResponse.js`**  
@@ -1518,10 +1531,17 @@ Pai: `rpcHandlers.js`.
 Filhos: nenhum.  
 Testes que o conferem: `runtimeAuditRegression.test.js`, `rpcHonesty.test.js`.
 
+**`src/services/translationPackage.js`**  
+Serve para: Fazer um ZIP só com os arquivos que a tradução mudou.  
+Como funciona: Compara o jogo com os backups, deixa de fora saves e textos capturados e grava o ZIP aos poucos, fora da pasta do jogo.  
+Pai: `gameService.js`.  
+Filhos: `writtenRecord.js`, `godotRuntimeLayer.js`, `installSpeed.js`, `translationSheet.js`.  
+Testes que o conferem: `ownToolsAndPackage.test.js`, `translationPackage.test.js`.
+
 **`src/services/translationSheet.js`**  
 Serve para: Grava e lê a planilha de traduções (.xlsx).  
 Como funciona: Um .xlsx é um ZIP com XML dentro: grava três colunas de texto e lê o que o Excel e outros programas salvam; recusa arquivo com senha ou danificado.  
-Pai: `rpcHandlers.js`, `package_release.js`.  
+Pai: `rpcHandlers.js`, `translationPackage.js`, `package_release.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `portablePackage.test.js`, `translationSheet.test.js`.
 
@@ -1609,7 +1629,7 @@ Serve para: Conversa com cada serviço de tradução.
 Como funciona: Prepara os textos, chama Google, Bing, Papago, DeepL ou IA, corrige e devolve.  
 Pai: `imageFolderTranslation.js`, `imageTranslationService.js`, `coverageGuarantor.js`, `gameObservation.js`, `translationPipeline.js`, `cheatServer.js`, `rpcHandlers.js`.  
 Filhos: `jobCancellation.js`, `logDeduplicator.js`, `globalCircuitBreaker.js`, `providerErrorClassifier.js`, `providerGateway.js`, `providerHttp.js`, `codeProtector.js`, `scriptDetector.js`, `textChunker.js`, `translationQuality.js`, `cache.js`, `glossaryTerms.js`, `googleAdaptiveBatch.js`, `googleBatchPlanner.js`, `offlineDisabled.js`, `papagoBatchPlan.js`, `providerRotation.js`.  
-Testes que o conferem: `test_coverage_guarantor_and_cache_integrity.test.js`, `partialApplicationPolicy.test.js`, `nameBoxNames.test.js`, `rpgmakerNameBoxCodes.test.js`, `voicedMarkSend.test.js` e mais 24.
+Testes que o conferem: `test_coverage_guarantor_and_cache_integrity.test.js`, `gameUpdatedOverTranslation.test.js`, `partialApplicationPolicy.test.js`, `nameBoxNames.test.js`, `rpgmakerNameBoxCodes.test.js` e mais 25.
 
 **`src/translation/uiTerms.js`**  
 Serve para: Palavras soltas de menu já traduzidas.  
@@ -2048,10 +2068,10 @@ Testes que o conferem: `rpgMakerCheats.test.js`, `runtimePlugins.test.js`.
 
 **`resources/templates/OpenTranslatorRuntime.js`**  
 Serve para: Mostra traduções de textos criados durante o jogo e anota os que ainda não têm tradução.  
-Como funciona: Lê opentranslator/runtime.json e grava os textos novos em opentranslator/captured.json.  
+Como funciona: Lê opentranslator/runtime.json e grava os textos novos em opentranslator/captured.json. Anota em opentranslator/screen.json os textos espremidos ou cortados.  
 Pai: `runtimeLayer.js`.  
 Filhos: nenhum.  
-Testes que o conferem: `rpgmakerRuntimeLayer.test.js`.
+Testes que o conferem: `rpgmakerRuntimeLayer.test.js`, `visualCheck.test.js`.
 
 **`resources/templates/OpenTranslatorSmoke.js`**  
 Serve para: Percorre o jogo atrás de erros.  
@@ -2065,7 +2085,7 @@ Serve para: Quebra as falas na largura da janela e mostra nos menus os nomes tra
 Como funciona: Mede cada palavra antes de desenhar; no nome, usa a tradução só na hora de mostrar.  
 Pai: `installTextWrap.js`.  
 Filhos: nenhum.  
-Testes que o conferem: `nativeMessageBlocks.test.js`, `rpgmakerDisplayNames.test.js`, `runtimePlugins.test.js`, `textWrapMvFlush.test.js`.
+Testes que o conferem: `nativeMessageBlocks.test.js`, `rpgmakerDisplayNames.test.js`, `runtimePlugins.test.js`, `textFitHelpWindow.test.js`, `textWrapMvFlush.test.js`.
 
 ### `resources/unity`
 
@@ -2233,7 +2253,7 @@ Filhos: `engineDetector.js`, `engineRegistry.js`, `translationPipeline.js`.
 Serve para: Programa que roda todos os testes.  
 Como funciona: Tem a lista de testes, abre cada um separado e falha se algum falhar ou faltar.  
 Pai: `update-compatibility.js`, `package.json`, `engineProof.test.js`, `auditContracts.test.js`, `runnerRegistry.test.js`, `runnerStateIsolation.test.js`, `fileCatalog.js`, `repoLint.js`.  
-Filhos: os 234 testes e o que mais ele abre.
+Filhos: os 240 testes e o que mais ele abre.
 
 **`tests/screenSource.js`**  
 Serve para: Código da tela para os testes.  
@@ -2528,10 +2548,21 @@ Serve para: A trava do jogo resiste a queda e a número de processo repetido.
 Pai: `tests/index.js`.  
 Filhos: `gameMutationLock.js`.
 
+**`tests/unit/backup/gameUpdatedOverTranslation.test.js`**  
+Serve para: Provar que uma versão nova do jogo não perde arquivos e aproveita as linhas da antiga.  
+Como funciona: Traduz um jogo inventado, põe outra versão por cima e tenta traduzir e desfazer.  
+Pai: `tests/index.js`.  
+Filhos: `gameService.js`, `lineReview.js`, `src/engines/rpgmaker/installCheats.js`, `translator.js`.
+
 **`tests/unit/backup/legacyGameRestore.test.js`**  
 Serve para: O formato antigo de backup restaura certo, também pelo botão, e recusa cópia incompleta.  
 Pai: `tests/index.js`.  
 Filhos: `legacyGameRestore.js`, `rpcHandlers.js`.
+
+**`tests/unit/backup/ownToolsAndPackage.test.js`**  
+Serve para: Provar que nossas próprias ferramentas não parecem versão nova do jogo e que o pacote funciona em outro computador.  
+Pai: `tests/index.js`.  
+Filhos: `backupManager.js`, `writtenRecord.js`, `godotRuntimeLayer.js`, `src/engines/godot/installCheats.js`, `rpgMakerAdapter.js`, `installSpeed.js`, `translationPackage.js`.
 
 **`tests/unit/backup/partialApplicationPolicy.test.js`**  
 Serve para: Confere que, faltando alguma tradução, o modo normal não grava nada e o parcial grava só o aprovado.  
@@ -2551,7 +2582,7 @@ Filhos: `applyTransaction.js`, `translationPipeline.js`, `cocos2dxAdapter.js`, `
 **`tests/unit/backup/recoveryEvidence.test.js`**  
 Serve para: Recuperação que falhou não é chamada de limpa.  
 Pai: `tests/index.js`.  
-Filhos: `backupManager.js`, `gameMutationLock.js`, `transactionJournal.js`, `engineDetector.js`, `engineRegistry.js`, `strategyPlanner.js`, `gameService.js`, `diagnosticBundle.js`, `jobSystem.js`, `selfTest.js`, `translationMemory.js`, `ownedProcessRegistry.js`.
+Filhos: `backupManager.js`, `gameMutationLock.js`, `transactionJournal.js`, `writtenRecord.js`, `engineDetector.js`, `engineRegistry.js`, `strategyPlanner.js`, `gameService.js`, `diagnosticBundle.js`, `jobSystem.js`, `selfTest.js`, `translationMemory.js`, `ownedProcessRegistry.js`.
 
 **`tests/unit/backup/replaceFile.test.js`**  
 Serve para: Um arquivo do jogo é trocado inteiro ou não é trocado.  
@@ -2582,6 +2613,12 @@ Filhos: `stagingPolicy.js`.
 Serve para: Gravação cortada é desfeita ao abrir o programa.  
 Pai: `tests/index.js`.  
 Filhos: `server.js`, `applyTransaction.js`, `gameMutationLock.js`, `transactionJournal.js`, `gameService.js`, `cache.js`, `rpcHandlers.js`, `stateBootstrap.js`.
+
+**`tests/unit/backup/translationPackage.test.js`**  
+Serve para: Provar que o ZIP tem só o que a tradução mudou.  
+Como funciona: Faz o pacote de um jogo inventado e abre com o Python.  
+Pai: `tests/index.js`.  
+Filhos: `backupManager.js`, `writtenRecord.js`, `translationPackage.js`.
 
 **`tests/unit/backup/txBackupRecovery.test.js`**  
 Serve para: Um processo novo recupera a gravação interrompida.  
@@ -2885,6 +2922,12 @@ Serve para: Tabelas do Construct e do GDevelop.
 Pai: `engineCompatibility.json`, `tests/index.js`.  
 Filhos: `constructAdapter.js`, `gdevelopAdapter.js`.
 
+**`tests/unit/engines/textFitHelpWindow.test.js`**  
+Serve para: Provar que descrições, ajudas e perfis cabem na janela.  
+Como funciona: Imita o desenho do RPG Maker MV e do MZ e mede cada letra.  
+Pai: `tests/index.js`.  
+Filhos: `OpenTranslatorTextWrap.js`.
+
 **`tests/unit/engines/textWrapMvFlush.test.js`**  
 Serve para: A quebra de linha não dá erro no MV.  
 Pai: `tests/index.js`.  
@@ -3029,7 +3072,7 @@ Filhos: `server.js`, `cache.js`, `httpServer.js`, `translator.js`, `utils.js`, `
 **`tests/unit/jobs/backgroundJobLifecycle.test.js`**  
 Serve para: Testa trabalhos em segundo plano: estado salvo, cancelar, retomar e restaurar cópias depois de interrupção.  
 Pai: `tests/index.js`.  
-Filhos: `applyTransaction.js`, `backupManager.js`, `gameMutationLock.js`, `transactionJournal.js`, `engineDetector.js`, `engineRegistry.js`, `strategyPlanner.js`, `gameService.js`, `diagnosticBundle.js`, `jobCancellation.js`, `jobSystem.js`, `selfTest.js`, `shutdownCoordinator.js`, `translationMemory.js`, `ownedProcessRegistry.js`.
+Filhos: `applyTransaction.js`, `backupManager.js`, `gameMutationLock.js`, `transactionJournal.js`, `writtenRecord.js`, `engineDetector.js`, `engineRegistry.js`, `strategyPlanner.js`, `gameService.js`, `diagnosticBundle.js`, `jobCancellation.js`, `jobSystem.js`, `selfTest.js`, `shutdownCoordinator.js`, `translationMemory.js`, `ownedProcessRegistry.js`.
 
 **`tests/unit/jobs/cacheDurability.test.js`**  
 Serve para: O cache salva ou avisa que não salvou.  
@@ -3237,6 +3280,12 @@ Filhos: `shutdownCoordinator.js`, `providerGateway.js`, `providerHttp.js`, `cach
 
 ### `tests/unit/quality`
 
+**`tests/unit/quality/aiCostEstimate.test.js`**  
+Serve para: Conferir a estimativa do custo com IA.  
+Como funciona: Usa linhas inventadas, repetidas e em japonês.  
+Pai: `tests/index.js`.  
+Filhos: `aiCostEstimate.js`.
+
 **`tests/unit/quality/auditTranslationContracts.test.js`**  
 Serve para: Chaves com ponto, original mudado e memória.  
 Pai: `tests/index.js`.  
@@ -3406,6 +3455,12 @@ Filhos: `translationCertificate.js`, `translationPipeline.js`, `buildUniverse.js
 Serve para: Textos sem espaço, como em japonês.  
 Pai: `tests/index.js`.  
 Filhos: `displayTextClassifier.js`, `textClassifier.js`, `genericAdapter.js`.
+
+**`tests/unit/quality/visualCheck.test.js`**  
+Serve para: Provar que a checagem visual só aprova o que examinou.  
+Como funciona: Tira uma parte por vez e roda o plugin num jogo inventado.  
+Pai: `tests/index.js`.  
+Filhos: `OpenTranslatorRuntime.js`, `visualQAEngine.js`, `runtimeLayer.js`.
 
 ### `tests/unit/screen`
 

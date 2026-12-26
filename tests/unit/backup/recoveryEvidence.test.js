@@ -14,7 +14,7 @@ function service(adapterResult) {
     './detection/engineRegistry': { resolveAdapter: () => ({ rollback: async () => adapterResult }) },
     './translationPipeline': class {}, './jobs/jobSystem': {}, './running/ownedProcessRegistry': {},
     './backup/gameMutationLock': require('../../../src/core/backup/gameMutationLock'),
-    './backup/backupManager': BackupManager, './jobs/selfTest': {}, './jobs/diagnosticBundle': {}, './quality/translationMemory': {},
+    './backup/backupManager': BackupManager, './backup/writtenRecord': require('../../../src/core/backup/writtenRecord'), './jobs/selfTest': {}, './jobs/diagnosticBundle': {}, './quality/translationMemory': {},
   };
   const context = { module: { exports: {} }, require: name => {
     if (name === 'fs') return fs;

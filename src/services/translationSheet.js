@@ -30,35 +30,45 @@ const entities = text => !text.includes('&') ? text : text.replace(/&(?:#x([0-9A
   (all, h, d, name) => h ? String.fromCodePoint(parseInt(h, 16)) : d ? String.fromCodePoint(+d) : ENTITIES[name] ?? all);
 
 // ---------- ZIP ----------
+// The two headers of one file: before its content, and in the list at the end.
+function zipHeaders({ name, crc, packed, size, offset, method = 8 }) {
+  const title = Buffer.from(name), local = Buffer.alloc(30), entry = Buffer.alloc(46);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(0x0800, 6); // names are UTF-8
+  local.writeUInt16LE(method, 8);
+  local.writeUInt16LE(0x21, 12); // 1980-01-01: the same content gives the same file.
+  local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(packed, 18);
+  local.writeUInt32LE(size, 22);
+  local.writeUInt16LE(title.length, 26);
+  entry.writeUInt32LE(0x02014b50, 0);
+  entry.writeUInt16LE(20, 4);
+  local.copy(entry, 6, 4, 30);
+  entry.writeUInt32LE(offset, 42);
+  return { local: Buffer.concat([local, title]), central: Buffer.concat([entry, title]) };
+}
+function zipEnd({ count, size, offset }) {
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(count, 8);
+  end.writeUInt16LE(count, 10);
+  end.writeUInt32LE(size, 12);
+  end.writeUInt32LE(offset, 16);
+  return end;
+}
 function zip(entries) {
   const parts = [], central = [];
   let offset = 0;
   for (const [name, text] of entries) {
-    const data = Buffer.from(text), packed = zlib.deflateRawSync(data), title = Buffer.from(name);
-    const local = Buffer.alloc(30), entry = Buffer.alloc(46);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(8, 8);
-    local.writeUInt16LE(0x21, 12); // 1980-01-01: the same content gives the same file.
-    local.writeUInt32LE(zlib.crc32(data), 14);
-    local.writeUInt32LE(packed.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(title.length, 26);
-    entry.writeUInt32LE(0x02014b50, 0);
-    entry.writeUInt16LE(20, 4);
-    local.copy(entry, 6, 4, 30);
-    entry.writeUInt32LE(offset, 42);
-    parts.push(local, title, packed);
-    central.push(entry, title);
-    offset += local.length + title.length + packed.length;
+    const data = Buffer.from(text), packed = zlib.deflateRawSync(data);
+    const headers = zipHeaders({ name, crc: zlib.crc32(data), packed: packed.length, size: data.length, offset });
+    parts.push(headers.local, packed);
+    central.push(headers.central);
+    offset += headers.local.length + packed.length;
   }
-  const directory = Buffer.concat(central), end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(entries.length, 8);
-  end.writeUInt16LE(entries.length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...parts, directory, end]);
+  const directory = Buffer.concat(central);
+  return Buffer.concat([...parts, directory, zipEnd({ count: entries.length, size: directory.length, offset })]);
 }
 
 function unzip(buffer) {
@@ -213,4 +223,4 @@ function writeSheet(file, columns, rows) {
   return { written: kept.length, skipped: rows.length - kept.length };
 }
 
-module.exports = { readSheet, writeSheet, zip };
+module.exports = { readSheet, writeSheet, zip, zipHeaders, zipEnd };

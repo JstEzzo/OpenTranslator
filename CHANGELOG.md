@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- When a translation ends, the screen estimates what a paid AI would have charged for the same text. No AI is used.
+- RPG Maker MV/MZ: descriptions, help and character profiles break their lines and, if still too tall, use smaller letters. Text that already fits is drawn as before.
+- A game updated after it was translated is no longer overwritten with the old files: the program asks first. A new version can also take the lines of an older one in the library.
+- One line can be undone, or put back in the original language, without undoing the rest.
+- New button that makes a ZIP with only the files the translation changed.
+- The visual check used to approve everything without looking. It now lists changed files, pending lines, leftovers and, in RPG Maker MV/MZ, text that was cut or squeezed on the screens you visited.
 - Godot: a loose `.po` file keeps every entry, comment and plural; only the translated lines change. A failed undo no longer erases the copies.
 - Wolf RPG: loose text files keep their encoding, so Japanese lines are no longer lost. A text that changed since it was read is not overwritten. In Shift-JIS files, which have no accented letters, Portuguese loses its accents. Loose `.csv` and `.json` files, which could never be written, are no longer offered.
 - Ren'Py: undoing an old translation removes only our files from `game/tl/pt_BR`, and opening the packages never replaces a file the game already had.
