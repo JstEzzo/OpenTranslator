@@ -53,7 +53,7 @@ Current profile descriptions are maintained in [config/engineCompatibility.json]
 | SMILE GAME BUILDER | not proven | not proven | not proven | not proven | not proven |
 | SRPG Studio | invented game | invented game | invented game | not proven | invented game |
 | TyranoBuilder / TyranoScript | invented game | invented game | invented game | not proven | invented game |
-| Unity | copy of a real game | copy of a real game | copy of a real game | invented game | copy of a real game |
+| Unity | copy of a real game | copy of a real game | copy of a real game | not proven | copy of a real game |
 | Unreal Engine | invented game | invented game | invented game | not proven | invented game |
 | Visual Novel Maker | invented game | invented game | invented game | not proven | invented game |
 | Wolf RPG Editor | not proven | not proven | not proven | not proven | invented game |

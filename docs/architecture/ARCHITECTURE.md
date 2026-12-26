@@ -26,7 +26,7 @@ Separate game-side bridge installation, text capture, provider translation, repl
 
 ## Runtime hooks
 
-HookProvider methods describe an interface, not verified native detours or atomic pointer cleanup for every architecture. Attach, verify, replace, detach, and cleanup need implementation-specific evidence. Resource replacement and memory interception are different operations.
+There is no common hook interface in the code. The native pieces are not verified detours or atomic pointer cleanup for every architecture. Attach, verify, replace, detach, and cleanup need implementation-specific evidence. Resource replacement and memory interception are different operations.
 
 ## Overlay
 

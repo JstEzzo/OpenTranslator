@@ -25,7 +25,7 @@ $game = 'D:\Jogos\Projeto 日本語'
 - Ctrl+C solicita cancelamento. Para retomar antes da aplicação, passe --resume ID_DO_JOB com a mesma pasta. As opções salvas são reutilizadas. Após começar a escrever, examine backups e o relatório antes de qualquer nova tentativa.
 - `rollback --game PASTA` volta o jogo ao original: desfaz todas as traduções (da mais nova para a mais antiga) e as imagens aplicadas. Para desfazer só uma, acrescente `--session SESSION_ID`, mostrado em `backups` (`--store` só se ela estiver em dois lugares).
 - `verify` e `report` sem `--job` usam a última tradução do jogo.
-- `translate --conferir` faz em seguida o `verify` e o `smoke` (RPG Maker MV/MZ) e dá um resumo só; problema na conferência sai com código 3.
+- `translate --conferir` faz em seguida o `verify` e o `smoke` (RPG Maker MV/MZ e Ren'Py) e dá um resumo só; problema na conferência sai com código 3.
 - `translate --imagens` também lê os PNGs do jogo. Prévia nova espera sua aprovação na aba Traduzir imagens; só as já aprovadas são aplicadas.
 - Verify relembra a verificação original por reextração ou hashes e compara os hashes atuais dos arquivos registrados. A visualização dentro do jogo exige evidência de execução. --runtime-check registra essa exigência e mantém o estado sem verificação visual.
 - O terminal usa stdout para JSON e stderr para logs. No Windows PowerShell 5.1, captura com ErrorActionPreference Stop pode interpretar stderr como erro do PowerShell. Mantenha os fluxos separados. O código 3 indica resultado incompleto ou não verificado, mesmo quando houve escrita comprovada.
@@ -100,7 +100,7 @@ Quando o pacote do jogo Godot (2, 3 ou 4) é criptografado, o OpenTranslator nã
 
 - Sem captura, `translate` responde `RUNTIME_CAPTURE_REQUIRED` e não muda nada.
 - A tradução vai para `opentranslator/translations.json`; o jogo aberto relê o arquivo em até 1 segundo. Telas novas que você abrir entram na captura; rode `translate` de novo para traduzi-las (o cache reaproveita o resto).
-- Só controles com tradução automática do Godot mostram a tradução; texto desenhado de outro jeito continua no original.
+- Os controles do Godot mostram a tradução; texto desenhado de outro jeito continua no original.
 - `remove` tira a camada e devolve o `override.cfg` que o jogo já tinha.
 
 
@@ -134,7 +134,7 @@ Antes de gravar a tradução, os saves do jogo (`save/`, `www/save/`, `saves/`, 
 
 ## Pasta de imagens
 
-`imagens-pasta --input PASTA [--output-dir NOVA] [--source en] [--target pt-BR]` traduz uma pasta solta de imagens (JPG, PNG, WebP, BMP) para uma pasta nova (`PASTA PT-BR`). Os originais só são lidos. A saída mostra apenas contagens. Rodar de novo reaproveita a leitura e a memória de tradução.
+`imagens-pasta --input PASTA [--output-dir NOVA] [--source en] [--target pt-BR]` traduz uma pasta solta de imagens (JPG, PNG, WebP, BMP). O resultado sai em pastas `traduzido` dentro de PASTA, ou em NOVA. Os originais só são lidos. A saída mostra apenas contagens. Rodar de novo reaproveita a leitura e a memória de tradução.
 
 Autoverificação do `imagens-pasta`: depois de apagar o texto antigo de cada página, o próprio programa relê a região. Se o inglês ainda é legível, apaga com mais força; se ainda sobra, deixa aquele trecho como o original. Textos desenhados um sobre o outro viram um bloco só. O resultado traz só contagens (`selfFixed`, `selfLeft`, `merged`) e a lista `review` com as páginas que merecem uma olhada.
 

@@ -32,7 +32,7 @@ Este documento audita a conformidade de licenciamento de todas as ferramentas e 
 * **Status no OpenTranslator**: Embarcado em `bin/node.exe`.
 
 ### UberWolfCli
-* **Versão**: 1.x
+* **Versão**: 0.5.2.76
 * **URL**: https://github.com/Sinflower/UberWolf
 * **Licença**: **MIT License**
 * **Redistribuição permitida?**: SIM
@@ -40,8 +40,10 @@ Este documento audita a conformidade de licenciamento de todas as ferramentas e 
 
 ### Outros programas e fontes
 * **retoc** 0.1.5: https://github.com/trumank/retoc, MIT. Embarcado em `resources/unreal/`.
-* **Mono.Cecil**: https://github.com/jbevain/cecil, MIT. Embarcado em `resources/unity/`.
+* **Mono.Cecil** 0.9.6.0: https://github.com/jbevain/cecil, MIT. Embarcado em `resources/unity/`.
 * **TypeTreeGeneratorAPI** 0.0.10: https://github.com/UnityPy-Org/TypeTreeGeneratorAPI, MIT. Embarcado em `third-party/python/`.
+* **Capstone** 4.0: https://github.com/capstone-engine/capstone, BSD. Embarcado em `third-party/python/` junto com a TypeTreeGeneratorAPI. A licença pede que o aviso dela acompanhe o arquivo; ele ainda não acompanha.
+* **G'MIC** 4.0.8: https://github.com/GreycLab/gmic, CeCILL 2.1 e CeCILL-C. O aviso está em `resources/gmic/`.
 * **Noto Sans CJK** 2.004 e **Adobe NotDef** 1.001: SIL Open Font License 1.1. Embarcados em `ui/`.
 * **RapidOCR**: https://github.com/RapidAI/RapidOCR, Apache-2.0. Não embarcado: precisa estar no Python instalado no Windows.
 

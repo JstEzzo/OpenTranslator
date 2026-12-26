@@ -52,7 +52,7 @@ Support is partial. It depends on the engine version, the game's files and its p
 | Engine | What is translated | Main limits |
 |---|---|---|
 | RPG Maker MV / MZ | Game data, and text shown while playing | Plugins may need their own support |
-| RPG Maker XP / VX / VX Ace | Game data and RGSS archives | Not proven by automated tests |
+| RPG Maker XP / VX / VX Ace | Game data and RGSS archives | Proven on copies of games, but never seen on screen |
 | Ren'Py | Scripts, through a translation layer | Differs between Ren'Py 6, 7 and 8 |
 | Unity | Resources and text in the code | Fonts and loader vary; encrypted IL2CPP metadata is refused |
 | Unreal Engine | Localization files (`.locres`), loose or in `.pak` | Encrypted, signed and Oodle-compressed packages are refused |
@@ -84,7 +84,7 @@ The same translation can run from a terminal, in the project or application fold
 ## If it does not open
 
 - Close other copies through **Exit OpenTranslator** in the launcher or the Windows tray.
-- The application uses the local ports **8080** and **16005**. If another program holds one of them, the launcher says so.
+- The application uses the local ports **8080** and **16005**. The launcher checks only 8080 and says so if another program holds it.
 - `.\OpenTranslator.exe --safe` turns off graphics acceleration, and `.\OpenTranslator.exe --debug` shows more detail.
 
 ## Development

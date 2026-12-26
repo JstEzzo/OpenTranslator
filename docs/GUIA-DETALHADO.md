@@ -1,6 +1,6 @@
 # Detailed project guide
 
-This guide describes the current source layout and its limits. It is not a certification of every engine, provider, or game. The generated catalogue is an outdated snapshot of 2026-11-01.
+This guide describes the current source layout and its limits. It is not a certification of every engine, provider, or game. The file catalogue is [ARQUIVOS-CATALOGO.md](ARQUIVOS-CATALOGO.md), kept current by `tools/fileCatalog.js`.
 
 ## Product model
 
@@ -56,7 +56,7 @@ Rollback must account for original files, newly created files, backup integrity,
 
 ## Engine and runtime coverage
 
-The registry currently contains 15 adapter entries. The interface contains 22 compatibility profiles, including integrations that remain incomplete. These are different counts and do not describe 22 fully supported engines.
+The registry contains 21 adapter entries. The interface contains 23 compatibility profiles, including integrations that remain incomplete. These are different counts and do not describe 23 fully supported engines.
 
 Read [the engine matrix](engines/ENGINE_SUPPORT_MATRIX.md) and [the profiles](../config/engineCompatibility.json) for current boundaries. RPG Maker cheats need a working game-side bridge. A simulated API round-trip is not proof of gameplay compatibility with every plugin. RenPy variable editing uses a separate integration.
 
@@ -80,6 +80,6 @@ Source ZIPs are development downloads. Workflow artifacts are portable packages.
 
 `npm run verify` executes lint, success-contract checks, and registered test suites. Test file count, suite count, assertions, and real-game samples are different measurements. Earlier results are dated observations, not permanent counters.
 
-The script that generated the static catalogue is no longer in the repository, so the catalogue cannot be refreshed.
+`node tools/fileCatalog.js` refreshes the file catalogue, and a test fails when it is out of date.
 
 For a compatibility claim, record the commit, engine version, architecture, fixture, command, expected behavior, actual output, file hashes, restore result, and whether the translated game was observed. Detection, format parsing, file application, runtime execution, visual display, and gameplay are separate evidence levels.

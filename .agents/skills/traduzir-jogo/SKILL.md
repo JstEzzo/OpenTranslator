@@ -60,7 +60,7 @@ O `--conferir` já cobre isto. Avulsos, só com a pasta do jogo:
 .\opentranslator.cmd smoke  --game $game                    # RPG Maker MV/MZ: abre o jogo numa pasta temporária e mostra só os erros novos
 .\opentranslator.cmd report --game $game --output relatorio.md
 ```
-Códigos de saída: `0` ok, `3` parcial ou não verificado, `4` falhou, `130` cancelado.
+Códigos de saída: `0` ok, `2` comando errado, `3` parcial ou não verificado, `4` falhou, `5` nada traduzido, `130` cancelado.
 
 | Código no resultado | O que fazer |
 |---|---|
@@ -70,7 +70,7 @@ Códigos de saída: `0` ok, `3` parcial ou não verificado, `4` falhou, `130` ca
 | `FAILED_QA` | Placeholders ou repetição rejeitados. Confira se a regra de QA tem falso positivo (ex.: `{ }` do original) antes de culpar o tradutor. |
 | `TRANSLATION_SOURCE_ALREADY_MODIFIED` | O `translate` já desfaz sozinho a tradução anterior, sem `rollback` manual. Se mesmo assim aparecer, os arquivos foram mexidos por fora do OpenTranslator: avise o dono e não force. |
 | `INCOMPLETE_RATE_LIMITED` | O Google bloqueou. Espere (minutos a horas) e retome com `--resume ID_DO_JOB`; o que já foi traduzido fica no cache. |
-| `LOCAL_PROVIDER_UNAVAILABLE` | O comando usou o provedor offline, que está desativado. Rode de novo com `--provider google`. |
+| `OFFLINE_TRANSLATION_DISABLED` | O comando usou o provedor offline, que está desativado. Rode de novo com `--provider google`. |
 
 **Não leia os textos do jogo** (regra do CLAUDE.md): para saber se a tradução ficou boa, pergunte ao dono. O QA rejeita saídas com frases a menos (`MISSING_SENTENCE`) ou marcadores quebrados; muitos casos do mesmo tipo indicam defeito do OpenTranslator: corrija em `src/core/quality/translationQuality.js`.
 
