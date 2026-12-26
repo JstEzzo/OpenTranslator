@@ -70,6 +70,32 @@ const read = dir => fs.readFileSync(path.join(dir, 'texts.po'), 'utf8');
     assert.ok(fs.existsSync(path.join(copies, saved)), 'the copy was erased');
     assert.strictEqual(read(dir), translated);
   });
+  await test('a .po that cannot be written is a failure', async () => {
+    const dir = game(), adapter = new Adapter(), write = fs.writeFileSync;
+    const { texts } = await adapter.extract(dir);
+    let res;
+    try {
+      fs.writeFileSync = (file, ...rest) => { if (path.basename(String(file)) === 'texts.po') throw new Error('disk full'); return write(file, ...rest); };
+      res = await adapter.apply(dir, texts, new Map([[texts[0].id, 'Um']]), { sessionId: 's1' });
+    } finally { fs.writeFileSync = write; }
+    assert.strictEqual(res.success, false); assert.match(res.error, /disk full/);
+  });
+  await test('the old copies of a package are used once, from the newest to the oldest', async () => {
+    const dir = path.join(root, 'pack'), pack = path.join(dir, 'game.pck'), base = path.join(dir, '.opent_godot_backup');
+    const original = Buffer.alloc(100, 1);
+    fs.mkdirSync(dir); fs.writeFileSync(pack, Buffer.concat([original, Buffer.alloc(80, 2)]));
+    // The names sort from the oldest to the newest translation.
+    [[100, 0x0101010101010101n], [140, 7n]].forEach(([size, offset], i) => {
+      fs.mkdirSync(path.join(base, 's' + i), { recursive: true });
+      fs.writeFileSync(path.join(base, 's' + i, 'pck_meta_game.json'), `{"pckPath":${JSON.stringify(pack)},"origFileSize":${size},"origFileTableOffset":${offset}}`);
+    });
+    const adapter = new Adapter(), first = await adapter.rollback(dir);
+    assert.strictEqual(first.success, true, JSON.stringify(first));
+    assert.deepStrictEqual(fs.readFileSync(pack), original);
+    const newer = Buffer.alloc(300, 9); fs.writeFileSync(pack, newer);
+    assert.strictEqual((await adapter.rollback(dir)).success, false, 'nothing is left to undo');
+    assert.deepStrictEqual(fs.readFileSync(pack), newer);
+  });
   await test('undoing the newest translation keeps the copy of the older one', async () => {
     const dir = game(), adapter = new Adapter();
     for (const [i, word] of ['Um', 'Dois'].entries()) {

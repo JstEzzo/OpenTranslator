@@ -142,14 +142,19 @@ def decompile_python_pyc(file_path, out_py_path):
     except Exception:
         return False
 
+def write_whole(path, content):
+    """Writes beside the file and then renames: a run cut short leaves no half file under the real name."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".opentranslator-part", "wb") as out:
+        out.write(content)
+    os.replace(path + ".opentranslator-part", path)
+
 def extract_gz_archive(gz_path, out_file_path):
     """Decompresses a .gz archive (e.g., manifest.gz)"""
     try:
         with gzip.open(gz_path, 'rb') as f_in:
             content = f_in.read()
-        os.makedirs(os.path.dirname(out_file_path), exist_ok=True)
-        with open(out_file_path, 'wb') as f_out:
-            f_out.write(content)
+        write_whole(out_file_path, content)
         return True
     except Exception:
         return False
@@ -288,9 +293,7 @@ def unpack_all_rpa(game_dir, output_dir):
                             out_file = archive_output(output_dir, filename)
                             if os.path.normcase(out_file) in existing:
                                 continue
-                            os.makedirs(os.path.dirname(out_file), exist_ok=True)
-                            with open(out_file, "wb") as out_f:
-                                out_f.write(content)
+                            write_whole(out_file, content)
                             extracted_in_rpa += 1
                             total_extracted += 1
                 print(f"[Universal Unpacker] ✓ Extracted {extracted_in_rpa} files from '{rpa_name}'.")

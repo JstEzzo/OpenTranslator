@@ -95,6 +95,8 @@ def read_lines(file_path):
             continue
     return None, []
 
+PLAIN = {"\u2014": "-", "\u2013": "-", "\u00ab": '"', "\u00bb": '"', "\u00a1": "", "\u00bf": ""}
+
 def fit(text, encoding):
     """The text as the file can hold it: Shift-JIS has no accented letters, so they lose the accent."""
     out = []
@@ -102,7 +104,7 @@ def fit(text, encoding):
         try:
             char.encode(encoding)
         except UnicodeEncodeError:
-            char = {"\u2014": "-", "\u2013": "-", "\u00ab": '"', "\u00bb": '"'}.get(char) or "".join(
+            char = PLAIN[char] if char in PLAIN else "".join(
                 c for c in unicodedata.normalize("NFKD", char) if not unicodedata.combining(c))
             char.encode(encoding)  # still impossible: the caller leaves this line alone
         out.append(char)
@@ -223,9 +225,12 @@ def inject_into_game(game_dir, payload_file):
                             and chunk.decode(enc, errors="replace") == it.get("original")):
                         # Encode translation
                         try:
-                            encoded_trans = trans.encode("cp932")
-                        except Exception:
-                            encoded_trans = trans.encode("utf-8")
+                            value = fit(trans, enc)
+                        except UnicodeEncodeError:
+                            continue
+                        encoded_trans = value.encode(enc)
+                        if value != trans:
+                            written[it["id"]] = value
 
                         if has_null:
                             encoded_trans += b"\x00"

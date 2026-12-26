@@ -54,7 +54,16 @@ global.log=()=>{};
  fs.writeFileSync(dat,chunk('Other words'));const changed=fs.readFileSync(dat);
  assert.equal((await adapter.apply(game,again.texts,new Map([[hello.id,'Oi']]),{sessionId:'dat'})).success,false);
  assert.deepStrictEqual(fs.readFileSync(dat),changed);
- console.log('pass=6 fail=0');
+ // Data files: every shape of text is written, and without accents where Shift-JIS has none.
+ const raw=(bytes,end='\0')=>{const b=Buffer.concat([bytes,Buffer.from(end)]),n=Buffer.alloc(4);n.writeUInt32LE(b.length);return Buffer.concat([n,b]);};
+ const shapes=text=>Buffer.concat([raw(text||japanese),raw(Buffer.from(' Two lines\r\nhere \n')),raw(Buffer.from('No ending'),''),raw(Buffer.from('Plain'))]);
+ fs.writeFileSync(dat,shapes());const all=(await adapter.extract(game)).texts.filter(t=>t.file.endsWith('.dat'));assert.equal(all.length,4);
+ const said=['Ol\u00e1',' Duas linhas\r\naqui \n','Sem fim','\u00a1A\u00e7\u00e3o!'],ok=await adapter.apply(game,all,new Map(all.map((t,i)=>[t.id,said[i]])),{sessionId:'shapes'});
+ assert(ok.success,ok.error);
+ assert.deepStrictEqual(fs.readFileSync(dat),Buffer.concat([raw(Buffer.from('Ola')),raw(Buffer.from(said[1])),raw(Buffer.from('Sem fim'),''),raw(Buffer.from('Acao!'))]));
+ assert.equal(ok.writtenTranslations.get(all[3].id),'Acao!');
+ assert((await adapter.rollback(game,{sessionId:'shapes'})).success);assert.deepStrictEqual(fs.readFileSync(dat),shapes());
+ console.log('pass=7 fail=0');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{
  const resolved=path.resolve(root);if(resolved.startsWith(path.resolve(os.tmpdir())+path.sep))fs.rmSync(resolved,{recursive:true,force:true});
 });

@@ -18,6 +18,8 @@ async function testOperation() {
       fs.writeFileSync(path.join(dir, 'game.exe'), ''); fs.writeFileSync(path.join(dir, 'data', 'Actors.json'), 'ORIGINAL');
       fs.writeFileSync(path.join(dir, 'js', 'plugins.js'), 'PLUGINS'); fs.writeFileSync(path.join(dir, 'js', 'plugins', 'sub', 'a.js'), 'A');
       const bak = backupGameData(path.join(dir, 'data'));
+      const later = path.join(dir, 'data_bak_99999999999999999'), cut = path.join(dir, 'data_bak_1.partial');
+      for (const folder of [later, cut]) { fs.mkdirSync(folder); fs.writeFileSync(path.join(folder, 'Actors.json'), 'NOT THE ORIGINAL'); }
       if (broken) fs.writeFileSync(path.join(bak, 'Actors.json'), 'DAMAGED');
       fs.writeFileSync(path.join(dir, 'data', 'Actors.json'), 'TRANSLATED'); fs.writeFileSync(path.join(dir, 'js', 'plugins.js'), 'CHANGED');
       handlers.loadGames = () => ({ games: { g: { constArgs: { gameExe: path.join(dir, 'game.exe') } } } });
@@ -28,6 +30,7 @@ async function testOperation() {
         assert.strictEqual(r.ok, true, r.error); assert.strictEqual(now, 'ORIGINAL');
         assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'data')), ['Actors.json']);
         assert.strictEqual(fs.readFileSync(path.join(dir, 'js', 'plugins.js'), 'utf8'), 'PLUGINS');
+        assert(fs.existsSync(later + '.restored') && fs.existsSync(cut), 'the other copies are kept');
         assert.strictEqual((await handlers.restoreOriginalData({ gameKey: 'g' })).ok, false, 'a second restore has nothing to do');
       }
       pass++; console.log('ok restore button, ' + (broken ? 'damaged copy' : 'good copy'));

@@ -525,6 +525,7 @@ class GodotAdapter extends BaseEngineAdapter {
 
     const modifiedFiles = new Set();
     let appliedCount = 0;
+    const failures = [];
 
     // 1. Aplicação em arquivos soltos (CSV / PO)
     if (looseTexts.length > 0) {
@@ -569,6 +570,7 @@ class GodotAdapter extends BaseEngineAdapter {
               }
             }
           } catch (e) {
+            failures.push(`${relFile}: ${e.message}`);
             if (global.log) global.log('error', `[Godot] Erro ao aplicar no CSV ${relFile}: ${e.message}`);
           }
         } else if (fmt === "godot_po") {
@@ -590,6 +592,7 @@ class GodotAdapter extends BaseEngineAdapter {
               appliedCount += changes.size;
             }
           } catch (e) {
+            failures.push(`${relFile}: ${e.message}`);
             if (global.log) global.log('error', `[Godot] Erro ao aplicar no PO ${relFile}: ${e.message}`);
           }
         }
@@ -597,7 +600,8 @@ class GodotAdapter extends BaseEngineAdapter {
     }
 
     return {
-      success: true,
+      success: !failures.length,
+      ...(failures.length ? { error: 'Not written: ' + failures.join('; ') } : {}),
       sessionId: sessionOpts.sessionId,
       sessionDir,
       modifiedFiles: Array.from(modifiedFiles),
@@ -743,12 +747,20 @@ class GodotAdapter extends BaseEngineAdapter {
       .flatMap(entry => fs.readdirSync(path.join(base, entry.name)).filter(name => /^pck_meta_.*\.json$/.test(name)).map(name => path.join(base, entry.name, name)));
     if (!packs.length) return rollbackResult(this.backupManager.restoreSessionBackup(gameDir, options), 'godot');
 
+    // Each copy cuts the package back to its earlier size, so the newest (largest) goes first.
     const report = new PartialReport(), restoredFiles = [];
-    for (const meta of packs) {
+    const metas = packs.map(meta => {
+      try { return { meta, info: JSON.parse(fs.readFileSync(meta, 'utf-8')) }; }
+      catch (error) { report.fail(meta, error); return { meta }; }
+    }).filter(copy => copy.info).sort((a, b) => b.info.origFileSize - a.info.origFileSize);
+    for (const { meta, info } of metas) {
       try {
+        if (fs.statSync(info.pckPath).size < info.origFileSize) throw new Error('The package is not the one that was translated');
         const proc = spawnSync(this._findPython(), [path.join(__dirname, 'godot_bridge.py'), 'rollback', meta], { encoding: 'utf-8', timeout: 30000 });
         if (proc.error || proc.status !== 0) throw proc.error || new Error(proc.stderr || 'The old package copy was not restored');
-        restoredFiles.push(JSON.parse(fs.readFileSync(meta, 'utf-8')).pckPath);
+        restoredFiles.push(info.pckPath);
+        // Used once: a second run would cut a newer package.
+        fs.renameSync(meta, meta + '.restored');
       } catch (error) {
         global.log?.('error', `[Godot] Falha no rollback de PCK: ${error.message}`);
         report.fail(meta, error);

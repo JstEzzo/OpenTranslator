@@ -74,6 +74,18 @@ open(sys.argv[1],'wb').write(b'RENPY RPC2'+struct.pack('<III',1,34,len(d))+struc
     assert.match(fs.readFileSync(path.join(inside, 'packed.rpy'), 'utf8'), /return/, 'the packed script was not opened');
     assert.ok(!fs.existsSync(path.join(inside, 'only.py')), 'a list of texts would replace the real module in the game');
   });
+  await test('a file cut short while opening a package never takes the final name', () => {
+    const out = path.join(temp, 'cut'); fs.mkdirSync(out);
+    const run = spawnSync(python, ['-c', `
+import sys,os
+sys.path.insert(0,sys.argv[1]); import unpack_renpy_all as u
+def cut(*a): raise KeyboardInterrupt
+os.replace=cut
+try: u.write_whole(sys.argv[2],b'half')
+except KeyboardInterrupt: pass
+`, path.join(global.ROOT, 'resources/renpy'), path.join(out, 'a.png')], { encoding: 'utf8' });
+    assert.strictEqual(run.status, 0, run.stderr); assert.ok(!fs.existsSync(path.join(out, 'a.png')));
+  });
   await test('a broken script is a failure', async () => {
     const broken = path.join(temp, 'broken.rpyc'); fs.writeFileSync(broken, 'not a script');
     assert.strictEqual((await call('decompileRpyc', { filePath: broken })).ok, false);
