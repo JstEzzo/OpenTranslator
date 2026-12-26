@@ -329,7 +329,7 @@ Serve para: Saber se os arquivos do jogo mudaram depois da tradução, como numa
 Como funciona: Guarda o hash do que cada tradução gravou em `written.json`, dentro da sessão de backup, e compara depois.  
 Pai: `backupManager.js`, `gameService.js`, `translationPackage.js`.  
 Filhos: `jobSystem.js`.  
-Testes que o conferem: `translationPackage.test.js`.
+Testes que o conferem: `recoveryEvidence.test.js`, `translationPackage.test.js`, `backgroundJobLifecycle.test.js`.
 
 ### `src/core/detection`: reconhecer o tipo de jogo
 
@@ -2577,7 +2577,7 @@ Filhos: `applyTransaction.js`, `translationPipeline.js`, `cocos2dxAdapter.js`, `
 **`tests/unit/backup/recoveryEvidence.test.js`**  
 Serve para: Recuperação que falhou não é chamada de limpa.  
 Pai: `tests/index.js`.  
-Filhos: `backupManager.js`, `gameMutationLock.js`, `transactionJournal.js`, `engineDetector.js`, `engineRegistry.js`, `strategyPlanner.js`, `gameService.js`, `diagnosticBundle.js`, `jobSystem.js`, `selfTest.js`, `translationMemory.js`, `ownedProcessRegistry.js`.
+Filhos: `backupManager.js`, `gameMutationLock.js`, `transactionJournal.js`, `writtenRecord.js`, `engineDetector.js`, `engineRegistry.js`, `strategyPlanner.js`, `gameService.js`, `diagnosticBundle.js`, `jobSystem.js`, `selfTest.js`, `translationMemory.js`, `ownedProcessRegistry.js`.
 
 **`tests/unit/backup/replaceFile.test.js`**  
 Serve para: Um arquivo do jogo é trocado inteiro ou não é trocado.  
@@ -3067,7 +3067,7 @@ Filhos: `server.js`, `cache.js`, `httpServer.js`, `translator.js`, `utils.js`, `
 **`tests/unit/jobs/backgroundJobLifecycle.test.js`**  
 Serve para: Testa trabalhos em segundo plano: estado salvo, cancelar, retomar e restaurar cópias depois de interrupção.  
 Pai: `tests/index.js`.  
-Filhos: `applyTransaction.js`, `backupManager.js`, `gameMutationLock.js`, `transactionJournal.js`, `engineDetector.js`, `engineRegistry.js`, `strategyPlanner.js`, `gameService.js`, `diagnosticBundle.js`, `jobCancellation.js`, `jobSystem.js`, `selfTest.js`, `shutdownCoordinator.js`, `translationMemory.js`, `ownedProcessRegistry.js`.
+Filhos: `applyTransaction.js`, `backupManager.js`, `gameMutationLock.js`, `transactionJournal.js`, `writtenRecord.js`, `engineDetector.js`, `engineRegistry.js`, `strategyPlanner.js`, `gameService.js`, `diagnosticBundle.js`, `jobCancellation.js`, `jobSystem.js`, `selfTest.js`, `shutdownCoordinator.js`, `translationMemory.js`, `ownedProcessRegistry.js`.
 
 **`tests/unit/jobs/cacheDurability.test.js`**  
 Serve para: O cache salva ou avisa que não salvou.  
