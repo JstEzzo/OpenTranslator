@@ -42,9 +42,13 @@ def get_unrpyc_script(py_version="3"):
 
 UNRPYC_SCRIPT = get_unrpyc_script()
 
+def same_name(path):
+    """One name for each file, whatever link or short Windows name led to it."""
+    return os.path.normcase(os.path.realpath(path))
+
 def snapshot(folder):
     """Every file the folder already has. They belong to the game and are never written."""
-    return {os.path.normcase(os.path.join(root, name)) for root, _, files in os.walk(folder) for name in files}
+    return {same_name(os.path.join(root, name)) for root, _, files in os.walk(folder) for name in files}
 
 def extract_fallback_strings(data):
     """Extracts readable UTF-8 and ASCII strings from binary files"""
@@ -194,7 +198,7 @@ def strip_unrpyc_header_footer(target_dir, existing):
             f_lower = f.lower()
             if f_lower.endswith(".rpy") or f_lower.endswith(".txt") or f_lower.endswith(".py"):
                 full_path = os.path.join(root, f)
-                if os.path.normcase(full_path) in existing:
+                if same_name(full_path) in existing:
                     continue
                 try:
                     with open(full_path, "r", encoding="utf-8", errors="ignore") as f_in:
@@ -241,7 +245,7 @@ def unpack_all_rpa(game_dir, output_dir):
     game_sub_dir = os.path.join(game_dir, "game") if os.path.isdir(os.path.join(game_dir, "game")) else game_dir
     os.makedirs(output_dir, exist_ok=True)
     # The app opens the packages inside the game itself: what is already there stays untouched.
-    in_place = os.path.normcase(os.path.realpath(game_sub_dir)) == os.path.normcase(os.path.realpath(output_dir))
+    in_place = same_name(game_sub_dir) == same_name(output_dir)
     existing = snapshot(output_dir) if in_place else set()
 
     rpa_files = glob.glob(os.path.join(game_sub_dir, "**/*.rpa"), recursive=True)
@@ -291,7 +295,7 @@ def unpack_all_rpa(game_dir, output_dir):
                             content = f.read(file_length)
 
                             out_file = archive_output(output_dir, filename)
-                            if os.path.normcase(out_file) in existing:
+                            if same_name(out_file) in existing:
                                 continue
                             write_whole(out_file, content)
                             extracted_in_rpa += 1
@@ -310,7 +314,7 @@ def unpack_all_rpa(game_dir, output_dir):
             if f.lower().endswith(".gz"):
                 gz_full = os.path.join(root, f)
                 out_uncompressed = os.path.splitext(gz_full)[0]
-                if os.path.normcase(out_uncompressed) not in existing:
+                if same_name(out_uncompressed) not in existing:
                     extract_gz_archive(gz_full, out_uncompressed)
 
     # 2. Decompile Ren'Py scripts with the official unrpyc engine

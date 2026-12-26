@@ -68,7 +68,11 @@ open(sys.argv[1],'wb').write(b'RENPY RPC2'+struct.pack('<III',1,34,len(d))+struc
     for (const [name, text] of Object.entries(own)) fs.writeFileSync(path.join(inside, name), text);
     fs.copyFileSync(script, path.join(inside, 'tl', 'fr', 'story.rpyc'));
     fs.writeFileSync(path.join(inside, 'data.gz'), require('zlib').gzipSync('from the gz'));
-    const run = spawnSync(python, [path.join(global.ROOT, 'resources/renpy/unpack_renpy_all.py'), '-i', inside, '-o', inside], { encoding: 'utf8' });
+    // The game may be opened by another name of the same folder (a link, or a short Windows name).
+    const link = path.join(temp, 'link'); fs.symlinkSync(dir, link, 'junction');
+    const named = path.join(link, 'game');
+    const run = spawnSync(python, [path.join(global.ROOT, 'resources/renpy/unpack_renpy_all.py'), '-i', named, '-o', named], { encoding: 'utf8' });
+    fs.unlinkSync(link);
     assert.strictEqual(run.status, 0, run.stderr);
     for (const [name, text] of Object.entries(own)) assert.strictEqual(fs.readFileSync(path.join(inside, name), 'utf8'), text, name);
     assert.match(fs.readFileSync(path.join(inside, 'packed.rpy'), 'utf8'), /return/, 'the packed script was not opened');
