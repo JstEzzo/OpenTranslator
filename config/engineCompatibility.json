@@ -27,6 +27,34 @@
       }
     },
     {
+      "id": "flash",
+      "name": "Adobe Flash",
+      "versions": "ActionScript 3 movies, alone (.swf) or inside their player (.exe)",
+      "coverage": "Sentences in the code and text fields; texts the code compares or uses as commands stay",
+      "cheats": "Not implemented",
+      "commonIssue": "The code uses some texts as commands, so those stay in the original language.",
+      "missing": [
+        "ActionScript 1 and 2, and movies packed with LZMA, are not read",
+        "Text drawn as shapes or pictures is not translated",
+        "Check long lines on screen"
+      ],
+      "sources": [
+        "https://open-flash.github.io/mirrors/swf-spec-19.pdf",
+        "https://open-flash.github.io/mirrors/avm2-spec-2007-05.pdf"
+      ],
+      "status": "PARTIAL",
+      "proof": {
+        "detect": "TEST",
+        "extract": "TEST",
+        "apply": "TEST",
+        "screen": "NO",
+        "restore": "TEST",
+        "tests": [
+          "tests/unit/engines/flashFormat.test.js"
+        ]
+      }
+    },
+    {
       "id": "choicescript",
       "name": "ChoiceScript",
       "versions": "Readable scene files (.txt)",

@@ -220,7 +220,7 @@ function markLookupArguments(source, literals) {
   for (const members of groups.values()) {
     if (members.length < 2) continue;
     if (!members.some(lit => !SOURCE_SCRIPT.test(lit.value) && CODE_WORD.test(lit.value.trim()))) continue;
-    for (const lit of members) lit.lookupCall = true;
+    for (const lit of members) { lit.alias = !lit.lookupCall; lit.lookupCall = true; }
   }
   // Audit 2026-12-14: a command table, ['Shop', 'Sell only', function(args) {...}],
   // maps the words of a plugin command to code. Strings beside a function in
@@ -366,6 +366,50 @@ function extract(gameDir, options = {}) {
   return rows;
 }
 
+// Audit 2026-12-26: a game written in English keeps the labels of its own
+// plugins in code too. In Latin letters a label cannot be told from a command
+// or an id, so the code is never changed: these are only candidates for the
+// runtime layer, which replaces a text when the game draws exactly it.
+const DATABASE = /^(?:Actors|Animations|Armors|Classes|CommonEvents|Enemies|Items|Map\d+|MapInfos|Skills|States|System|Tilesets|Troops|Weapons)\.json$/i;
+// "Back", "SOUND", "Losing scenes": a capital first and no sign of code.
+function looksLikeLabel(value) {
+  if (value.length < 2 || value.length > 1000 || SOURCE_SCRIPT.test(value) || FILE_LIKE.test(value)) return false;
+  if (/[<>=;_#$`\\]|::|\/\/|\.\w/.test(value) || /[{}]/.test(value.replace(/\{\w+(?::\w+)?\}/g, ''))) return false;
+  if (!/^["'(]?\p{Lu}/u.test(value)) return false;
+  // One word: "Back" or "SOUND", never "MenuScene" or "F2".
+  return /\s/.test(value) ? /\p{L}{2}/u.test(value) : /^\p{Lu}(?:[\p{Ll}'-]+|[\p{Lu}'-]+)[.:!?\u2026]*$/u.test(value);
+}
+function drawnCandidates(gameDir) {
+  const root = rootOf(gameDir), found = new Set();
+  const isP = (token, ...values) => token?.type === 'punct' && values.includes(token.value);
+  for (const plugin of activePlugins(root)) {
+    const file = path.join(root, 'js/plugins/' + plugin.name + '.js');
+    if (!fs.existsSync(file)) continue;
+    let literals;
+    try { literals = literalsOf(file).literals; } catch { continue; }
+    const settings = new Set(Object.keys(plugin.parameters || {}));
+    for (const lit of literals) {
+      const value = lit.value.trim();
+      if (lit.template || lit.developer || (lit.lookupCall && !lit.alias) || SOURCE_SCRIPT.test(value) || value.length > 1000 || settings.has(value)) continue;
+      const last = lit.prev.at(-1);
+      if (isP(last, '===', '!==', '==', '!=') || isP(lit.next, '===', '!==', '==', '!=') || last?.value === 'case') continue;
+      if (isP(lit.next, ':') && isP(last, '{', ',')) continue;
+      if (looksLikeLabel(value)) found.add(value);
+    }
+  }
+  // Labels in the plugins' own data files (menus, themes, catalogs).
+  const collect = value => {
+    if (typeof value === 'string') { if (looksLikeLabel(value.trim())) found.add(value.trim()); }
+    else if (value && typeof value === 'object') Object.values(value).forEach(collect);
+  };
+  const dataDir = path.join(root, 'data');
+  for (const name of fs.existsSync(dataDir) ? fs.readdirSync(dataDir) : []) {
+    if (!/\.json$/i.test(name) || DATABASE.test(name)) continue;
+    try { collect(JSON.parse(fs.readFileSync(path.join(dataDir, name), 'utf8').replace(/^\uFEFF/, ''))); } catch { /* read elsewhere */ }
+  }
+  return [...found];
+}
+
 function piecesOf(value) {
   if (!value.includes('|')) return null;
   const pieces = value.split('|');
@@ -425,4 +469,4 @@ function filesFor(gameDir, texts) {
   return [...new Set(texts.filter(t => t.nativeKind === 'pluginScript').map(t => path.join(root, t.file)))];
 }
 
-module.exports = { scan, languageTables, extract, prepare, commit, filesFor, decode, encode };
+module.exports = { scan, languageTables, extract, drawnCandidates, prepare, commit, filesFor, decode, encode };

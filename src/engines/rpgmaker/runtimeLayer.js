@@ -105,15 +105,28 @@ function forgetOwnText(game, ownTexts, target = '') {
 // rows. `known` is every text extracted from the files (original or
 // translated), so text the files cover is not translated twice. With
 // `applied`, a row shows its translation, which the post-apply check reads.
-function texts(game, { known = new Set(), applied = false, target = '' } = {}) {
+// `candidates` are texts of plugin code, translated before they are first drawn.
+function texts(game, { known = new Set(), applied = false, target = '', candidates = [] } = {}) {
   const captured = readJson(path.join(folder(game), 'captured.json'), []);
   const table = readJson(path.join(folder(game), 'runtime.json'), {}) || {};
   const shown = new Set(Object.values(table));
-  const sources = new Set([...(Array.isArray(captured) ? captured : []), ...Object.keys(table)]);
+  const sources = new Set([...(Array.isArray(captured) ? captured : []), ...Object.keys(table), ...candidates]);
+  // A candidate the data files also hold somewhere else is still drawn from its own place.
+  // Read back: one whose translation is the same text is not in the table, and still counts.
+  const always = new Set(applied ? candidates : candidates.filter(text => !isTarget(text, target) && !shown.has(text)));
+  // "Continue  \u203a": the layer builds it from "Continue". Sent whole, a service gave
+  // it back unchanged, and that answer hid the translation of the word.
+  const direct = new Set(candidates), { lookup } = require('../../translation/uiTerms');
+  const decorated = text => {
+    // Read back: what was written to the table is looked for, whatever the files hold now.
+    if (direct.has(text) || (applied && Object.prototype.hasOwnProperty.call(table, text))) return false;
+    const core = text.replace(/^[^\p{L}\\{}]+|[^\p{L}\\{}]+$/gu, '');
+    return core !== text && (direct.has(core) || Boolean(lookup(core, target)));
+  };
   const rows = [];
   for (const original of sources) {
-    if (typeof original !== 'string' || !original.trim()) continue;
-    if (!Object.prototype.hasOwnProperty.call(table, original) && (known.has(original) || shown.has(original) || isTarget(original, target))) continue;
+    if (typeof original !== 'string' || !original.trim() || decorated(original)) continue;
+    if (!always.has(original) && !Object.prototype.hasOwnProperty.call(table, original) && (known.has(original) || shown.has(original) || isTarget(original, target))) continue;
     const value = applied && typeof table[original] === 'string' && table[original] ? table[original] : original;
     rows.push({ id: idFor(original), file: FOLDER + '/captured.json', key: original, format: 'rpgm_runtime',
       nativeKind: 'runtime', original: value, clean: value, sourceText: original,

@@ -114,6 +114,8 @@ defaultRegistry.register(new DocumentAdapter('tyrano', 'TyranoScript / TyranoBui
 defaultRegistry.register(new DocumentAdapter('krkr', 'Kirikiri 2 / Z (KAG)', require('../../engines/script/kirikiriFormat'),
   { versions: ['KAG3 with patch.xp3 loading'], packagedResources: true }));
 defaultRegistry.register(new DocumentAdapter('choicescript', 'ChoiceScript', require('../../engines/script/choiceScriptFormat'), { versions: ['Scene files (.txt)'] }));
+defaultRegistry.register(new DocumentAdapter('flash', 'Adobe Flash', require('../../engines/flash/flashFormat'),
+  { versions: ['ActionScript 3 movies (.swf) and projectors (.exe)'], packagedResources: true }));
 defaultRegistry.register(new DocumentAdapter('vnmaker', 'Visual Novel Maker', visualNovelMaker, { versions: ['Readable JSON data folder'] }));
 defaultRegistry.register(new DocumentAdapter('srpg', 'SRPG Studio', srpgStudio, { versions: ['Project with exported Localization JSON'] }));
 defaultRegistry.register(new GenericAdapter());

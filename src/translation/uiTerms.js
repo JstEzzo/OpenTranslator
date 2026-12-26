@@ -17,6 +17,11 @@ const PT = new Map(Object.entries({
   '低画質': 'Qualidade baixa', '高画質': 'Qualidade alta', '画質': 'Qualidade',
   // English spelled like a Portuguese verb form: services give it back unchanged.
   'Continue': 'Continuar',
+  // Alone, "Back" came as the part of the body, and ON/OFF came unchanged.
+  'Back': 'Voltar', 'BACK': 'VOLTAR', 'ON': 'LIGADO', 'OFF': 'DESLIGADO', 'On': 'Ligado', 'Off': 'Desligado',
+  'Save': 'Salvar', 'Load': 'Carregar', 'Close': 'Fechar', 'Always Dash': 'Sempre Correr',
+  // Came back unchanged, or "straight" as the shape of a line.
+  'Presets': 'Predefinições', 'Jingles': 'Vinhetas', 'Straight only': 'Somente hétero',
   // Simplified and traditional Chinese.
   '一般': 'Normal', '默认': 'Padrão', '預設': 'Padrão', '开': 'Ligado', '关': 'Desligado', '開': 'Ligado', '關': 'Desligado',
   '是': 'Sim', '否': 'Não', '确定': 'Confirmar', '確定': 'Confirmar', '取消': 'Cancelar', '返回': 'Voltar', '关闭': 'Fechar',

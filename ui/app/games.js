@@ -229,6 +229,7 @@ const ENGINES_DEF = {
   electron: { label: "Electron / HTML5", js: true, icon: "" },
   generic: { label: "Generic files", js: false, icon: "" },
   choicescript: { label: "ChoiceScript", js: true, icon: "" },
+  flash: { label: "Adobe Flash", js: false, icon: "" },
   vnmaker: { label: "Visual Novel Maker", js: true, icon: "" },
   krkr: { label: "Kirikiri", js: false, icon: "" },
   krkrz: { label: "Kirikiri Z", js: false, icon: "" },
@@ -258,7 +259,7 @@ export function engineInfo(eng) {
   return ENGINES_DEF[eng] || { label: "Not identified", icon: "", js: false };
 }
 
-const SUPPORTED_ENGINES = new Set(["mv", "mz", "rgss", "python", "renpy", "wolf", "unity", "godot", "unreal", "gamemaker", "construct", "defold", "gdevelop", "cocos", "cocos_creator", "cocos2dx", "electron", "generic", "tyrano", "krkr", "krkrz", "choicescript", "vnmaker", "srpg"]);
+const SUPPORTED_ENGINES = new Set(["mv", "mz", "rgss", "python", "renpy", "wolf", "unity", "godot", "unreal", "gamemaker", "construct", "defold", "gdevelop", "cocos", "cocos_creator", "cocos2dx", "electron", "generic", "tyrano", "krkr", "krkrz", "choicescript", "flash", "vnmaker", "srpg"]);
 
 const PARTIAL_ENGINES = new Set(["agtk", "kmy", "bakin"]);
 

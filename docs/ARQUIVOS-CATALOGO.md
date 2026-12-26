@@ -22,15 +22,15 @@ As ligações vêm de uma busca no código. Uma ligação montada só com o prog
 <!-- numeros -->
 | Grupo | Arquivos |
 |---|---|
-| Programa (`src`) | 198 |
+| Programa (`src`) | 202 |
 | Tela (`ui`) | 25 |
-| Testes (`tests`) | 243 |
+| Testes (`tests`) | 244 |
 | Ferramentas e modelos | 44 |
 | Guias e skills | 41 |
 | Outros | 19 |
-| **Total do projeto** | **570** |
+| **Total do projeto** | **575** |
 
-São 232 testes. Dos arquivos de `src/`, 42 não são citados por nenhum teste; alguns são testados por meio de outro arquivo.
+São 233 testes. Dos arquivos de `src/`, 43 não são citados por nenhum teste; alguns são testados por meio de outro arquivo.
 <!-- fim numeros -->
 
 As bibliotecas de terceiros (seção 7) e os dados de uso (seção 8) não entram na conta: são explicados por pacote ou pasta.
@@ -74,6 +74,7 @@ Alguns são testados por meio de outro arquivo. Ao mudar um destes, crie um test
 - `src/core/running/runtimeTextManager.js`
 - `src/core/running/runtimeWatchdog.js`
 - `src/engines/electron/overrideFolder.js`
+- `src/engines/flash/flashFormat.js`
 - `src/engines/gamemaker/dataWinFormat.js`
 - `src/engines/godot/embeddedPck.js`
 - `src/engines/godot/godotLocalizationProvider.js`
@@ -346,14 +347,14 @@ Testes que o conferem: nenhum cita este arquivo.
 Serve para: Descobre com qual programa o jogo foi feito.  
 Como funciona: Procura sinais: pastas, DLLs, arquivos próprios e marcas dentro do executável.  
 Pai: `main.js`, `baseEngineAdapter.js`, `gameEngine.js`, `gameService.js`, `leftovers.js`, `translationPipeline.js`, `src/mediaExtractor/index.js`, `rpcHandlers.js`.  
-Filhos: `executableInfo.js`, `embeddedPck.js`, `choiceScriptFormat.js`, `jsonFormats.js`, `tyranoFormat.js`.  
+Filhos: `executableInfo.js`, `flashFormat.js`, `embeddedPck.js`, `choiceScriptFormat.js`, `jsonFormats.js`, `tyranoFormat.js`.  
 Testes que o conferem: `formatFixture.js`, `engine_detection.test.js`, `engineAndRollback.test.js`, `recoveryEvidence.test.js`, `writeCrash.test.js` e mais 12.
 
 **`src/core/detection/engineRegistry.js`**  
 Serve para: Lista de todos os leitores de jogo.  
 Como funciona: Registra cada leitor e entrega o certo para o jogo detectado.  
 Pai: `main.js`, `gameService.js`, `selfTest.js`, `leftovers.js`, `translationPipeline.js`.  
-Filhos: `cocos2dxAdapter.js`, `cocosCreatorAdapter.js`, `constructAdapter.js`, `defoldAdapter.js`, `electronAdapter.js`, `gameMakerAdapter.js`, `gdevelopAdapter.js`, `genericAdapter.js`, `godotAdapter.js`, `renpyAdapter.js`, `rgssAdapter.js`, `rpgMakerAdapter.js`, `choiceScriptFormat.js`, `documentAdapter.js`, `jsonFormats.js`, `kirikiriFormat.js`, `tyranoFormat.js`, `unityAdapter.js`, `unrealAdapter.js`, `wolfAdapter.js`.  
+Filhos: `cocos2dxAdapter.js`, `cocosCreatorAdapter.js`, `constructAdapter.js`, `defoldAdapter.js`, `electronAdapter.js`, `flashFormat.js`, `gameMakerAdapter.js`, `gdevelopAdapter.js`, `genericAdapter.js`, `godotAdapter.js`, `renpyAdapter.js`, `rgssAdapter.js`, `rpgMakerAdapter.js`, `choiceScriptFormat.js`, `documentAdapter.js`, `jsonFormats.js`, `kirikiriFormat.js`, `tyranoFormat.js`, `unityAdapter.js`, `unrealAdapter.js`, `wolfAdapter.js`.  
 Testes que o conferem: `formatFixture.js`, `partialApplicationPolicy.test.js`, `recoveryEvidence.test.js`, `writeCrash.test.js`, `engineProof.test.js` e mais 4.
 
 **`src/core/detection/engineRoutingGuard.js`**  
@@ -585,7 +586,7 @@ Testes que o conferem: `nativeMessageBlocks.test.js`, `qaDecisionBranches.test.j
 **`src/core/quality/scriptDetector.js`**  
 Serve para: Descobre o idioma pela escrita.  
 Como funciona: Conta letras de cada alfabeto e decide se o texto foi mesmo traduzido.  
-Pai: `coverageGuarantor.js`, `lineReview.js`, `translationPipeline.js`, `overrideFolder.js`, `runtimeLayer.js`, `cache.js`, `providerRotation.js`, `translator.js`, `reprocessIdentity.js`.  
+Pai: `coverageGuarantor.js`, `lineReview.js`, `translationPipeline.js`, `overrideFolder.js`, `rpgMakerAdapter.js`, `runtimeLayer.js`, `cache.js`, `providerRotation.js`, `translator.js`, `reprocessIdentity.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `rpgLanguageFiles.test.js`, `unityNamedPlaceholders.test.js`, `providerRotation.test.js`, `coverageTruth.test.js`, `identityReprocessCycle.test.js` e mais 5.
 
@@ -818,6 +819,36 @@ Como funciona: Lê o código com o `acorn`, escolhe só o que é exibido e regra
 Pai: `electronAdapter.js`, `overrideFolder.js`.  
 Filhos: `acorn.cjs`.  
 Testes que o conferem: `electronWebBundle.test.js`.
+
+### `src/engines/flash`
+
+**`src/engines/flash/abcFile.js`**  
+Serve para: Código ActionScript 3 de jogos Flash.  
+Como funciona: Lê a lista de textos, descobre onde o código usa cada um e regrava só a lista.  
+Pai: `flashFormat.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `flashFormat.test.js`.
+
+**`src/engines/flash/flashFormat.js`**  
+Serve para: Lê e grava jogos em Adobe Flash.  
+Como funciona: Traduz frases do código e dos campos de texto; o que o código compara ou usa como comando fica.  
+Pai: `engineDetector.js`, `engineRegistry.js`.  
+Filhos: `abcFile.js`, `fontLetters.js`, `swfFile.js`.  
+Testes que o conferem: nenhum cita este arquivo.
+
+**`src/engines/flash/fontLetters.js`**  
+Serve para: Letras que faltam nas fontes embutidas do Flash.  
+Como funciona: Acrescenta a letra acentuada com o desenho da letra sem acento, para ela não sumir na tela.  
+Pai: `flashFormat.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `flashFormat.test.js`.
+
+**`src/engines/flash/swfFile.js`**  
+Serve para: Abre e monta o filme Flash.  
+Como funciona: Acha o `.swf` solto ou dentro do executável e troca só as partes alteradas.  
+Pai: `flashFormat.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `flashFormat.test.js`.
 
 ### `src/engines/gamemaker`
 
@@ -1077,7 +1108,7 @@ Testes que o conferem: nenhum cita este arquivo.
 
 **`src/engines/rpgmaker/nativeTextData.js`**  
 Serve para: Textos dos dados do MV/MZ.  
-Como funciona: Lê mensagens, itens e comandos de evento e grava no mesmo lugar.  
+Como funciona: Lê mensagens, itens, comandos de evento e as frases dos arquivos próprios de plugins, e grava no mesmo lugar.  
 Pai: `imageTranslationService.js`, `leftovers.js`, `languageFiles.js`, `rpgMakerAdapter.js`, `pluginCorpusAudit.js`.  
 Filhos: `gameKeys.js`, `pluginAnnotations.js`, `pluginScriptText.js`, `pluginTextData.js`, `translationRegistry.js`, `replaceFile.js`.  
 Testes que o conferem: `nativeMessageBlocks.test.js`, `rpgMakerAppliedSessions.test.js`, `rpgMakerCheats.test.js`, `rpgMakerTransaction.test.js`, `rpgmakerDisplayNames.test.js` e mais 7.
@@ -1098,7 +1129,7 @@ Testes que o conferem: `pluginCorpusRules.test.js`, `pluginParamDisplayRules.tes
 
 **`src/engines/rpgmaker/pluginScriptText.js`**  
 Serve para: Textos escritos no código dos plugins.  
-Como funciona: Acha os que o jogador vê e troca pela posição exata.  
+Como funciona: Acha os que o jogador vê e troca pela posição exata. Em jogos escritos em inglês, só entrega os rótulos do código e dos arquivos próprios de plugins à camada em tempo real, sem mexer neles.  
 Pai: `nativeTextData.js`, `rpgMakerAdapter.js`.  
 Filhos: nenhum.  
 Testes que o conferem: `rpgmakerGameDataText.test.js`, `rpgmakerPluginScriptText.test.js`, `rpgmakerPluginSettingKeys.test.js`.
@@ -1128,7 +1159,7 @@ Testes que o conferem: nenhum cita este arquivo.
 Serve para: Lê e grava RPG Maker MV e MZ.  
 Como funciona: Junta todos os módulos desta pasta e grava dentro da transação.  
 Pai: `engineRegistry.js`.  
-Filhos: `backupManager.js`, `partialApply.js`, `baseEngineAdapter.js`, `gameEngine.js`, `codeProtector.js`, `translationMemory.js`, `rollbackResult.js`, `extractor.js`, `src/engines/rpgmaker/installCheats.js`, `installTextWrap.js`, `languageFiles.js`, `nativeTextData.js`, `pageTitle.js`, `pluginScriptText.js`, `pluginTextData.js`, `rpgMakerRubyHandler.js`, `runtimeLayer.js`, `uiTerms.js`.  
+Filhos: `backupManager.js`, `partialApply.js`, `baseEngineAdapter.js`, `gameEngine.js`, `codeProtector.js`, `scriptDetector.js`, `translationMemory.js`, `rollbackResult.js`, `extractor.js`, `src/engines/rpgmaker/installCheats.js`, `installTextWrap.js`, `languageFiles.js`, `nativeTextData.js`, `pageTitle.js`, `pluginScriptText.js`, `pluginTextData.js`, `rpgMakerRubyHandler.js`, `runtimeLayer.js`, `uiTerms.js`.  
 Testes que o conferem: `pipelineTransaction.test.js`, `adapterRuntimeContract.test.js`, `compatibilityRepair.test.js`, `rpgLanguageFiles.test.js`, `rpgMakerAppliedSessions.test.js` e mais 8.
 
 **`src/engines/rpgmaker/rpgMakerPluginsFile.js`**  
@@ -1831,7 +1862,7 @@ Testes que o conferem: `compatibilityEvidence.test.js`.
 Serve para: Dados da aba Compatibilidade.  
 Como funciona: O servidor lê e a tela mostra o que funciona e os limites de cada tipo de jogo.  
 Pai: `GUIA-DETALHADO.md`, `ENGINE_SUPPORT_MATRIX.md`, `main.js`, `engineCapabilityMatrix.js`, `rpcHandlers.js`.  
-Filhos: `README.md`, `adapterBackupGate.test.js`, `writeCrash.test.js`, `cocosCompiledLocalization.test.js`, `compatibilityRepair.test.js`, `constructTransaction.test.js`, `electronOverrideFolder.test.js`, `electronWebBundle.test.js`, `engineDetectionEvidence.test.js`, `executableCompatibility.test.js`, `godotVersions.test.js`, `nonGameInputs.test.js`, `packedFormats.test.js`, `pixelGameProject.test.js`, `renpyVerifyTargetLocale.test.js`, `rpgMakerTransaction.test.js`, `scriptEngines.test.js`, `structuredWebLocalization.test.js`, `wolfRecoveryIntegrity.test.js`.  
+Filhos: `README.md`, `adapterBackupGate.test.js`, `writeCrash.test.js`, `cocosCompiledLocalization.test.js`, `compatibilityRepair.test.js`, `constructTransaction.test.js`, `electronOverrideFolder.test.js`, `electronWebBundle.test.js`, `engineDetectionEvidence.test.js`, `executableCompatibility.test.js`, `flashFormat.test.js`, `godotVersions.test.js`, `nonGameInputs.test.js`, `packedFormats.test.js`, `pixelGameProject.test.js`, `renpyVerifyTargetLocale.test.js`, `rpgMakerTransaction.test.js`, `scriptEngines.test.js`, `structuredWebLocalization.test.js`, `wolfRecoveryIntegrity.test.js`.  
 Testes que o conferem: `engineProof.test.js`, `docsMatchCode.test.js`, `packageExcludesUserKeys.test.js`, `englishStartup.test.js`, `uiLanguage.test.js`.
 
 **`config/syntax_rules.json`**  
@@ -2193,14 +2224,14 @@ Filhos: nenhum.
 **`tests/formatFixture.js`**  
 Serve para: Peças comuns dos testes de formato.  
 Como funciona: Leva um jogo inventado pelo caminho completo: detectar, traduzir, gravar e desfazer.  
-Pai: `writeCrash.test.js`, `packedFormats.test.js`, `scriptEngines.test.js`.  
+Pai: `writeCrash.test.js`, `flashFormat.test.js`, `packedFormats.test.js`, `scriptEngines.test.js`.  
 Filhos: `engineDetector.js`, `engineRegistry.js`, `translationPipeline.js`.
 
 **`tests/index.js`**  
 Serve para: Programa que roda todos os testes.  
 Como funciona: Tem a lista de testes, abre cada um separado e falha se algum falhar ou faltar.  
 Pai: `update-compatibility.js`, `package.json`, `engineProof.test.js`, `auditContracts.test.js`, `runnerRegistry.test.js`, `runnerStateIsolation.test.js`, `fileCatalog.js`, `repoLint.js`.  
-Filhos: os 232 testes e o que mais ele abre.
+Filhos: os 233 testes e o que mais ele abre.
 
 **`tests/screenSource.js`**  
 Serve para: Código da tela para os testes.  
@@ -2631,6 +2662,11 @@ Filhos: `engineCompatibility.json`, `engineRegistry.js`, `tests/index.js`.
 Serve para: Executável de 32, 64 bits e ARM.  
 Pai: `engineCompatibility.json`, `tests/index.js`.  
 Filhos: `engineDetector.js`, `executableInfo.js`.
+
+**`tests/unit/engines/flashFormat.test.js`**  
+Serve para: Adobe Flash: frases mudam, comandos ficam, letras que faltam na fonte e restauração.  
+Pai: `engineCompatibility.json`, `tests/index.js`.  
+Filhos: `abcFile.js`, `fontLetters.js`, `swfFile.js`, `formatFixture.js`.
 
 **`tests/unit/engines/godotCheats.test.js`**  
 Serve para: Painel F8 no Godot 4: instalar e tirar sem deixar rastro.  

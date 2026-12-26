@@ -5,6 +5,7 @@ Current profile descriptions are maintained in [config/engineCompatibility.json]
 | Engine | Versions / scope | Status | Current integration |
 |---|---|---|---|
 | Generic files | Coverage depends on the file format | PARTIAL | Recognized structured text |
+| Adobe Flash | ActionScript 3 movies, alone (.swf) or inside their player (.exe) | PARTIAL | Sentences in the code and text fields; texts the code compares or uses as commands stay |
 | ChoiceScript | Readable scene files (.txt) | PARTIAL | Scene text, options, page breaks and titles; commands, variables and indentation stay |
 | Cocos Creator / Cocos2d-x | Separate Creator 2/3 and Cocos2d-x profiles | PARTIAL | Readable JSON/JS/Lua resources |
 | Construct | Versions 2 and 3; projects and exports differ | PARTIAL | Updates recognized loaded localization JSON tables in place |
@@ -34,6 +35,7 @@ Current profile descriptions are maintained in [config/engineCompatibility.json]
 | Engine | Detect | Extract | Apply | Appear on screen | Restore |
 |---|---|---|---|---|---|
 | Generic files | not proven | invented game | invented game | not proven | invented game |
+| Adobe Flash | invented game | invented game | invented game | not proven | invented game |
 | ChoiceScript | invented game | invented game | invented game | not proven | invented game |
 | Cocos Creator / Cocos2d-x | invented game | invented game | invented game | not proven | invented game |
 | Construct | not proven | invented game | invented game | not proven | invented game |
@@ -70,6 +72,18 @@ Proprietary engine logic is not detected automatically.
 
 - Add a parser for each required format.
 - Verify round trips and exclude code and machine configuration.
+
+### Adobe Flash
+
+The code uses some texts as commands, so those stay in the original language.
+
+**Cheats:** Not implemented.
+
+- ActionScript 1 and 2, and movies packed with LZMA, are not read.
+- Text drawn as shapes or pictures is not translated.
+- Check long lines on screen.
+
+Sources: [Reference 1](https://open-flash.github.io/mirrors/swf-spec-19.pdf), [Reference 2](https://open-flash.github.io/mirrors/avm2-spec-2007-05.pdf).
 
 ### ChoiceScript
 

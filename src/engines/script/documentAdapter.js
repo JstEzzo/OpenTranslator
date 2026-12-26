@@ -4,6 +4,7 @@
 //   open(gameDir, options) -> { units, plan(changes), warnings, code, error }
 //     units:   [{ file, key, value }]  file + key name one place in the game
 //     plan:    Map(unit -> new text) -> [{ relative, bytes }]
+//   bracketsAreText   true when "[...]" is never a code in that format
 //   refuse(original, translated) -> reasons a text cannot be written there
 // so backup, stale-source refusal, hashes and restoration are the same for all.
 const fs = require('fs');
@@ -22,7 +23,10 @@ function refusal(format, original, translated) {
   const issues = [];
   if (!/[\r\n]/.test(original) && /[\r\n]/.test(translated)) issues.push('LINE_BREAK_ADDED');
   if (translated.includes('\0')) issues.push('NUL_CHARACTER');
-  if (!Placeholders.validate(original, translated).valid) issues.push('GAME_CODES_CHANGED');
+  // Where a format has no "[code]", "[Leave the room]" is words: only the brackets must stay.
+  const words = format.bracketsAreText ? text => text.replace(/[[\]]/g, ' ') : text => text;
+  const brackets = text => text.replace(/[^[\]]/g, '');
+  if (!Placeholders.validate(words(original), words(translated)).valid || (format.bracketsAreText && brackets(original) !== brackets(translated))) issues.push('GAME_CODES_CHANGED');
   return issues.concat(format.refuse ? format.refuse(original, translated) : []);
 }
 

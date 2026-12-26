@@ -65,6 +65,14 @@ class EngineDetector {
         evidence: ["SRPG Studio: pacote data.dts encontrado"],
         warnings: ["Pacote SRPG Studio criptografado. O OpenTranslator não contorna proteções; o projeto do jogo pode ser traduzido pela pasta Localization."] };
     }
+    // Flash: the player's executable with the movie inside it, or a loose movie
+    // in a folder with no other program (engines may ship a small .swf of their own).
+    const movies = require('../../engines/flash/flashFormat').locate(gameDir);
+    const projector = movies.find(name => /\.exe$/i.test(name) && !name.includes("/"));
+    if (projector || (movies.some(name => !name.includes("/")) && !rootFiles.some(name => name.endsWith(".exe")))) {
+      return { engine: "flash", engineVersion: "Adobe Flash", capabilities: { ...capabilities, archives: true },
+        evidence: [`Adobe Flash: filme SWF em ${projector || movies[0]}`] };
+    }
     return null;
   }
 
