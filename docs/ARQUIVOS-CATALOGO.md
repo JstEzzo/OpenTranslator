@@ -30,7 +30,7 @@ As ligações vêm de uma busca no código. Uma ligação montada só com o prog
 | Outros | 19 |
 | **Total do projeto** | **575** |
 
-São 233 testes. Dos arquivos de `src/`, 43 não são citados por nenhum teste. A lista abaixo diz quais nem são abertos por eles.
+São 233 testes. Dos arquivos de `src/`, 43 não são citados por nenhum teste. Mais abaixo está a lista, com os que uma medição não viu rodar.
 <!-- fim numeros -->
 
 As bibliotecas de terceiros (seção 7) e os dados de uso (seção 8) não entram na conta: são explicados por pacote ou pasta.
@@ -2093,6 +2093,7 @@ Filhos: nenhum.
 **`resources/unity/xunity_plugin/UltraBatchEndpoint.cs`**  
 Serve para: Código-fonte do plugin para o XUnity AutoTranslator.  
 Como funciona: Manda grupos de textos ao servidor local.  
+Observação: não funciona hoje. Ele chama a porta 7861, e o servidor do programa escuta na 16005.  
 Pai: `UltraBatchEndpoint.csproj`.  
 Filhos: nenhum.
 
@@ -2105,6 +2106,7 @@ Filhos: `UltraBatchEndpoint.cs`, `UltraBatchEndpoint.dll`.
 **`resources/unity/xunity_plugin/UltraBatchEndpoint.dll`**  
 Serve para: O plugin já compilado.  
 Como funciona: É copiado para jogos Unity que usam o AutoTranslator.  
+Observação: não funciona hoje. Ele chama a porta 7861, e o servidor do programa escuta na 16005.  
 Pai: `UltraBatchEndpoint.csproj`, `rpcHandlers.js`.  
 Filhos: nenhum.
 
@@ -3943,6 +3945,8 @@ O programa cria estes arquivos sozinho enquanto você usa. Em 2026-12-26 um prog
 | `data/update-check.json` | Última vez que procurou versão nova | `updateCheck.js` |
 | `data/openT.json` | Suas configurações | `cache.js` |
 | `data/openT.log` | Registro do que o programa fez | `loggerManager.js` |
+| `data/server_stdout.log` | Receberia as mensagens do servidor, mas fica sempre vazio: o Node ignora o desvio feito no `server.js` | `server.js` |
+| `data/cache/`, `data/glossaries/`, `data/logs/`, `data/qa_artifacts/`, `data/staging/` | Estavam vazias em 2026-12-26 | `glossaries`: `hierarchicalGlossary.js`; `qa_artifacts`: `visualQAEngine.js`; `staging`: `stagingPolicy.js`; `logs`: `runtimeLogCollector.js` e o pacote; `cache`: nenhum código atual a cria |
 | `data/global_cache.db` | Traduções já feitas | `cache.js` |
 | `data/translation_memory.sqlite` | Memória de tradução por jogo e idioma | `translationMemory.js` |
 | `data/glossary.json` | Seu glossário | `cache.js` |
