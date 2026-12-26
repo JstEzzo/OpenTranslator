@@ -434,7 +434,7 @@ export function openEdit(key, translationFirst = false) {
     try {
       const made = await rpc("exportTranslationPackage", { gameKey: key });
       if (!made?.path) throw new Error("The package was not made.");
-      const size = (made.bytes / 1048576).toLocaleString(document.documentElement.lang || "en", { maximumFractionDigits: 1 });
+      const size = Math.max(0.1, made.bytes / 1048576).toLocaleString(document.documentElement.lang || "en", { maximumFractionDigits: 1 });
       log("success", tr("Translation package saved on the Desktop:") + " " + made.path);
       showToast(tr("Translation package saved on the Desktop:") + ` ${basename(made.path)} (${made.files} ${tr("files")}, ${size} MB)`, "success");
     } catch (error) {

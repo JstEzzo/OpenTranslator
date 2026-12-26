@@ -86,8 +86,9 @@ export function aiCostText(cost, pt = finishLanguage() === "pt") {
   const money = usd => usd < 0.01 ? (pt ? "menos de US$ 0,01" : "less than US$0.01")
     : (pt ? "US$ " : "US$") + usd.toLocaleString(pt ? "pt-BR" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const { low, high } = cost;
-  return pt ? `Se uma IA paga traduzisse estes textos, custaria por volta de ${money(low.usd)} (${low.model}) a ${money(high.usd)} (${high.model}). É uma estimativa.`
-    : `A paid AI would have charged about ${money(low.usd)} (${low.model}) to ${money(high.usd)} (${high.model}) for these texts. This is an estimate.`;
+  if (high.usd < 0.01) return pt ? `Se uma IA paga traduzisse estes textos, custaria ${money(high.usd)}. É uma estimativa.` : `A paid AI would have charged ${money(high.usd)} for these texts. This is an estimate.`;
+  return pt ? `Se uma IA paga traduzisse estes textos, custaria de ${money(low.usd)} (${low.model}) a ${money(high.usd)} (${high.model}). É uma estimativa.`
+    : `A paid AI would have charged from ${money(low.usd)} (${low.model}) to ${money(high.usd)} (${high.model}) for these texts. This is an estimate.`;
 }
 
 function pendingReasonSummary(byReason, pt) {
