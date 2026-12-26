@@ -93,6 +93,16 @@ Scripts may be compiled or distributed as .jsc.
 
 Sources: [Reference 1](https://docs.cocos.com/creator/3.8/manual/en/editor/publish/native-options).
 
+#### Cocos Creator web builds inside Electron
+
+OpenTranslator detects a Cocos web build under `resources/app/game` before treating the application as a generic Electron wrapper. It reads explicit `Glanguage`/`Gwords` localization maps and visible label/confirmation literals from compiled JavaScript without executing game code. It also reads `cc.Label` and `cc.RichText` fields from standard JSON and Cocos 2.4 compiled files and packs. Asset names, UUIDs, masks and object references are preserved.
+
+When the build declares the supported signature/XOR resource encoding through its local downloader configuration, resources are decoded for translation and saved with the same encoding. Other encodings and serialization layouts require additional adapters. Text baked into pictures is outside this extraction. Backups are verified before the application writes files. Localization-map translations populate existing language columns so the translated text is active even if an older language preference is selected.
+
+Cutscene JsonAssets with the explicit `cgList[].chips[].words[].str` schema are also extracted. A four-string language array uses its English entry as the translation source, falling back to Chinese when the English entry contains only punctuation. Application checks every original language slot and updates all four slots together. Animation paths, speaker identifiers, voice files and other metadata are preserved. This schema is separate from UI labels: complete UI-label coverage does not prove that story scenes have been translated.
+
+The packed-field interpretation follows the [Cocos 2.x deserializer](https://github.com/cocos/cocos-engine/blob/0a3c0330bb4e432b5923c39793a7bfdf23691923/cocos2d/core/platform/deserialize-compiled.ts). This does not imply compatibility with every Cocos version or every custom game loader.
+
 ### Construct
 
 Compiled exports and game loading logic outside recognized localization tables remain format-specific.
@@ -161,7 +171,7 @@ The adapter detects embedded PCKs by their footer and header. It can extract and
 
 Translations must be loaded or registered; fonts and locale affect display.
 
-Loose localization CSVs preserve the source and neighboring languages and verify the selected destination column. A Godot 4.7.2 fixture displayed the Brazilian Portuguese column by reading the CSV directly and restored the original hash. Projects that load imported `.translation` resources need a separate runtime check. [Quality and runtime audit](OPENTRANSLATOR_QUALITY_AUDIT.md).
+Loose localization CSVs preserve the source and neighboring languages and verify the selected destination column. A Godot 4.7.2 fixture displayed the Brazilian Portuguese column by reading the CSV directly and restored the original hash. Projects that load imported `.translation` resources need a separate runtime check.
 
 **Cheats:** Optional F8 panel on Godot 4 only.
 

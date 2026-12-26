@@ -15,3 +15,9 @@ Translation can change text length and wrapping. Character-count heuristics can 
 Separate textual validation, wrap/shrink recommendations, and an engine-specific font/layout change. Preserve variables, escape sequences, rich-text tags, newlines, and bidirectional text requirements. Glyph shaping and pixel layout require runtime/visual testing.
 
 Claims about expansion percentages, automatic TMP resizing, or RenPy GUI changes need a source or reproducible implementation test. Validate long menus, dialogue, choices, dynamic values, and supported display sizes in the specific game.
+
+## RPG Maker MV/MZ dialogue
+
+The structured extractor joins consecutive dialogue commands into one message for translation. Application preserves the original command count, positions and event logic. A backed-up plugin measures rendered words and wraps dialogue within the message window. It applies only to the standard message window; custom plugin windows, image text and dynamically generated dialogue require separate verification.
+
+Quality checks reject leaked markers, repeated model output and damaged placeholders before application. A translated file count is not proof that an entire game is translated or playable.
