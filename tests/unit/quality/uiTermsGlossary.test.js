@@ -28,7 +28,7 @@ async function check(name, fn) {
 
   await check('"Left" beside a count means what remains; beside "Right" it stays a side', () => {
     const rows = (...words) => words.map(clean => ({ file: 'a.ks', clean }));
-    assert.equal(UiTerms.remaining(rows('Left')[0], rows('Left', 'Week', 'Day'), 'pt-BR'), 'Faltam');
+    assert.equal(UiTerms.remaining(rows('Left')[0], rows('Left', 'Week', 'Day'), 'pt-BR'), 'Falta');
     assert.equal(UiTerms.remaining(rows('Left')[0], rows('Left', 'Right', 'Day'), 'pt-BR'), null);
     assert.equal(UiTerms.remaining(rows('Left')[0], rows('Left', 'Up'), 'pt-BR'), null);
     assert.equal(UiTerms.remaining(rows('Left')[0], rows('Left', 'Week'), 'es'), null);

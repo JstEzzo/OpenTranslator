@@ -29,8 +29,8 @@ const PT = new Map(Object.entries({
 }));
 
 // "Left" beside a count ("Left 17 Week") came as the side. It is the side only
-// where the same file also has a "Right".
-const REMAINING = { Left: 'Faltam', left: 'faltam', LEFT: 'FALTAM' };
+// where the same file also has a "Right". The singular is short: "Faltam" ran into the number.
+const REMAINING = { Left: 'Falta', left: 'falta', LEFT: 'FALTA' };
 function remaining(entry, texts, targetLanguage) {
   const word = String(entry.clean || entry.original || '').trim();
   if (!/^pt\b/i.test(String(targetLanguage || '')) || !Object.hasOwn(REMAINING, word)) return null;
