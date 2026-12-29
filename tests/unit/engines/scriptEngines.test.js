@@ -48,6 +48,43 @@ const INITIALIZE = 'useArchiveIfExists("patch.xp3");';
     root: game({ 'tyrano/tyrano.js': '//', 'data/scenario/first.ks': KS, 'index.html': '<html>' }), engine: 'tyrano', terms: KS_TERMS,
     inspect: root => assert.equal(fs.readFileSync(path.join(root, 'data/scenario/first.ks'), 'utf8'), KS_AFTER) }));
 
+  // A font by hand: "a" is drawn, "\u00e3" is listed with an empty drawing.
+  const font = () => {
+    const words = (...list) => { const out = Buffer.alloc(list.length * 2); list.forEach((value, i) => out.writeUInt16BE(value & 0xffff, i * 2)); return out; };
+    const map = words(4, 40, 0, 6, 0, 0, 0, 0x61, 0xe3, 0xffff, 0, 0x61, 0xe3, 0xffff, 1 - 0x61, 2 - 0xe3, 1, 0, 0, 0);
+    const parts = { cmap: Buffer.concat([words(0, 1, 3, 1, 0, 12), map]), glyf: Buffer.alloc(8, 1), head: Buffer.alloc(54), loca: words(0, 0, 4, 4) };
+    let at = 12 + 16 * 4, index = [];
+    for (const [name, data] of Object.entries(parts)) {
+      const row = Buffer.alloc(16); row.write(name, 'latin1'); row.writeUInt32BE(at, 8); row.writeUInt32BE(data.length, 12); index.push(row); at += data.length;
+    }
+    return Buffer.concat([Buffer.from([0, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0]), ...index, ...Object.values(parts)]);
+  };
+  const FACE = "@font-face { font-family: 'Own'; src: url('../../data/others/own%20font.ttf') format('truetype'); font-weight:normal }";
+  const FONT_GAME = { 'tyrano/tyrano.js': '//', 'tyrano/css/font.css': FACE, 'data/others/own font.ttf': font(), 'data/scenario/first.ks': 'The gate is open.' };
+  const GATE = { 'The gate is open.': KS_TERMS['The gate is open.'] };
+  const widened = css => { assert.ok(css.startsWith(FACE)); assert.match(css, /font-family: 'Own'; src: local\("Segoe UI"\).*unicode-range: [^;]*U\+E3[,;]/); };
+
+  await check('TyranoScript: letters the font leaves blank come from another font, and the original returns', () => roundTrip({
+    root: game(FONT_GAME), engine: 'tyrano', terms: GATE,
+    inspect: root => widened(fs.readFileSync(path.join(root, 'tyrano/css/font.css'), 'utf8')) }));
+
+  await check('TyranoScript in app.asar: the font declaration inside the archive is widened too', async () => {
+    const root = game({ 'game.exe': 'MZ', 'resources/x.txt': '' });
+    AsarRepacker.pack(game(FONT_GAME), path.join(root, 'resources/app.asar'), { integrity: true });
+    await roundTrip({ root, engine: 'tyrano', terms: GATE, inspect: () => {
+      const out = path.join(root, '..', 'unpacked-font');
+      AsarUtil.extractAll(path.join(root, 'resources/app.asar'), out);
+      widened(fs.readFileSync(path.join(out, 'tyrano/css/font.css'), 'utf8'));
+    } });
+  });
+
+  await check('a text without missing letters leaves the font declaration alone', () => {
+    const { withLetters, MARK } = require('../../../src/engines/script/webFontLetters');
+    assert.equal(withLetters(FACE, 'tyrano/css/font.css', font, ['Ola']), null);
+    assert.ok(withLetters(FACE, 'tyrano/css/font.css', font, ['p\u00e3o']).includes(MARK));
+    assert.equal(withLetters(FACE, 'tyrano/css/font.css', () => Buffer.from('not a font'), ['p\u00e3o']), null);
+  });
+
   await check('TyranoScript in app.asar: the other files keep their bytes and integrity', async () => {
     const source = game({ 'tyrano/tyrano.js': 'engine();', 'data/scenario/first.ks': KS, 'data/bgimage/room.png': Buffer.from([1, 2, 3, 255]), 'package.json': '{}' });
     const root = game({ 'game.exe': 'MZ', 'resources/x.txt': '' });

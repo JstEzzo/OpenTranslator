@@ -28,6 +28,16 @@ const PT = new Map(Object.entries({
   '關閉': 'Fechar', '全屏': 'Tela cheia', '窗口': 'Janela', '快': 'Rápido', '慢': 'Lento'
 }));
 
+// "Left" beside a count ("Left 17 Week") came as the side. It is the side only
+// where the same file also has a "Right".
+const REMAINING = { Left: 'Faltam', left: 'faltam', LEFT: 'FALTAM' };
+function remaining(entry, texts, targetLanguage) {
+  const word = String(entry.clean || entry.original || '').trim();
+  if (!/^pt\b/i.test(String(targetLanguage || '')) || !Object.hasOwn(REMAINING, word)) return null;
+  const labels = new Set(texts.filter(text => text.file === entry.file).map(text => String(text.clean || text.original || '').trim().toLowerCase()));
+  return !labels.has('right') && [...labels].some(label => /^(?:days?|weeks?|months?|hours?|minutes?|turns?|times?)$/.test(label)) ? REMAINING[word] : null;
+}
+
 function lookup(text, targetLanguage) {
   if (!/^pt\b/i.test(String(targetLanguage || ''))) return null;
   const key = String(text || '').trim();
@@ -37,4 +47,4 @@ function lookup(text, targetLanguage) {
 // The Latin-script ones: a running game draws them where no file has them.
 const latin = targetLanguage => [...PT].filter(([key]) => /^[A-Za-z ]+$/.test(key) && lookup(key, targetLanguage));
 
-module.exports = { lookup, latin, PT };
+module.exports = { lookup, remaining, latin, PT };

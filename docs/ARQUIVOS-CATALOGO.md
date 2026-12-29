@@ -22,13 +22,13 @@ As ligações vêm de uma busca no código. Uma ligação montada só com o prog
 <!-- numeros -->
 | Grupo | Arquivos |
 |---|---|
-| Programa (`src`) | 205 |
+| Programa (`src`) | 206 |
 | Tela (`ui`) | 25 |
 | Testes (`tests`) | 251 |
 | Ferramentas e modelos | 44 |
 | Guias e skills | 41 |
 | Outros | 19 |
-| **Total do projeto** | **585** |
+| **Total do projeto** | **586** |
 
 São 240 testes. Dos arquivos de `src/`, 41 não são citados por nenhum teste. Mais abaixo está a lista, com os que uma medição não viu rodar.
 <!-- fim numeros -->
@@ -1251,8 +1251,15 @@ Testes que o conferem: nenhum cita este arquivo.
 Serve para: Lê e grava jogos TyranoScript.  
 Como funciona: Trata os `.ks` soltos ou dentro do `.asar`.  
 Pai: `engineDetector.js`, `engineRegistry.js`.  
-Filhos: `asarUtil.js`, `documentAdapter.js`, `kagText.js`.  
+Filhos: `asarUtil.js`, `documentAdapter.js`, `kagText.js`, `webFontLetters.js`.  
 Testes que o conferem: nenhum cita este arquivo.
+
+**`src/engines/script/webFontLetters.js`**  
+Serve para: Letras com acento que faltam na fonte de jogos TyranoScript.  
+Como funciona: Vê quais letras a fonte deixa em branco e declara outra fonte do Windows só para elas.  
+Pai: `tyranoFormat.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `scriptEngines.test.js`.
 
 **`src/engines/script/xp3.js`**  
 Serve para: Abre e cria pacotes `.xp3`.  
@@ -2915,7 +2922,7 @@ Filhos: `OpenTranslatorCheats.js`, `OpenTranslatorTextWrap.js`, `runtimePlugins.
 **`tests/unit/engines/scriptEngines.test.js`**  
 Serve para: TyranoScript, Kirikiri, ChoiceScript, Visual Novel Maker e SRPG Studio.  
 Pai: `engineCompatibility.json`, `tests/index.js`.  
-Filhos: `translationQuality.js`, `asarRepacker.js`, `asarUtil.js`, `xp3.js`, `formatFixture.js`.
+Filhos: `translationQuality.js`, `asarRepacker.js`, `asarUtil.js`, `webFontLetters.js`, `xp3.js`, `formatFixture.js`.
 
 **`tests/unit/engines/structuredWebLocalization.test.js`**  
 Serve para: Tabelas do Construct e do GDevelop.  

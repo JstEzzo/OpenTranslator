@@ -457,7 +457,7 @@ class TranslationPipeline {
       const userLine = corrected || (earlier?.source === (t.clean || t.original) ? earlier.translated : null);
       const fromOldVersion = userLine ? null : carried?.(t);
       const glossaryMatch = userLine || fromOldVersion ? null : glossary.get((t.clean || t.original || '').trim()) ||
-        require('../translation/uiTerms').lookup(t.clean || t.original, tl);
+        require('../translation/uiTerms').lookup(t.clean || t.original, tl) || require('../translation/uiTerms').remaining(t, texts, tl);
       let cached = userLine || fromOldVersion || glossaryMatch || t.appliedTranslation || null;
       if (!cached && localGameCache) {
         let k1 = null;

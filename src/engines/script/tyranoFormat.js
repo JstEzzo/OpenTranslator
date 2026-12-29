@@ -7,9 +7,12 @@ const path = require('path');
 const AsarUtil = require('../electron/asarUtil');
 const Kag = require('./kagText');
 const { replaceRanges } = require('./documentAdapter');
+const { withLetters } = require('./webFontLetters');
 
 const FOLDERS = ['', 'www', 'app', 'resources/app', 'resources/app/www', 'package.nw'];
 const ARCHIVES = ['resources/app.asar', 'app.asar'];
+// The style sheets where the engine declares the game's own fonts.
+const STYLES = ['tyrano/css/font.css', 'tyrano/tyrano.css'];
 const isFolder = file => { try { return fs.statSync(file).isDirectory(); } catch (_) { return false; } };
 
 function locate(gameDir) {
@@ -83,6 +86,12 @@ function open(gameDir) {
       ranges.get(unit.file).push({ start: unit.start, end: unit.end, text: Kag.written(unit, value) });
     }
     const files = [...ranges].map(([name, list]) => [name, Buffer.from(replaceRanges(sources.get(name), list), 'utf8')]);
+    const read = reader(gameDir, place);
+    for (const style of STYLES) {
+      const css = read(style);
+      const wider = css && withLetters(css.toString('utf8'), style, read, [...changes.values()]);
+      if (wider) files.push([place.archive === undefined ? path.posix.join(place.folder, style) : style, Buffer.from(wider, 'utf8')]);
+    }
     if (place.archive === undefined) return files.map(([relative, bytes]) => ({ relative, bytes }));
     if (AsarUtil.readFuses(gameDir).asarIntegrityValidation) {
       throw new Error('The executable validates app.asar (integrity fuse); a changed archive would not open.');
@@ -90,6 +99,21 @@ function open(gameDir) {
     return [{ relative: place.archive, bytes: replaceInAsar(path.join(gameDir, place.archive), files) }];
   };
   return { units, plan, warnings };
+}
+
+// Reads one file of the game by its name inside the project; null when it is not there.
+function reader(gameDir, place) {
+  if (place.archive === undefined) {
+    return name => { try { return fs.readFileSync(path.join(gameDir, place.folder, name)); } catch (_) { return null; } };
+  }
+  const file = path.join(gameDir, place.archive), { filesTree, dataOffset } = AsarUtil.readHeader(file);
+  return name => {
+    const info = name.split('/').reduce((node, part) => node?.files?.[part], { files: filesTree });
+    if (!info || info.files || info.unpacked || info.link) return null;
+    const bytes = Buffer.alloc(info.size), handle = fs.openSync(file, 'r');
+    try { return fs.readSync(handle, bytes, 0, info.size, dataOffset + Number(info.offset)) === info.size ? bytes : null; }
+    finally { fs.closeSync(handle); }
+  };
 }
 
 // New contents go after the existing data, so no other entry moves.
