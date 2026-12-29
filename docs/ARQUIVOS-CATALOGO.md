@@ -649,7 +649,7 @@ Serve para: Conserta e reprova erros comuns dos tradutores.
 Como funciona: Devolve símbolos perdidos e detecta repetição e frase faltando.  
 Pai: `lineReview.js`, `qaEngine.js`, `structuredJsonTranslation.js`, `translationMemory.js`, `translationPipeline.js`, `compiledLocalization.js`, `serializedLabels.js`, `godotAdapter.js`, `renpyInjector.js`, `cache.js`, `translator.js`.  
 Filhos: nenhum.  
-Testes que o conferem: `rpgmakerPluginSettingKeys.test.js`, `rotationQualityFallback.test.js`, `leadingMarkerQuality.test.js`, `missingSentenceQuality.test.js`, `textCheckRules.test.js` e mais 1.
+Testes que o conferem: `rpgmakerPluginSettingKeys.test.js`, `scriptEngines.test.js`, `rotationQualityFallback.test.js`, `leadingMarkerQuality.test.js`, `missingSentenceQuality.test.js` e mais 2.
 
 **`src/core/quality/untranslatedDetector.js`**  
 Serve para: Detecta texto provavelmente não traduzido.  
@@ -2915,7 +2915,7 @@ Filhos: `OpenTranslatorCheats.js`, `OpenTranslatorTextWrap.js`, `runtimePlugins.
 **`tests/unit/engines/scriptEngines.test.js`**  
 Serve para: TyranoScript, Kirikiri, ChoiceScript, Visual Novel Maker e SRPG Studio.  
 Pai: `engineCompatibility.json`, `tests/index.js`.  
-Filhos: `asarRepacker.js`, `asarUtil.js`, `xp3.js`, `formatFixture.js`.
+Filhos: `translationQuality.js`, `asarRepacker.js`, `asarUtil.js`, `xp3.js`, `formatFixture.js`.
 
 **`tests/unit/engines/structuredWebLocalization.test.js`**  
 Serve para: Tabelas do Construct e do GDevelop.  

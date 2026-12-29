@@ -66,6 +66,20 @@ const INITIALIZE = 'useArchiveIfExists("patch.xp3");';
     game({ 'tyrano/tyrano.js': '//', 'data/scenario/first.ks': 'The gate is open.' }),
     root => fs.writeFileSync(path.join(root, 'data/scenario/first.ks'), 'The gate is shut.'), KS_TERMS));
 
+  await check('wide brackets that a service made ASCII go back wide, and an added tag stays pending', async () => {
+    const adapter = await adapterOf(game({ 'tyrano/tyrano.js': '//', 'data/scenario/first.ks': KS }));
+    const { normalize } = require('../../../src/core/quality/translationQuality');
+    for (const [original, answer, expected] of [
+      ['\uFF3BGuard\uFF3D', '[Guarda]', '\uFF3BGuarda\uFF3D'],
+      ['Hey \uFF3BMira\uFF3D, take the [b]key[/b].', 'Ei [Mira], pegue a [b]chave[/b].', 'Ei \uFF3BMira\uFF3D, pegue a [b]chave[/b].'],
+      ['The [b]key[/b].', 'A [b]chave[/b].', 'A [b]chave[/b].'],
+    ]) {
+      assert.equal(normalize(original, answer, 'pt'), expected);
+      assert.deepEqual(adapter.refusedTranslation({ original }, expected), []);
+      if (answer !== expected) assert.ok(adapter.refusedTranslation({ original }, answer).includes('TAG_ADDED'), answer);
+    }
+  });
+
   await check('a translation that would become a command or a tag stays pending', async () => {
     const adapter = await adapterOf(game({ 'tyrano/tyrano.js': '//', 'data/scenario/first.ks': KS }));
     const text = { original: 'The gate is open.' };
