@@ -91,6 +91,10 @@ function locationKey(entry) {
   // was) was reported as "original still there".
   if(entry.pathId!==undefined && entry.pathId!==null && typeof entry.field==='string')
     return JSON.stringify([file,'object',String(entry.pathId),entry.field]);
+  // Audit 2026-12-30: a cell of a table inside a Unity file. By words alone, a name
+  // that another language's column also has was reported as still in the original.
+  if(entry.format==='csv_cell' && Number.isInteger(entry.rowIndex) && Number.isInteger(entry.colIndex))
+    return JSON.stringify([file,'cell',String(entry.pathId),entry.rowIndex,entry.colIndex]);
   // Audit 2026-12-20: a row inside a file of a Godot pack. By words alone, a
   // short line whose translation is another line's original ("No." / "Não.")
   // was reported as missing or as still in the original language.

@@ -130,4 +130,41 @@ finally:
  for name,module in kept.items():
   if module is None:sys.modules.pop(name,None)
   else:sys.modules[name]=module
-print('pass=21 fail=0')
+# Games with a column per language: one language is read, scene commands never.
+sys.modules.pop('unity_language_tables',None)
+import unity_language_tables as tables
+assert tables.language_of('JP_Text')==('text','ja') and tables.language_of('ChineseSimplified')==('','zh-cn') and tables.language_of('Face_Dana') is None
+assert tables.text_columns([['key','Japanese','English']])=={2:'en'} and tables.text_columns([['key','Japanese','English']],'ja')=={1:'ja'}
+assert tables.text_columns([['Name','Price'],['Old sword','5']])=={0:None}
+# Without a known header, words count and commands do not.
+assert tables.text_columns([['Row','Body','Effect'],['1','The gate is open','fade:0.5'],['2','Come with me','shake|3']])=={1:None}
+class Asset:
+ def __init__(self,path_id,name,text):
+  self.path_id=path_id;self.type=types.SimpleNamespace(name='TextAsset');self.data=types.SimpleNamespace(m_Name=name,m_Script=text)
+ def read(self):return self.data
+stage='Line,Cast,Face_Mira,Effect\n1,Mira Guard,Smile_Open,Fade In'
+talk='Index,JP_Speaker,JP_Text,EN_Speaker,EN_Text\n1,ミラ,門が開いた。,Mira,The gate is open.\n2,ミラ,はい,Mira,%s'
+def assets(*list_):
+ return [Asset(n+1,*item) for n,item in enumerate(list_)]
+def read_game(*list_,**options):
+ fake=types.SimpleNamespace(load=lambda *a,**k:types.SimpleNamespace(objects=assets(*list_)))
+ reader=types.SimpleNamespace(extract=lambda *a:[],failures=[],unsupported_scripts=[],generator_error=None)
+ names={'unity_ui':types.SimpleNamespace(UIReader=lambda *a:reader),'unity_i2':types.SimpleNamespace(extract=lambda *a:[]),
+  'unity_utage':types.SimpleNamespace(extract=lambda *a:[]),'unity_bundle_text':types.SimpleNamespace(extract=lambda *a,**k:([],[]))}
+ kept={name:sys.modules.get(name) for name in names};sys.modules.update(names);bridge.UnityPy=fake
+ folder=Path(tempfile.mkdtemp(prefix='ot-unity-tables-'))
+ try:
+  (folder/'Demo_Data').mkdir();(folder/'Demo_Data/resources.assets').write_bytes(b'x')
+  return bridge.extract_from_game(str(folder),**options)
+ finally:
+  shutil.rmtree(folder)
+  for name,module in kept.items():
+   if module is None:sys.modules.pop(name,None)
+   else:sys.modules[name]=module
+found=read_game(('M02',talk%'Yes'),('M02_stage',stage),('M02',talk%'No'),('empty_stage','Line Cast Effect'),('Settings','{"chat":[{"cast":"Mira Guard"}]}'))
+assert found['diagnostics']['languageTables']==2
+assert [t['original'] for t in found['texts']]==['Mira','The gate is open.','Mira','Yes','Mira','The gate is open.','Mira','No'],found['texts']
+assert len({t['id'] for t in found['texts']})==8 and {t['sourceLanguage'] for t in found['texts']}=={'en'}
+assert [t['original'] for t in read_game(('items','Name,Price\nOld sword,5'))['texts']]==['Old sword']
+assert tables.shown_json_field('tips[2].text') and tables.shown_json_field('title.en') and not tables.shown_json_field('chat[0].cast')
+print('pass=29 fail=0')

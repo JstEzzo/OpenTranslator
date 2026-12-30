@@ -14,5 +14,11 @@ const run = disk => verifyApplied({ adapter: { extract: async () => ({ success: 
   const bad = await run([label(7, 'Button'), label(8, 'Botão')]);
   assert.deepStrictEqual([bad.present, bad.missing, bad.verified], [0, 1, false]);
   console.log('  ok   a label not written is reported, even if the word is elsewhere');
-  console.log('pass=2 fail=0');
+  const cell = (colIndex, clean) => ({ id: 'c' + colIndex, file: 'resources.assets', pathId: 3, format: 'csv_cell', rowIndex: 1, colIndex, original: clean, clean });
+  const table = disk => verifyApplied({ adapter: { extract: async () => ({ success: true, texts: disk }) }, targetDir: '.',
+    texts: [cell(2, 'Guard')], translations: new Map([['c2', 'Guarda']]) });
+  assert.strictEqual((await table([cell(1, 'Guard'), cell(2, 'Guarda')])).verified, true);
+  assert.strictEqual((await table([cell(1, 'Guarda'), cell(2, 'Guard')])).verified, false);
+  console.log('  ok   a table cell is checked in its own column');
+  console.log('pass=3 fail=0');
 })().catch(error => { console.log('  FAIL ' + error.message + '\npass=0 fail=1'); process.exitCode = 1; });

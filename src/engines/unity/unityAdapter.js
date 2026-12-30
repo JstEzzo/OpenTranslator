@@ -210,6 +210,9 @@ class UnityAdapter extends BaseEngineAdapter {
       let metadata = null;
       if (isIl2cpp && options.includeManagedLiterals !== false) {
         metadata = Il2cpp.open(root, options);
+        if (diagnostics?.languageTables && !options.verifyTargetLocale) {
+          metadata = { ...metadata, units: Il2cpp.besideOtherLanguages(metadata.units, Il2cpp.open(root, { verifyTargetLocale: true }).units) };
+        }
         rawTexts = rawTexts.concat(metadata.units.map(unit => ({ id: `il2cpp_${unit.key}`, file: unit.file, key: unit.key,
           original: unit.value, clean: unit.value, format: Il2cpp.id })));
         if (metadata.error) diagnostics = { ...diagnostics, il2cppMetadata: { code: metadata.code, error: metadata.error } };

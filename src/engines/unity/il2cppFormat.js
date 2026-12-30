@@ -64,4 +64,14 @@ function open(gameDir, options = {}) {
   return { units, plan, warnings: [] };
 }
 
-module.exports = { id: 'il2cpp_literal', codes: 'unity', open };
+// A game with a column per language keeps its texts there; what is left in the
+// code are messages of the engine and names it looks for. Only a sentence written
+// beside its version in another script, one call with every language, is shown.
+const OTHER_SCRIPT = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+function besideOtherLanguages(units, all) {
+  const values = new Map(all.map(unit => [unit.literal, unit.value]));
+  return units.filter(unit => !OTHER_SCRIPT.test(unit.value) &&
+    [-1, 1].some(step => OTHER_SCRIPT.test(values.get(unit.literal + step) || '')));
+}
+
+module.exports = { besideOtherLanguages, id: 'il2cpp_literal', codes: 'unity', open };
