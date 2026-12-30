@@ -177,6 +177,12 @@ const LOC_TERMS = { 'Start the long journey': 'Começar a longa jornada', 'Healt
     assert.equal((await adapter.rollback(root, { sessionId: 'job' })).success, true);
     assert.deepEqual(fs.readFileSync(path.join(root, META)), original);
   });
+  await check('Unity IL2CPP: beside language tables, only sentences written next to another language count', () => {
+    const literals = ['Left Stick Button', 'Buffer is too small', 'x', '門が開いた。', 'The gate is open.', 'y', 'z', 'Device was removed'];
+    const root = game({ [META]: metadata(literals) });
+    const all = Il2cpp.open(root, { verifyTargetLocale: true }).units;
+    assert.deepEqual(Il2cpp.besideOtherLanguages(Il2cpp.open(root).units, all).map(unit => unit.value), ['The gate is open.']);
+  });
   await check('Unity IL2CPP: encrypted, damaged and unknown versions are refused', () => {
     const code = bytes => Il2cpp.open(game({ [META]: bytes })).code;
     assert.equal(code(metadata(['The bridge has fallen.'], { signature: 1 })), 'IL2CPP_METADATA_PROTECTED');

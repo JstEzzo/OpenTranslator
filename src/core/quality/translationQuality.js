@@ -23,6 +23,27 @@ function keepLeadingSymbol(original, translated) {
   return ascii.test(rest) ? lead + symbol + rest.replace(ascii, '') : translated;
 }
 
+// Audit 2026-12-29: services give "\uFF3BMira\uFF3D" back as "[Mira]". Where the
+// engine reads brackets as commands (TyranoScript, Kirikiri), the name became
+// an unknown command. Groups the original does not have in ASCII go back wide.
+const WIDE_BRACKETS = [
+  ['\uFF3B', '\uFF3D', /\[([^[\]\n]*)\]/g], ['\uFF5B', '\uFF5D', /\{([^{}\n]*)\}/g], ['\uFF1C', '\uFF1E', /<([^<>\n]*)>/g]
+];
+function keepWideBrackets(original, translated) {
+  for (const [open, close, group] of WIDE_BRACKETS) {
+    const count = text => text.split(open).length - 1;
+    let missing = count(original) - count(translated);
+    if (missing <= 0) continue;
+    const own = original.match(group) || [];
+    translated = translated.replace(group, (whole, inside) => {
+      const at = own.indexOf(whole);
+      if (at >= 0) { own.splice(at, 1); return whole; }
+      return missing-- > 0 ? open + inside + close : whole;
+    });
+  }
+  return translated;
+}
+
 // Audit 2026-12-21: an answer that only lost the leading ASCII marker
 // ("%name", "#speed") was thrown away whole. The marker is put back when its
 // place is certain: it opens the original and occurs nowhere else, or it wraps
@@ -73,7 +94,7 @@ function missingGameCode(original, translated) {
 function normalize(original, translated, targetLanguage) {
   if (typeof original === 'string' && typeof translated === 'string' && original.trim() &&
       gameCodes(original).length && !lettersOutsideCodes(original)) return original;
-  if (typeof original === 'string' && typeof translated === 'string') translated = keepLeadingSymbol(original, translated);
+  if (typeof original === 'string' && typeof translated === 'string') translated = keepWideBrackets(original, keepLeadingSymbol(original, translated));
   if (!/^pt(?:[-_][a-z]{2})?$/i.test(targetLanguage || '') ||
       typeof original !== 'string' || typeof translated !== 'string') return translated;
 

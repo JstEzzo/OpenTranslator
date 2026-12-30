@@ -22,13 +22,13 @@ As ligações vêm de uma busca no código. Uma ligação montada só com o prog
 <!-- numeros -->
 | Grupo | Arquivos |
 |---|---|
-| Programa (`src`) | 205 |
+| Programa (`src`) | 207 |
 | Tela (`ui`) | 25 |
 | Testes (`tests`) | 251 |
 | Ferramentas e modelos | 44 |
 | Guias e skills | 41 |
 | Outros | 19 |
-| **Total do projeto** | **585** |
+| **Total do projeto** | **587** |
 
 São 240 testes. Dos arquivos de `src/`, 41 não são citados por nenhum teste. Mais abaixo está a lista, com os que uma medição não viu rodar.
 <!-- fim numeros -->
@@ -649,7 +649,7 @@ Serve para: Conserta e reprova erros comuns dos tradutores.
 Como funciona: Devolve símbolos perdidos e detecta repetição e frase faltando.  
 Pai: `lineReview.js`, `qaEngine.js`, `structuredJsonTranslation.js`, `translationMemory.js`, `translationPipeline.js`, `compiledLocalization.js`, `serializedLabels.js`, `godotAdapter.js`, `renpyInjector.js`, `cache.js`, `translator.js`.  
 Filhos: nenhum.  
-Testes que o conferem: `rpgmakerPluginSettingKeys.test.js`, `rotationQualityFallback.test.js`, `leadingMarkerQuality.test.js`, `missingSentenceQuality.test.js`, `textCheckRules.test.js` e mais 1.
+Testes que o conferem: `rpgmakerPluginSettingKeys.test.js`, `scriptEngines.test.js`, `rotationQualityFallback.test.js`, `leadingMarkerQuality.test.js`, `missingSentenceQuality.test.js` e mais 2.
 
 **`src/core/quality/untranslatedDetector.js`**  
 Serve para: Detecta texto provavelmente não traduzido.  
@@ -1251,8 +1251,15 @@ Testes que o conferem: nenhum cita este arquivo.
 Serve para: Lê e grava jogos TyranoScript.  
 Como funciona: Trata os `.ks` soltos ou dentro do `.asar`.  
 Pai: `engineDetector.js`, `engineRegistry.js`.  
-Filhos: `asarUtil.js`, `documentAdapter.js`, `kagText.js`.  
+Filhos: `asarUtil.js`, `documentAdapter.js`, `kagText.js`, `webFontLetters.js`.  
 Testes que o conferem: nenhum cita este arquivo.
+
+**`src/engines/script/webFontLetters.js`**  
+Serve para: Letras com acento que faltam na fonte de jogos TyranoScript.  
+Como funciona: Vê quais letras a fonte deixa em branco e declara outra fonte do Windows só para elas.  
+Pai: `tyranoFormat.js`.  
+Filhos: nenhum.  
+Testes que o conferem: `scriptEngines.test.js`.
 
 **`src/engines/script/xp3.js`**  
 Serve para: Abre e cria pacotes `.xp3`.  
@@ -1307,7 +1314,7 @@ Testes que o conferem: `adapterRuntimeContract.test.js`, `packedContentDiagnosti
 Serve para: Abre e grava arquivos de recursos do Unity.  
 Como funciona: Usa UnityPy e os módulos auxiliares; também lê textos soltos da pasta e dicionários do AutoTranslator.  
 Pai: `unityAdapter.js`.  
-Filhos: `unity_bundle_text.py`, `unity_i2.py`, `unity_text_asset.py`, `unity_ui.py`, `unity_utage.py`.  
+Filhos: `unity_bundle_text.py`, `unity_i2.py`, `unity_language_tables.py`, `unity_text_asset.py`, `unity_ui.py`, `unity_utage.py`.  
 Testes que o conferem: `nonGameInputs.test.js`, `unityLocalizationEncoding.test.py`.
 
 **`src/engines/unity/unity_bundle_text.py`**  
@@ -1329,6 +1336,13 @@ Serve para: Tabelas do plugin I2 Localization.
 Como funciona: Lê a tabela, escolhe o idioma e regrava.  
 Pai: `unity_asset_bridge.py`, `unity_utage.py`.  
 Filhos: `unity_utage.py`.  
+Testes que o conferem: `unityLocalizationEncoding.test.py`.
+
+**`src/engines/unity/unity_language_tables.py`**  
+Serve para: Escolhe quais colunas das tabelas de um jogo Unity são texto para o jogador.  
+Como funciona: Reconhece uma coluna por idioma, fica com uma só e deixa de fora os comandos de cena.  
+Pai: `unity_asset_bridge.py`.  
+Filhos: nenhum.  
 Testes que o conferem: `unityLocalizationEncoding.test.py`.
 
 **`src/engines/unity/unity_text_asset.py`**  
@@ -2915,7 +2929,7 @@ Filhos: `OpenTranslatorCheats.js`, `OpenTranslatorTextWrap.js`, `runtimePlugins.
 **`tests/unit/engines/scriptEngines.test.js`**  
 Serve para: TyranoScript, Kirikiri, ChoiceScript, Visual Novel Maker e SRPG Studio.  
 Pai: `engineCompatibility.json`, `tests/index.js`.  
-Filhos: `asarRepacker.js`, `asarUtil.js`, `xp3.js`, `formatFixture.js`.
+Filhos: `translationQuality.js`, `asarRepacker.js`, `asarUtil.js`, `webFontLetters.js`, `xp3.js`, `formatFixture.js`.
 
 **`tests/unit/engines/structuredWebLocalization.test.js`**  
 Serve para: Tabelas do Construct e do GDevelop.  
@@ -2951,7 +2965,7 @@ Filhos: `cecil_bridge.ps1`.
 **`tests/unit/engines/unityLocalizationEncoding.test.py`**  
 Serve para: Testa tabelas de idioma e textos do Unity: ler, gravar, recusar texto mudado e recusar atalhos para fora do jogo.  
 Pai: `tests/index.js`.  
-Filhos: `unity_asset_bridge.py`, `unity_i2.py`, `unity_text_asset.py`, `unity_utage.py`.
+Filhos: `unity_asset_bridge.py`, `unity_i2.py`, `unity_language_tables.py`, `unity_text_asset.py`, `unity_utage.py`.
 
 **`tests/unit/engines/unityManagedTextFlow.test.js`**  
 Serve para: Testa que só o texto que chega à tela é extraído do código do Unity, gravado uma vez e recusado na segunda.  

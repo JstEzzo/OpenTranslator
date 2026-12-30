@@ -73,6 +73,17 @@ def is_translatable_text(s):
         return False
     return True
 
+def table_rows(text):
+    """The rows of a CSV or TSV TextAsset; None for JSON, Spine and plain text."""
+    if "\n" not in text or not ("," in text or "\t" in text) or text.startswith(("{", "[")) or "skeleton" in text or "bones" in text:
+        return None
+    first_line = text.split("\n", 1)[0]
+    try:
+        rows = list(csv.reader(io.StringIO(text), delimiter="\t" if "\t" in first_line and "," not in first_line else ","))
+    except csv.Error:
+        return None
+    return rows if len(rows) > 1 else None
+
 def extract_from_game(game_dir, source_language="auto", all_strings=False, code_fields=None):
     texts = []
     visited_ids = set()
@@ -80,6 +91,7 @@ def extract_from_game(game_dir, source_language="auto", all_strings=False, code_
     failed_assets = []
     ui_reader = None
     unsupported_bundles = []
+    language_tables = 0
 
     # 1. Resolve Data directory
     data_dir = None
@@ -127,6 +139,17 @@ def extract_from_game(game_dir, source_language="auto", all_strings=False, code_
                 return {"success": False, "error": f"Unsupported serialized localization table in {asset}: {error}"}
         texts.extend(localized)
         texts.extend(ui_texts)
+        import unity_language_tables
+        table_names = {}
+        for af in asset_files:
+            try:
+                for obj in UnityPy.load(os.path.join(data_dir, af)).objects:
+                    if getattr(obj.type, "name", "") == "TextAsset":
+                        raw = getattr(obj.read(), "m_Script", "")
+                        rows = table_rows((raw if isinstance(raw, str) else raw.decode("utf-8", errors="ignore")).strip())
+                        language_tables += bool(rows and unity_language_tables.language_groups(rows[0]))
+            except Exception:
+                pass  # reported below, where the texts are read
         for af in asset_files:
             af_path = os.path.join(data_dir, af)
             rel_file = os.path.relpath(af_path, game_dir).replace("\\", "/")
@@ -155,52 +178,34 @@ def extract_from_game(game_dir, source_language="auto", all_strings=False, code_
                         if not stripped:
                             continue
 
-                        # Check if CSV (ignoring JSON / Spine)
-                        if "\n" in stripped and ("," in stripped or "\t" in stripped) and not stripped.startswith(("{", "[")) and "skeleton" not in stripped and "bones" not in stripped:
-                            first_line = stripped.split("\n", 1)[0]
-                            delimiter = "\t" if "\t" in first_line and "," not in first_line else ","
-                            try:
-                                reader = list(csv.reader(io.StringIO(stripped), delimiter=delimiter))
-                                if len(reader) > 1:
-                                    header = reader[0]
-                                    text_col_indices = []
-                                    for idx, col in enumerate(header):
-                                        c_lower = col.strip().lower()
-                                        if any(k in c_lower for k in ["name", "title", "text", "chapter", "tips", "msg", "dialogue", "content", "desc"]):
-                                            text_col_indices.append(idx)
-                                    if not text_col_indices:
-                                        # Default to all non-id/number columns
-                                        for idx, col in enumerate(header):
-                                            c_lower = col.strip().lower()
-                                            if not any(k in c_lower for k in ["id", "index", "price", "day", "flag", "code"]):
-                                                text_col_indices.append(idx)
-
-                                    for r_idx in range(1, len(reader)):
-                                        row = reader[r_idx]
-                                        for c_idx in text_col_indices:
-                                            if c_idx < len(row):
-                                                cell = row[c_idx].strip()
-                                                if is_translatable_text(cell):
-                                                    entry_id = f"unity_asset_{af}_{name}_r{r_idx}_c{c_idx}"
-                                                    if entry_id not in visited_ids:
-                                                        visited_ids.add(entry_id)
-                                                        texts.append({
-                                                            "id": entry_id,
-                                                            "file": rel_file,
-                                                            "asset": af,
-                                                            "name": name,
-                                                            "pathId": path_id,
-                                                            "rowIndex": r_idx,
-                                                            "colIndex": c_idx,
-                                                            "context": header[c_idx] if c_idx < len(header) else f"col_{c_idx}",
-                                                            "original": cell,
-                                                            "clean": cell,
-                                                            "format": "csv_cell",
-                                                            "engine": "unity"
-                                                        })
-                                    continue
-                            except Exception:
-                                pass
+                        reader = table_rows(stripped)
+                        if reader:
+                            header = reader[0]
+                            # Two tables may have the same name (one per folder).
+                            place = f"{af}_{name}" if table_names.setdefault((af, name), path_id) == path_id else f"{af}_{name}@{path_id}"
+                            columns = unity_language_tables.text_columns(reader, source_language, language_tables > 0)
+                            for r_idx in range(1, len(reader)):
+                                row = reader[r_idx]
+                                for c_idx, language in columns.items():
+                                    cell = row[c_idx].strip() if c_idx < len(row) else ""
+                                    if not (is_translatable_text(cell) or (cell and (all_strings or (language and any(c.isalpha() for c in cell))))):
+                                        continue
+                                    texts.append({
+                                        "id": f"unity_asset_{place}_r{r_idx}_c{c_idx}",
+                                        "file": rel_file,
+                                        "asset": af,
+                                        "name": name,
+                                        "pathId": path_id,
+                                        "rowIndex": r_idx,
+                                        "colIndex": c_idx,
+                                        "context": header[c_idx] if c_idx < len(header) else f"col_{c_idx}",
+                                        "original": cell,
+                                        "clean": cell,
+                                        **({"sourceLanguage": language} if language else {}),
+                                        "format": "csv_cell",
+                                        "engine": "unity"
+                                    })
+                            continue
 
                         # Check if JSON
                         if (stripped.startswith("{") and stripped.endswith("}")) or (stripped.startswith("[") and stripped.endswith("]")):
@@ -215,7 +220,8 @@ def extract_from_game(game_dir, source_language="auto", all_strings=False, code_
                                     elif isinstance(val, list):
                                         for idx, v in enumerate(val):
                                             scan_json(v, f"{kpath}[{idx}]")
-                                    elif isinstance(val, str) and is_translatable_text(val):
+                                    elif isinstance(val, str) and is_translatable_text(val) and (
+                                            not language_tables or unity_language_tables.shown_json_field(kpath)):
                                         entry_id = f"unity_asset_{af}_{name}_{kpath}"
                                         if entry_id not in visited_ids:
                                             visited_ids.add(entry_id)
@@ -237,6 +243,10 @@ def extract_from_game(game_dir, source_language="auto", all_strings=False, code_
                                     continue
                             except Exception:
                                 pass
+
+                        # Beside language tables, a loose text is a list of commands or notes.
+                        if language_tables:
+                            continue
 
                         # Fallback: line by line
                         lines = stripped.split("\n")
@@ -392,6 +402,7 @@ def extract_from_game(game_dir, source_language="auto", all_strings=False, code_
             "unreadableUIObjects": ui_reader.failures if ui_reader else [],
             "unhandledScriptTypes": sorted(ui_reader.unsupported_scripts) if ui_reader else [],
             "typeTreeGeneratorError": ui_reader.generator_error if ui_reader else None,
+            **({"languageTables": language_tables} if language_tables else {}),
             **({"stringTables": string_tables} if string_tables else {}),
             "hasStreamingAssets": bool(data_dir and os.path.isdir(os.path.join(data_dir, "StreamingAssets")))
         }

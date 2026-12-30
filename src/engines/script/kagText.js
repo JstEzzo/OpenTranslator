@@ -63,6 +63,13 @@ function refuse(original, translated) {
   const issues = [];
   const bracket = value => /[[\]]/.test(value.replace(TAG, ''));
   if (bracket(translated) && !bracket(original)) issues.push('TAG_BRACKET_ADDED');
+  // A whole "[word]" the original does not have would run as a command.
+  const own = original.match(TAG) || [];
+  for (const tag of translated.match(TAG) || []) {
+    const at = own.indexOf(tag);
+    if (at < 0) { issues.push('TAG_ADDED'); break; }
+    own.splice(at, 1);
+  }
   if (/^\s*[;*@#_]/.test(translated) && !/^\s*[;*@#_]/.test(original)) issues.push('LINE_BECOMES_COMMAND');
   if (['"', "'", '`'].every(mark => translated.includes(mark))) issues.push('ALL_QUOTE_MARKS_USED');
   return issues;
